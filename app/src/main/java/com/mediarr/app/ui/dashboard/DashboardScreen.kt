@@ -1,0 +1,589 @@
+package com.mediarr.app.ui.dashboard
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.mediarr.app.AppContainer
+import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.ServerConfig
+import com.mediarr.app.core.model.ServiceHealth
+import com.mediarr.app.core.model.ServiceStatus
+import com.mediarr.app.core.model.ServiceType
+import com.mediarr.app.core.model.TailscaleStatus
+import com.mediarr.app.core.model.TransferSummary
+import com.mediarr.app.data.api.ApiResult
+import com.mediarr.app.data.api.formatSpeed
+import com.mediarr.app.ui.components.SectionHeader
+import com.mediarr.app.ui.components.StatusBadge
+import com.mediarr.app.ui.components.TailscaleBanner
+import com.mediarr.app.ui.components.accentColor
+import com.mediarr.app.ui.components.icon
+import com.mediarr.app.ui.theme.ObsidianBg
+import com.mediarr.app.ui.theme.OutlineSubtle
+import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.SecondaryCyan
+import com.mediarr.app.ui.theme.SuccessGreen
+import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DashboardScreen(
+    container: AppContainer,
+    config: ServerConfig,
+    onOpenSettings: () -> Unit,
+    onNavigateToService: (ServiceType) -> Unit,
+    onOpenWebUi: (ServiceType) -> Unit,
+    onPlayJellyfinItem: (itemId: String, title: String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var tailscaleStatus by remember { mutableStateOf(TailscaleStatus()) }
+    var healthMap by remember { mutableStateOf<Map<ServiceType, ServiceHealth>>(emptyMap()) }
+    var resumeItems by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var transferSummary by remember { mutableStateOf<TransferSummary?>(null) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    var quickHostInput by remember(config.tailscaleHost) { mutableStateOf(config.tailscaleHost) }
+
+    fun refreshAll() {
+        scope.launch {
+            isRefreshing = true
+            tailscaleStatus = container.tailscaleMonitor.checkStatus()
+            healthMap = ServiceType.entries.associateWith {
+                ServiceHealth(it, ServiceStatus.CHECKING)
+            }
+            healthMap = container.healthChecker.checkAll(config)
+
+            // Fetch Continue Watching from Jellyfin if authenticated
+            val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
+            val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
+            if (jfUrl != null && jfCfg.enabled && jfCfg.userId.isNotBlank() &&
+                (jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank())
+            ) {
+                val res = container.jellyfinApi.getResumeItems(jfUrl, jfCfg, jfCfg.userId, limit = 10)
+                if (res is ApiResult.Success) {
+                    resumeItems = res.data
+                }
+            } else {
+                resumeItems = emptyList()
+            }
+
+            // Fetch download client speed summary
+            val dlUrl = config.resolveBaseUrl(ServiceType.DOWNLOADER)
+            val dlCfg = config.serviceConfig(ServiceType.DOWNLOADER)
+            if (dlUrl != null && dlCfg.enabled) {
+                val snap = container.downloadApi.getSnapshot(dlUrl, dlCfg)
+                transferSummary = (snap as? ApiResult.Success)?.data?.summary
+            } else {
+                transferSummary = null
+            }
+            isRefreshing = false
+        }
+    }
+
+    LaunchedEffect(config.tailscaleHost, config.useHttps, config.services) {
+        refreshAll()
+    }
+
+    Scaffold(
+        containerColor = ObsidianBg,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(
+                                    Brush.linearGradient(listOf(PrimaryViolet, SecondaryCyan))
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "Mediarr",
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                            Text(
+                                text = "Unified *arr & Media Hub",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { refreshAll() }, enabled = !isRefreshing) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh dashboard")
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "Server Settings")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                TailscaleBanner(
+                    status = tailscaleStatus,
+                    tailscaleHost = config.tailscaleHost,
+                    onRefresh = { refreshAll() },
+                    onOpenTailscale = {
+                        container.tailscaleMonitor.buildOpenTailscaleIntent()?.let { intent ->
+                            runCatching { context.startActivity(intent) }
+                        }
+                    },
+                )
+            }
+
+            if (config.tailscaleHost.isBlank()) {
+                item {
+                    QuickTailscaleSetupCard(
+                        hostValue = quickHostInput,
+                        onHostChange = { quickHostInput = it },
+                        onApply = {
+                            val trimmed = quickHostInput.trim()
+                            if (trimmed.isNotEmpty()) {
+                                scope.launch {
+                                    container.configRepository.update { it.copy(tailscaleHost = trimmed) }
+                                }
+                            }
+                        },
+                        onFullSettings = onOpenSettings,
+                    )
+                }
+            }
+
+            if (transferSummary != null) {
+                item {
+                    val summary = transferSummary!!
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigateToService(ServiceType.DOWNLOADER) },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column {
+                                Text(
+                                    text = "${summary.clientName} Activity",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = "${summary.activeCount} active • ${summary.totalCount} total",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Rounded.Download,
+                                        contentDescription = null,
+                                        tint = SuccessGreen,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = formatSpeed(summary.downloadSpeedBps),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = SuccessGreen,
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Rounded.Upload,
+                                        contentDescription = null,
+                                        tint = SecondaryCyan,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = formatSpeed(summary.uploadSpeedBps),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = SecondaryCyan,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (resumeItems.isNotEmpty()) {
+                item {
+                    val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN).orEmpty()
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeader(
+                            title = "Continue Watching",
+                            actionLabel = "Open Jellyfin",
+                            onAction = { onNavigateToService(ServiceType.JELLYFIN) },
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(resumeItems, key = { it.id }) { item ->
+                                ContinueWatchingCard(
+                                    item = item,
+                                    imageUrl = container.jellyfinApi.buildPrimaryImageUrl(jfUrl, item.id, maxWidth = 360),
+                                    onClick = { onPlayJellyfinItem(item.id, item.name) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SectionHeader(
+                    title = "Server Stack",
+                    actionLabel = "Configure",
+                    onAction = onOpenSettings,
+                )
+            }
+
+            val serviceRows = ServiceType.entries.chunked(2)
+            items(serviceRows) { rowServices ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    for (service in rowServices) {
+                        val health = healthMap[service] ?: ServiceHealth(service)
+                        ServiceDashboardCard(
+                            service = service,
+                            health = health,
+                            resolvedUrl = config.resolveBaseUrl(service),
+                            onClick = { onNavigateToService(service) },
+                            onOpenWebUi = { onOpenWebUi(service) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (rowServices.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun QuickTailscaleSetupCard(
+    hostValue: String,
+    onHostChange: (String) -> Unit,
+    onApply: () -> Unit,
+    onFullSettings: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, PrimaryViolet.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Quick Tailscale Setup",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = "Enter your server's Tailscale IP (100.x.y.z) or MagicDNS name once to auto-configure all 7 services on their default ports.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+            )
+            OutlinedTextField(
+                value = hostValue,
+                onValueChange = onHostChange,
+                singleLine = true,
+                label = { Text("Tailscale IP or MagicDNS") },
+                placeholder = { Text("e.g. 100.90.12.34 or homeserver") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Button(
+                    onClick = onApply,
+                    enabled = hostValue.isNotBlank(),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Save Host")
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onFullSettings)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = "API Keys & Ports →",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SecondaryCyan,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceDashboardCard(
+    service: ServiceType,
+    health: ServiceHealth,
+    resolvedUrl: String?,
+    onClick: () -> Unit,
+    onOpenWebUi: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = service.accentColor()
+    Card(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = service.icon(),
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                if (resolvedUrl != null) {
+                    IconButton(
+                        onClick = onOpenWebUi,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Language,
+                            contentDescription = "Open ${service.displayName} Web UI",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = service.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = health.version ?: resolvedUrl?.substringAfter("://") ?: "Not configured",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusBadge(status = health.status)
+                if (health.latencyMs != null && health.status == ServiceStatus.ONLINE) {
+                    Text(
+                        text = "${health.latencyMs}ms",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueWatchingCard(
+    item: JellyfinItem,
+    imageUrl: String,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .width(180.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+                    .background(Color(0xFF1F2937)),
+            ) {
+                AsyncImage(
+                    model = imageUrl,
+                    contentDescription = item.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.6f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = "Resume",
+                        tint = Color.White,
+                    )
+                }
+                if (item.playbackProgressFraction > 0f) {
+                    LinearProgressIndicator(
+                        progress = { item.playbackProgressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .align(Alignment.BottomCenter),
+                        color = PrimaryViolet,
+                        trackColor = Color.Black.copy(alpha = 0.45f),
+                    )
+                }
+            }
+            Column(modifier = Modifier.padding(10.dp)) {
+                Text(
+                    text = item.seriesName ?: item.name,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = if (item.seriesName != null) {
+                    "S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} • ${item.name}"
+                } else {
+                    item.productionYear?.toString().orEmpty()
+                }
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}

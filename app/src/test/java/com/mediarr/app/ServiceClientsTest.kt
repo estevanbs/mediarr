@@ -1,0 +1,148 @@
+package com.mediarr.app
+
+import com.mediarr.app.core.model.DownloadClientType
+import com.mediarr.app.core.model.DownloadState
+import com.mediarr.app.core.model.ServiceEndpointConfig
+import com.mediarr.app.data.api.ApiResult
+import com.mediarr.app.data.api.BazarrApiClient
+import com.mediarr.app.data.api.DownloadClientApi
+import com.mediarr.app.data.api.JellyfinApiClient
+import com.mediarr.app.data.api.JellyseerrApiClient
+import com.mediarr.app.data.api.ProwlarrApiClient
+import com.mediarr.app.data.api.RadarrApiClient
+import com.mediarr.app.data.api.SonarrApiClient
+import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class ServiceClientsTest {
+
+    private lateinit var server: MockWebServer
+    private lateinit var okHttp: OkHttpClient
+    private lateinit var baseUrl: String
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        okHttp = OkHttpClient()
+        baseUrl = server.url("").toString().trimEnd('/')
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun jellyfinAuthenticatesAndBuildsUrls() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"AccessToken":"tok_123","ServerId":"srv1","User":{"Id":"usr_9","Name":"Estevan"}}"""
+            )
+        )
+        val client = JellyfinApiClient({ okHttp })
+        val result = client.authenticateByName(baseUrl, "estevan", "secret")
+        assertTrue(result is ApiResult.Success)
+        val auth = (result as ApiResult.Success).data
+        assertEquals("tok_123", auth.accessToken)
+        assertEquals("usr_9", auth.user?.id)
+
+        val streamUrl = client.buildDirectStreamUrl(baseUrl, "item1", "src1", "tok_123")
+        assertTrue(streamUrl.contains("/Videos/item1/stream?static=true&MediaSourceId=src1&api_key=tok_123"))
+    }
+
+    @Test
+    fun jellyseerrParsesSearchAndSendsApiKey() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"page":1,"totalPages":1,"totalResults":1,"results":[{"id":550,"mediaType":"movie","title":"Fight Club","releaseDate":"1999-10-15","voteAverage":8.4}]}"""
+            )
+        )
+        val client = JellyseerrApiClient({ okHttp })
+        val cfg = ServiceEndpointConfig(port = 5055, apiKey = "seerr-key")
+        val res = client.search(baseUrl, cfg, "Fight Club")
+        assertTrue(res is ApiResult.Success)
+        val media = (res as ApiResult.Success).data.results.single()
+        assertEquals("Fight Club", media.displayTitle)
+        assertEquals("1999", media.year)
+        assertEquals("seerr-key", server.takeRequest().getHeader("X-Api-Key"))
+    }
+
+    @Test
+    fun sonarrRadarrBazarrProwlarrParseResponses() = runTest {
+        // Sonarr
+        server.enqueue(MockResponse().setBody("""[{"id":1,"title":"Severance","year":2022,"status":"continuing","monitored":true,"tvdbId":371980}]"""))
+        val sonarr = SonarrApiClient({ okHttp })
+        val sRes = sonarr.getSeries(baseUrl, ServiceEndpointConfig(port = 8989, apiKey = "sk"))
+        assertEquals("Severance", (sRes as ApiResult.Success).data.single().title)
+        assertEquals("sk", server.takeRequest().getHeader("X-Api-Key"))
+
+        // Radarr
+        server.enqueue(MockResponse().setBody("""[{"id":7,"title":"Dune","year":2021,"hasFile":true,"sizeOnDisk":12000000000,"tmdbId":438631}]"""))
+        val radarr = RadarrApiClient({ okHttp })
+        val rRes = radarr.getMovies(baseUrl, ServiceEndpointConfig(port = 7878, apiKey = "rk"))
+        assertEquals("Dune", (rRes as ApiResult.Success).data.single().title)
+        assertEquals("rk", server.takeRequest().getHeader("X-Api-Key"))
+
+        // Bazarr
+        server.enqueue(MockResponse().setBody("""{"data":{"bazarr_version":"1.5.1","sonarr_version":"4.0","radarr_version":"5.0"}}"""))
+        val bazarr = BazarrApiClient({ okHttp })
+        val bRes = bazarr.getStatus(baseUrl, ServiceEndpointConfig(port = 6767, apiKey = "bk"))
+        assertEquals("1.5.1", (bRes as ApiResult.Success).data.bazarrVersion)
+        assertEquals("bk", server.takeRequest().getHeader("X-API-KEY"))
+
+        // Prowlarr
+        server.enqueue(MockResponse().setBody("""[{"id":3,"name":"1337x","protocol":"torrent","privacy":"public","enable":true,"priority":25}]"""))
+        val prowlarr = ProwlarrApiClient({ okHttp })
+        val pRes = prowlarr.getIndexers(baseUrl, ServiceEndpointConfig(port = 9696, apiKey = "pk"))
+        assertEquals("1337x", (pRes as ApiResult.Success).data.single().name)
+        assertEquals("pk", server.takeRequest().getHeader("X-Api-Key"))
+    }
+
+    @Test
+    fun transmissionRetriesAutomaticallyOn409SessionHandshake() = runTest {
+        server.enqueue(MockResponse().setResponseCode(409).addHeader("X-Transmission-Session-Id", "sess-xyz"))
+        server.enqueue(
+            MockResponse().setBody(
+                """{"result":"success","arguments":{"torrents":[{"id":42,"name":"Ubuntu.iso","percentDone":0.75,"totalSize":2000,"downloadedEver":1500,"rateDownload":51200,"rateUpload":1024,"eta":10,"status":4,"uploadRatio":0.5}]}}"""
+            )
+        )
+
+        val api = DownloadClientApi({ okHttp })
+        val cfg = ServiceEndpointConfig(port = 9091, downloadClientType = DownloadClientType.TRANSMISSION)
+        val res = api.getSnapshot(baseUrl, cfg)
+        assertTrue(res is ApiResult.Success)
+        val snapshot = (res as ApiResult.Success).data
+        assertEquals(1, snapshot.items.size)
+        assertEquals("Ubuntu.iso", snapshot.items.first().name)
+        assertEquals(DownloadState.DOWNLOADING, snapshot.items.first().state)
+
+        server.takeRequest() // initial 409 request
+        val secondReq = server.takeRequest()
+        assertEquals("sess-xyz", secondReq.getHeader("X-Transmission-Session-Id"))
+    }
+
+    @Test
+    fun sabnzbdParsesQueue() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"queue":{"version":"4.3.2","kbpersec":"2048.0","slots":[{"nzo_id":"SAB_1","filename":"Linux.Distro","mb":"1000","mbleft":"250","percentage":"75","status":"Downloading","cat":"movies"}]}}"""
+            )
+        )
+        val api = DownloadClientApi({ okHttp })
+        val cfg = ServiceEndpointConfig(port = 8080, apiKey = "sabkey", downloadClientType = DownloadClientType.SABNZBD)
+        val res = api.getSnapshot(baseUrl, cfg)
+        assertTrue(res is ApiResult.Success)
+        val snap = (res as ApiResult.Success).data
+        assertEquals("SABnzbd", snap.summary.clientName)
+        assertEquals(1, snap.items.size)
+        assertEquals(DownloadState.DOWNLOADING, snap.items.first().state)
+    }
+}

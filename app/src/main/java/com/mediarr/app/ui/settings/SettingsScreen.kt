@@ -1,0 +1,694 @@
+package com.mediarr.app.ui.settings
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.mediarr.app.AppContainer
+import com.mediarr.app.core.model.DownloadClientType
+import com.mediarr.app.core.model.ServerConfig
+import com.mediarr.app.core.model.ServiceAuthKind
+import com.mediarr.app.core.model.ServiceEndpointConfig
+import com.mediarr.app.core.model.ServiceHealth
+import com.mediarr.app.core.model.ServiceStatus
+import com.mediarr.app.core.model.ServiceType
+import com.mediarr.app.data.api.ApiResult
+import com.mediarr.app.ui.components.StatusBadge
+import com.mediarr.app.ui.components.accentColor
+import com.mediarr.app.ui.components.icon
+import com.mediarr.app.ui.theme.ObsidianBg
+import com.mediarr.app.ui.theme.OutlineSubtle
+import com.mediarr.app.ui.theme.SecondaryCyan
+import com.mediarr.app.ui.theme.SuccessGreen
+import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    container: AppContainer,
+    config: ServerConfig,
+    onBack: () -> Unit,
+    onOpenWebUi: (ServiceType) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var draftConfig by remember(config) { mutableStateOf(config) }
+    var expandedService by remember { mutableStateOf<ServiceType?>(ServiceType.JELLYFIN) }
+    var healthMap by remember { mutableStateOf<Map<ServiceType, ServiceHealth>>(emptyMap()) }
+    var testingAll by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importText by remember { mutableStateOf("") }
+
+    fun saveConfig(updated: ServerConfig, message: String? = null) {
+        draftConfig = updated
+        scope.launch {
+            container.updateTlsPolicy(updated.trustSelfSignedCerts)
+            container.configRepository.save(updated)
+            if (message != null) {
+                snackbarHostState.showSnackbar(message)
+            }
+        }
+    }
+
+    fun testOne(service: ServiceType) {
+        scope.launch {
+            container.updateTlsPolicy(draftConfig.trustSelfSignedCerts)
+            container.configRepository.save(draftConfig)
+            healthMap = healthMap + (service to ServiceHealth(service, ServiceStatus.CHECKING))
+            val result = container.healthChecker.checkOne(draftConfig, service)
+            healthMap = healthMap + (service to result)
+            val msg = when (result.status) {
+                ServiceStatus.ONLINE -> "${service.displayName}: Connected (${result.version ?: "OK"}, ${result.latencyMs}ms)"
+                else -> "${service.displayName}: ${result.detail ?: result.status.name}"
+            }
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    fun testAll() {
+        scope.launch {
+            testingAll = true
+            container.updateTlsPolicy(draftConfig.trustSelfSignedCerts)
+            container.configRepository.save(draftConfig)
+            healthMap = ServiceType.entries.associateWith { ServiceHealth(it, ServiceStatus.CHECKING) }
+            val results = container.healthChecker.checkAll(draftConfig)
+            healthMap = results
+            testingAll = false
+            val onlineCount = results.values.count { it.status == ServiceStatus.ONLINE }
+            snackbarHostState.showSnackbar("$onlineCount / ${ServiceType.entries.size} services online")
+        }
+    }
+
+    Scaffold(
+        containerColor = ObsidianBg,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                title = { Text("Server & Tailscale Settings") },
+                actions = {
+                    TextButton(onClick = { saveConfig(draftConfig, "Configuration saved") }) {
+                        Text("Save")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(18.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("Tailscale Server Host", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Set your PC's Tailscale IP (100.x.y.z) or MagicDNS hostname once. Each service below appends its port unless a custom URL override is provided.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                        OutlinedTextField(
+                            value = draftConfig.tailscaleHost,
+                            onValueChange = { draftConfig = draftConfig.copy(tailscaleHost = it) },
+                            label = { Text("Tailscale IP or MagicDNS") },
+                            placeholder = { Text("100.90.12.34 or my-pc.tail1234.ts.net") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Use HTTPS by default", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "Off = HTTP (standard over Tailscale WireGuard)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                )
+                            }
+                            Switch(
+                                checked = draftConfig.useHttps,
+                                onCheckedChange = { draftConfig = draftConfig.copy(useHttps = it) },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Trust self-signed certificates", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "Enable only if using self-signed HTTPS certs",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                )
+                            }
+                            Switch(
+                                checked = draftConfig.trustSelfSignedCerts,
+                                onCheckedChange = { draftConfig = draftConfig.copy(trustSelfSignedCerts = it) },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Button(
+                                onClick = { saveConfig(draftConfig, "Tailscale settings saved") },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("Save All")
+                            }
+                            OutlinedButton(
+                                onClick = { testAll() },
+                                enabled = !testingAll,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(if (testingAll) "Testing..." else "Test All")
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    text = "Services",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            items(ServiceType.entries, key = { it.name }) { service ->
+                val svcConfig = draftConfig.serviceConfig(service)
+                val resolvedUrl = draftConfig.resolveBaseUrl(service)
+                ServiceConfigAccordionCard(
+                    service = service,
+                    svcConfig = svcConfig,
+                    resolvedUrl = resolvedUrl,
+                    health = healthMap[service],
+                    expanded = expandedService == service,
+                    onToggleExpand = {
+                        expandedService = if (expandedService == service) null else service
+                    },
+                    onUpdate = { updatedSvc ->
+                        draftConfig = draftConfig.withServiceUpdate(service) { updatedSvc }
+                    },
+                    onTest = { testOne(service) },
+                    onOpenWebUi = {
+                        saveConfig(draftConfig)
+                        onOpenWebUi(service)
+                    },
+                    onJellyfinSignIn = {
+                        scope.launch {
+                            val url = draftConfig.resolveBaseUrl(ServiceType.JELLYFIN)
+                            if (url == null) {
+                                snackbarHostState.showSnackbar("Enter a Tailscale host or custom URL first")
+                                return@launch
+                            }
+                            container.updateTlsPolicy(draftConfig.trustSelfSignedCerts)
+                            when (val auth = container.jellyfinApi.authenticateByName(url, svcConfig.username, svcConfig.password)) {
+                                is ApiResult.Success -> {
+                                    val updated = draftConfig.withServiceUpdate(ServiceType.JELLYFIN) {
+                                        it.copy(
+                                            accessToken = auth.data.accessToken,
+                                            userId = auth.data.user?.id.orEmpty(),
+                                        )
+                                    }
+                                    saveConfig(updated, "Signed into Jellyfin as ${auth.data.user?.name ?: svcConfig.username}")
+                                    healthMap = healthMap + (ServiceType.JELLYFIN to ServiceHealth(
+                                        ServiceType.JELLYFIN, ServiceStatus.ONLINE, latencyMs = auth.latencyMs, version = auth.data.user?.name
+                                    ))
+                                }
+                                is ApiResult.Error -> {
+                                    snackbarHostState.showSnackbar("Jellyfin login failed: ${auth.message}")
+                                }
+                            }
+                        }
+                    },
+                    onJellyseerrSignIn = {
+                        scope.launch {
+                            val url = draftConfig.resolveBaseUrl(ServiceType.JELLYSEERR)
+                            if (url == null) {
+                                snackbarHostState.showSnackbar("Enter a Tailscale host or custom URL first")
+                                return@launch
+                            }
+                            container.updateTlsPolicy(draftConfig.trustSelfSignedCerts)
+                            when (val res = container.jellyseerrApi.loginLocal(url, svcConfig.username, svcConfig.password)) {
+                                is ApiResult.Success -> {
+                                    saveConfig(draftConfig, "Signed into Jellyseerr")
+                                }
+                                is ApiResult.Error -> {
+                                    snackbarHostState.showSnackbar("Jellyseerr login failed: ${res.message}")
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Backup & Restore", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Copy your Mediarr config JSON to transfer settings between devices.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        container.configRepository.save(draftConfig)
+                                        val json = container.configRepository.exportJson()
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cm.setPrimaryClip(ClipData.newPlainText("Mediarr Config", json))
+                                        snackbarHostState.showSnackbar("Config JSON copied to clipboard")
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Copy JSON")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    importText = ""
+                                    showImportDialog = true
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Import JSON")
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+
+    if (showImportDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            title = { Text("Import Config JSON") },
+            text = {
+                OutlinedTextField(
+                    value = importText,
+                    onValueChange = { importText = it },
+                    label = { Text("Paste exported JSON") },
+                    minLines = 4,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    scope.launch {
+                        val res = container.configRepository.importJson(importText)
+                        if (res.isSuccess) {
+                            draftConfig = res.getOrThrow()
+                            showImportDialog = false
+                            snackbarHostState.showSnackbar("Configuration imported")
+                        } else {
+                            snackbarHostState.showSnackbar("Invalid JSON: ${res.exceptionOrNull()?.message}")
+                        }
+                    }
+                }) {
+                    Text("Import")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ServiceConfigAccordionCard(
+    service: ServiceType,
+    svcConfig: ServiceEndpointConfig,
+    resolvedUrl: String?,
+    health: ServiceHealth?,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onUpdate: (ServiceEndpointConfig) -> Unit,
+    onTest: () -> Unit,
+    onOpenWebUi: () -> Unit,
+    onJellyfinSignIn: () -> Unit,
+    onJellyseerrSignIn: () -> Unit,
+) {
+    val accent = service.accentColor()
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp)),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpand)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = service.icon(),
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(service.displayName, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = resolvedUrl ?: "No URL resolved yet",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (health != null) {
+                    StatusBadge(status = health.status)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("Enabled", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = svcConfig.enabled,
+                            onCheckedChange = { onUpdate(svcConfig.copy(enabled = it)) },
+                        )
+                    }
+
+                    if (service == ServiceType.DOWNLOADER) {
+                        Text("Download Client Type", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DownloadClientType.entries.forEach { clientType ->
+                                FilterChip(
+                                    selected = svcConfig.downloadClientType == clientType,
+                                    onClick = {
+                                        val nextPort = if (svcConfig.port == svcConfig.downloadClientType.defaultPort) {
+                                            clientType.defaultPort
+                                        } else {
+                                            svcConfig.port
+                                        }
+                                        onUpdate(svcConfig.copy(downloadClientType = clientType, port = nextPort))
+                                    },
+                                    label = { Text(clientType.displayName) },
+                                )
+                            }
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = if (svcConfig.port > 0) svcConfig.port.toString() else "",
+                            onValueChange = { raw ->
+                                val parsed = raw.filter { it.isDigit() }.toIntOrNull() ?: 0
+                                onUpdate(svcConfig.copy(port = parsed))
+                            },
+                            label = { Text("Port") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.width(105.dp),
+                        )
+                        OutlinedTextField(
+                            value = svcConfig.customBaseUrl,
+                            onValueChange = { onUpdate(svcConfig.copy(customBaseUrl = it)) },
+                            label = { Text("Custom URL Override (optional)") },
+                            placeholder = { Text("https://sub.host.ts.net") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    when (service.authKind) {
+                        ServiceAuthKind.JELLYFIN_USER_OR_KEY -> {
+                            OutlinedTextField(
+                                value = svcConfig.username,
+                                onValueChange = { onUpdate(svcConfig.copy(username = it)) },
+                                label = { Text("Username") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = svcConfig.password,
+                                onValueChange = { onUpdate(svcConfig.copy(password = it)) },
+                                label = { Text("Password") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Button(onClick = onJellyfinSignIn) {
+                                    Text("Sign In to Jellyfin")
+                                }
+                                if (svcConfig.accessToken.isNotBlank() && svcConfig.userId.isNotBlank()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = SuccessGreen,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Signed in", style = MaterialTheme.typography.labelMedium, color = SuccessGreen)
+                                    }
+                                }
+                            }
+                            OutlinedTextField(
+                                value = svcConfig.apiKey,
+                                onValueChange = { onUpdate(svcConfig.copy(apiKey = it)) },
+                                label = { Text("Or API Key (optional)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+
+                        ServiceAuthKind.API_KEY_OR_LOGIN -> {
+                            OutlinedTextField(
+                                value = svcConfig.apiKey,
+                                onValueChange = { onUpdate(svcConfig.copy(apiKey = it)) },
+                                label = { Text("API Key (Jellyseerr Settings → General)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text("Or sign in with local email/password:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = svcConfig.username,
+                                    onValueChange = { onUpdate(svcConfig.copy(username = it)) },
+                                    label = { Text("Email") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OutlinedTextField(
+                                    value = svcConfig.password,
+                                    onValueChange = { onUpdate(svcConfig.copy(password = it)) },
+                                    label = { Text("Password") },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            OutlinedButton(onClick = onJellyseerrSignIn) {
+                                Text("Sign In with Local Account")
+                            }
+                        }
+
+                        ServiceAuthKind.API_KEY -> {
+                            OutlinedTextField(
+                                value = svcConfig.apiKey,
+                                onValueChange = { onUpdate(svcConfig.copy(apiKey = it)) },
+                                label = { Text("${service.displayName} API Key (Settings → General)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+
+                        ServiceAuthKind.DOWNLOAD_CLIENT -> {
+                            if (svcConfig.downloadClientType == DownloadClientType.SABNZBD) {
+                                OutlinedTextField(
+                                    value = svcConfig.apiKey,
+                                    onValueChange = { onUpdate(svcConfig.copy(apiKey = it)) },
+                                    label = { Text("SABnzbd API Key") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = svcConfig.username,
+                                        onValueChange = { onUpdate(svcConfig.copy(username = it)) },
+                                        label = { Text("Username") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    OutlinedTextField(
+                                        value = svcConfig.password,
+                                        onValueChange = { onUpdate(svcConfig.copy(password = it)) },
+                                        label = { Text("Password") },
+                                        visualTransformation = PasswordVisualTransformation(),
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(onClick = onTest, modifier = Modifier.weight(1f)) {
+                            Text("Test Connection")
+                        }
+                        if (resolvedUrl != null) {
+                            OutlinedButton(onClick = onOpenWebUi, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Open Web UI", color = SecondaryCyan)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

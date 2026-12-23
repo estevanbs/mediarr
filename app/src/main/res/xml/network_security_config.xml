@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Tailscale encrypts all peer-to-peer traffic at the WireGuard tunnel layer,
+    so self-hosted *arr / Jellyfin services on 100.x.y.z or MagicDNS hosts
+    commonly serve plain HTTP on local ports.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

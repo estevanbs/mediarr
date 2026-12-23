@@ -1,0 +1,397 @@
+package com.mediarr.app.ui.jellyfin
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.mediarr.app.AppContainer
+import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.ServerConfig
+import com.mediarr.app.core.model.ServiceType
+import com.mediarr.app.data.api.ApiResult
+import com.mediarr.app.data.api.formatTicksDuration
+import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.theme.ObsidianBg
+import com.mediarr.app.ui.theme.OutlineSubtle
+import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.SuccessGreen
+import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextSecondary
+import com.mediarr.app.ui.theme.WarningAmber
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun JellyfinDetailScreen(
+    container: AppContainer,
+    config: ServerConfig,
+    itemId: String,
+    onBack: () -> Unit,
+    onPlayItem: (itemId: String, title: String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
+    val svcConfig = config.serviceConfig(ServiceType.JELLYFIN)
+
+    var item by remember { mutableStateOf<JellyfinItem?>(null) }
+    var seasons by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var selectedSeasonId by remember { mutableStateOf<String?>(null) }
+    var episodes by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun loadEpisodes(seriesId: String, seasonId: String?) {
+        if (baseUrl == null) return
+        scope.launch {
+            val epRes = container.jellyfinApi.getEpisodes(baseUrl, svcConfig, svcConfig.userId, seriesId, seasonId)
+            if (epRes is ApiResult.Success) {
+                episodes = epRes.data
+            }
+        }
+    }
+
+    LaunchedEffect(itemId, baseUrl) {
+        if (baseUrl == null || svcConfig.userId.isBlank()) {
+            errorMessage = "Jellyfin is not configured"
+            isLoading = false
+            return@LaunchedEffect
+        }
+        isLoading = true
+        errorMessage = null
+        when (val detail = container.jellyfinApi.getItemDetail(baseUrl, svcConfig, svcConfig.userId, itemId)) {
+            is ApiResult.Success -> {
+                item = detail.data
+                if (detail.data.isSeries) {
+                    val seasonsRes = container.jellyfinApi.getSeasons(baseUrl, svcConfig, svcConfig.userId, itemId)
+                    if (seasonsRes is ApiResult.Success) {
+                        seasons = seasonsRes.data
+                        val firstId = seasonsRes.data.firstOrNull()?.id
+                        selectedSeasonId = firstId
+                        loadEpisodes(itemId, firstId)
+                    }
+                }
+            }
+            is ApiResult.Error -> errorMessage = detail.message
+        }
+        isLoading = false
+    }
+
+    Scaffold(
+        containerColor = ObsidianBg,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                title = {
+                    Text(
+                        text = item?.name ?: "Details",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        },
+    ) { padding ->
+        if (isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+            return@Scaffold
+        }
+
+        if (errorMessage != null || item == null || baseUrl == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp),
+            ) {
+                ErrorBanner(message = errorMessage ?: "Unable to load item")
+            }
+            return@Scaffold
+        }
+
+        val media = item!!
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .background(SurfaceElevated),
+                ) {
+                    AsyncImage(
+                        model = if (media.backdropImageTags.isNotEmpty()) {
+                            container.jellyfinApi.buildBackdropImageUrl(baseUrl, media.id)
+                        } else {
+                            container.jellyfinApi.buildPrimaryImageUrl(baseUrl, media.id, 720)
+                        },
+                        contentDescription = media.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, ObsidianBg),
+                                    startY = 120f,
+                                )
+                            ),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        AsyncImage(
+                            model = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, media.id, 300),
+                            contentDescription = media.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(84.dp)
+                                .height(124.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, OutlineSubtle, RoundedCornerShape(10.dp)),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = media.name,
+                                style = MaterialTheme.typography.headlineSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                media.productionYear?.let {
+                                    Text("$it", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                }
+                                val runtime = formatTicksDuration(media.runTimeTicks)
+                                if (runtime.isNotBlank()) {
+                                    Text(runtime, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                }
+                                media.communityRating?.let { r ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.Star, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(2.dp))
+                                        Text(String.format(Locale.US, "%.1f", r), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                            if (media.genres.isNotEmpty()) {
+                                Text(
+                                    text = media.genres.take(4).joinToString(" • "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (media.isPlayable) {
+                item {
+                    val resumeTicks = media.userData?.playbackPositionTicks ?: 0L
+                    val playLabel = if (resumeTicks > 300_000_000L) {
+                        "Resume (${formatTicksDuration(resumeTicks)})"
+                    } else {
+                        "Play Now"
+                    }
+                    Button(
+                        onClick = { onPlayItem(media.id, media.name) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(48.dp),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(playLabel)
+                    }
+                }
+            }
+
+            if (!media.overview.isNullOrBlank()) {
+                item {
+                    Text(
+                        text = media.overview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+
+            if (media.isSeries && seasons.isNotEmpty()) {
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(seasons, key = { it.id }) { season ->
+                            FilterChip(
+                                selected = selectedSeasonId == season.id,
+                                onClick = {
+                                    selectedSeasonId = season.id
+                                    loadEpisodes(media.id, season.id)
+                                },
+                                label = { Text(season.name) },
+                            )
+                        }
+                    }
+                }
+
+                items(episodes, key = { it.id }) { ep ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                val title = "${media.name} • S${ep.parentIndexNumber ?: 0}E${ep.indexNumber ?: 0} ${ep.name}"
+                                onPlayItem(ep.id, title)
+                            },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(106.dp)
+                                    .height(62.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF1F2937)),
+                            ) {
+                                AsyncImage(
+                                    model = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, ep.id, 300),
+                                    contentDescription = ep.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                if (ep.playbackProgressFraction > 0f) {
+                                    LinearProgressIndicator(
+                                        progress = { ep.playbackProgressFraction },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(3.dp)
+                                            .align(Alignment.BottomCenter),
+                                        color = PrimaryViolet,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "E${ep.indexNumber ?: 0} • ${ep.name}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (ep.userData?.played == true) {
+                                        Icon(
+                                            Icons.Rounded.CheckCircle,
+                                            contentDescription = "Watched",
+                                            tint = SuccessGreen,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                                if (!ep.overview.isNullOrBlank()) {
+                                    Text(
+                                        text = ep.overview,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

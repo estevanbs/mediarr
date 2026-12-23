@@ -1,0 +1,1178 @@
+package com.mediarr.app.ui.arr
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.mediarr.app.AppContainer
+import com.mediarr.app.core.model.ArrQueueItem
+import com.mediarr.app.core.model.BazarrHistoryItem
+import com.mediarr.app.core.model.BazarrWantedEpisode
+import com.mediarr.app.core.model.BazarrWantedMovie
+import com.mediarr.app.core.model.ProwlarrHealthIssue
+import com.mediarr.app.core.model.ProwlarrIndexer
+import com.mediarr.app.core.model.ProwlarrSearchResult
+import com.mediarr.app.core.model.RadarrMovie
+import com.mediarr.app.core.model.ServerConfig
+import com.mediarr.app.core.model.ServiceType
+import com.mediarr.app.core.model.SonarrCalendarEpisode
+import com.mediarr.app.core.model.SonarrSeries
+import com.mediarr.app.data.api.ApiResult
+import com.mediarr.app.data.api.formatBytes
+import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.ServiceNotConfiguredCard
+import com.mediarr.app.ui.components.accentColor
+import com.mediarr.app.ui.components.icon
+import com.mediarr.app.ui.theme.ErrorRose
+import com.mediarr.app.ui.theme.ObsidianBg
+import com.mediarr.app.ui.theme.OutlineSubtle
+import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.SecondaryCyan
+import com.mediarr.app.ui.theme.SuccessGreen
+import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextSecondary
+import com.mediarr.app.ui.theme.WarningAmber
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ArrHubScreen(
+    container: AppContainer,
+    config: ServerConfig,
+    selectedService: ServiceType,
+    onSelectService: (ServiceType) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenWebUi: (ServiceType) -> Unit,
+) {
+    val activeService = if (selectedService in ServiceType.arrServices) selectedService else ServiceType.SONARR
+    val snackbarHostState = remember { SnackbarHostState() }
+    var refreshTrigger by remember { mutableIntStateOf(0) }
+
+    Scaffold(
+        containerColor = ObsidianBg,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
+                title = { Text("*arr Stack • ${activeService.displayName}") },
+                actions = {
+                    IconButton(onClick = { refreshTrigger++ }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
+                    }
+                    if (config.resolveBaseUrl(activeService) != null) {
+                        IconButton(onClick = { onOpenWebUi(activeService) }) {
+                            Icon(Icons.Rounded.Language, contentDescription = "Open Web UI")
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(ServiceType.arrServices) { svc ->
+                    FilterChip(
+                        selected = activeService == svc,
+                        onClick = { onSelectService(svc) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = svc.icon(),
+                                contentDescription = null,
+                                tint = svc.accentColor(),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        label = { Text(svc.displayName) },
+                    )
+                }
+            }
+
+            when (activeService) {
+                ServiceType.SONARR -> SonarrPanel(
+                    container = container,
+                    config = config,
+                    refreshKey = refreshTrigger,
+                    snackbarHostState = snackbarHostState,
+                    onOpenSettings = onOpenSettings,
+                )
+                ServiceType.RADARR -> RadarrPanel(
+                    container = container,
+                    config = config,
+                    refreshKey = refreshTrigger,
+                    snackbarHostState = snackbarHostState,
+                    onOpenSettings = onOpenSettings,
+                )
+                ServiceType.BAZARR -> BazarrPanel(
+                    container = container,
+                    config = config,
+                    refreshKey = refreshTrigger,
+                    snackbarHostState = snackbarHostState,
+                    onOpenSettings = onOpenSettings,
+                )
+                ServiceType.PROWLARR -> ProwlarrPanel(
+                    container = container,
+                    config = config,
+                    refreshKey = refreshTrigger,
+                    snackbarHostState = snackbarHostState,
+                    onOpenSettings = onOpenSettings,
+                )
+                else -> Unit
+            }
+        }
+    }
+}
+
+// ==================== SONARR ====================
+
+@Composable
+private fun SonarrPanel(
+    container: AppContainer,
+    config: ServerConfig,
+    refreshKey: Int,
+    snackbarHostState: SnackbarHostState,
+    onOpenSettings: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val baseUrl = config.resolveBaseUrl(ServiceType.SONARR)
+    val svcConfig = config.serviceConfig(ServiceType.SONARR)
+
+    if (baseUrl == null || !svcConfig.enabled) {
+        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+            ServiceNotConfiguredCard(
+                service = ServiceType.SONARR,
+                reason = "Configure your Tailscale host and Sonarr API key in Settings.",
+                onOpenSettings = onOpenSettings,
+            )
+        }
+        return
+    }
+
+    var subTab by remember { mutableIntStateOf(0) } // 0=Series, 1=Queue, 2=Calendar
+    var seriesList by remember { mutableStateOf<List<SonarrSeries>>(emptyList()) }
+    var queue by remember { mutableStateOf<List<ArrQueueItem>>(emptyList()) }
+    var calendar by remember { mutableStateOf<List<SonarrCalendarEpisode>>(emptyList()) }
+    var filterQuery by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    var showLookupDialog by remember { mutableStateOf(false) }
+    var lookupQuery by remember { mutableStateOf("") }
+    var lookupResults by remember { mutableStateOf<List<SonarrSeries>>(emptyList()) }
+
+    fun load() {
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+            when (subTab) {
+                0 -> when (val res = container.sonarrApi.getSeries(baseUrl, svcConfig)) {
+                    is ApiResult.Success -> seriesList = res.data.sortedBy { it.title }
+                    is ApiResult.Error -> errorMessage = res.message
+                }
+                1 -> when (val res = container.sonarrApi.getQueue(baseUrl, svcConfig)) {
+                    is ApiResult.Success -> queue = res.data
+                    is ApiResult.Error -> errorMessage = res.message
+                }
+                else -> when (val res = container.sonarrApi.getCalendar(baseUrl, svcConfig)) {
+                    is ApiResult.Success -> calendar = res.data
+                    is ApiResult.Error -> errorMessage = res.message
+                }
+            }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(baseUrl, svcConfig.apiKey, subTab, refreshKey) { load() }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("Series") })
+                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Queue") })
+                FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text("Calendar") })
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = {
+                    scope.launch {
+                        val r = container.sonarrApi.triggerRssSync(baseUrl, svcConfig)
+                        snackbarHostState.showSnackbar(
+                            if (r is ApiResult.Success) "Sonarr RSS sync triggered" else (r as ApiResult.Error).message
+                        )
+                    }
+                }) {
+                    Icon(Icons.Rounded.Sync, contentDescription = "RSS Sync")
+                }
+                IconButton(onClick = { showLookupDialog = true }) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add series")
+                }
+            }
+        }
+
+        if (errorMessage != null) {
+            item { ErrorBanner(message = errorMessage!!, onRetry = { load() }) }
+        }
+
+        if (subTab == 0) {
+            item {
+                OutlinedTextField(
+                    value = filterQuery,
+                    onValueChange = { filterQuery = it },
+                    placeholder = { Text("Filter ${seriesList.size} shows...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (isLoading && seriesList.isEmpty()) {
+                item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            }
+            val filtered = seriesList.filter { filterQuery.isBlank() || it.title.contains(filterQuery, ignoreCase = true) }
+            items(filtered, key = { it.id }) { series ->
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AsyncImage(
+                            model = series.posterUrl,
+                            contentDescription = series.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(52.dp)
+                                .height(76.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF1F2937)),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(series.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val stats = series.statistics
+                            val epSummary = if (stats != null) {
+                                "${stats.episodeFileCount}/${stats.episodeCount} eps • ${formatBytes(stats.sizeOnDisk)}"
+                            } else {
+                                "${series.year} • ${series.status}"
+                            }
+                            Text(epSummary, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            if (stats != null && stats.episodeCount > 0) {
+                                LinearProgressIndicator(
+                                    progress = { (stats.episodeFileCount.toFloat() / stats.episodeCount.toFloat()).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                                    color = SecondaryCyan,
+                                )
+                            }
+                        }
+                        IconButton(onClick = {
+                            scope.launch {
+                                val r = container.sonarrApi.triggerSeriesSearch(baseUrl, svcConfig, series.id)
+                                snackbarHostState.showSnackbar(
+                                    if (r is ApiResult.Success) "Searching missing episodes for ${series.title}"
+                                    else (r as ApiResult.Error).message
+                                )
+                            }
+                        }) {
+                            Icon(Icons.Rounded.Search, contentDescription = "Search missing episodes", tint = SecondaryCyan)
+                        }
+                    }
+                }
+            }
+        } else if (subTab == 1) {
+            if (isLoading && queue.isEmpty()) {
+                item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            }
+            if (!isLoading && queue.isEmpty()) {
+                item { Text("Sonarr queue is empty.", color = TextSecondary) }
+            }
+            items(queue, key = { it.id }) { q -> QueueItemCard(q) }
+        } else {
+            if (isLoading && calendar.isEmpty()) {
+                item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            }
+            if (!isLoading && calendar.isEmpty()) {
+                item { Text("No upcoming episodes in the next 14 days.", color = TextSecondary) }
+            }
+            items(calendar, key = { it.id }) { ep ->
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(ep.series?.title ?: "Series #${ep.seriesId}", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "S${ep.seasonNumber}E${ep.episodeNumber} • ${ep.title}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                            ep.airDateUtc?.take(10)?.let { date ->
+                                Text("Airs $date", style = MaterialTheme.typography.labelSmall, color = SecondaryCyan)
+                            }
+                        }
+                        if (ep.hasFile) {
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = "Downloaded", tint = SuccessGreen)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLookupDialog) {
+        AlertDialog(
+            onDismissRequest = { showLookupDialog = false },
+            title = { Text("Add TV Series to Sonarr") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = lookupQuery,
+                            onValueChange = { lookupQuery = it },
+                            label = { Text("Series title") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(onClick = {
+                            scope.launch {
+                                val res = container.sonarrApi.lookupSeries(baseUrl, svcConfig, lookupQuery)
+                                if (res is ApiResult.Success) lookupResults = res.data.take(6)
+                            }
+                        }) { Text("Find") }
+                    }
+                    lookupResults.forEach { candidate ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "${candidate.title} (${candidate.year})",
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = {
+                                scope.launch {
+                                    val profiles = (container.sonarrApi.getQualityProfiles(baseUrl, svcConfig) as? ApiResult.Success)?.data.orEmpty()
+                                    val roots = (container.sonarrApi.getRootFolders(baseUrl, svcConfig) as? ApiResult.Success)?.data.orEmpty()
+                                    val profileId = profiles.firstOrNull()?.id ?: 1
+                                    val rootPath = roots.firstOrNull()?.path
+                                    if (rootPath == null) {
+                                        snackbarHostState.showSnackbar("No root folder configured in Sonarr")
+                                    } else {
+                                        val addRes = container.sonarrApi.addSeries(baseUrl, svcConfig, candidate, profileId, rootPath)
+                                        if (addRes is ApiResult.Success) {
+                                            showLookupDialog = false
+                                            snackbarHostState.showSnackbar("Added ${candidate.title} to Sonarr")
+                                            load()
+                                        } else {
+                                            snackbarHostState.showSnackbar((addRes as ApiResult.Error).message)
+                                        }
+                                    }
+                                }
+                            }) { Text("Add") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLookupDialog = false }) { Text("Close") }
+            },
+        )
+    }
+}
+
+// ==================== RADARR ====================
+
+@Composable
+private fun RadarrPanel(
+    container: AppContainer,
+    config: ServerConfig,
+    refreshKey: Int,
+    snackbarHostState: SnackbarHostState,
+    onOpenSettings: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val baseUrl = config.resolveBaseUrl(ServiceType.RADARR)
+    val svcConfig = config.serviceConfig(ServiceType.RADARR)
+
+    if (baseUrl == null || !svcConfig.enabled) {
+        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+            ServiceNotConfiguredCard(
+                service = ServiceType.RADARR,
+                reason = "Configure your Tailscale host and Radarr API key in Settings.",
+                onOpenSettings = onOpenSettings,
+            )
+        }
+        return
+    }
+
+    var subTab by remember { mutableIntStateOf(0) } // 0=Movies, 1=Missing, 2=Queue
+    var movies by remember { mutableStateOf<List<RadarrMovie>>(emptyList()) }
+    var queue by remember { mutableStateOf<List<ArrQueueItem>>(emptyList()) }
+    var filterQuery by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    var showLookupDialog by remember { mutableStateOf(false) }
+    var lookupQuery by remember { mutableStateOf("") }
+    var lookupResults by remember { mutableStateOf<List<RadarrMovie>>(emptyList()) }
+
+    fun load() {
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+            if (subTab == 2) {
+                when (val res = container.radarrApi.getQueue(baseUrl, svcConfig)) {
+                    is ApiResult.Success -> queue = res.data
+                    is ApiResult.Error -> errorMessage = res.message
+                }
+            } else {
+                when (val res = container.radarrApi.getMovies(baseUrl, svcConfig)) {
+                    is ApiResult.Success -> movies = res.data.sortedBy { it.title }
+                    is ApiResult.Error -> errorMessage = res.message
+                }
+            }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(baseUrl, svcConfig.apiKey, subTab, refreshKey) { load() }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("All") })
+                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Missing") })
+                FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text("Queue") })
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = {
+                    scope.launch {
+                        val r = container.radarrApi.triggerRssSync(baseUrl, svcConfig)
+                        snackbarHostState.showSnackbar(
+                            if (r is ApiResult.Success) "Radarr RSS sync triggered" else (r as ApiResult.Error).message
+                        )
+                    }
+                }) {
+                    Icon(Icons.Rounded.Sync, contentDescription = "RSS Sync")
+                }
+                IconButton(onClick = { showLookupDialog = true }) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add movie")
+                }
+            }
+        }
+
+        if (errorMessage != null) {
+            item { ErrorBanner(message = errorMessage!!, onRetry = { load() }) }
+        }
+
+        if (subTab == 2) {
+            if (!isLoading && queue.isEmpty()) {
+                item { Text("Radarr queue is empty.", color = TextSecondary) }
+            }
+            items(queue, key = { it.id }) { q -> QueueItemCard(q) }
+        } else {
+            item {
+                OutlinedTextField(
+                    value = filterQuery,
+                    onValueChange = { filterQuery = it },
+                    placeholder = { Text("Filter ${movies.size} movies...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (isLoading && movies.isEmpty()) {
+                item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            }
+            val displayed = movies.filter { movie ->
+                (subTab == 0 || !movie.hasFile) &&
+                    (filterQuery.isBlank() || movie.title.contains(filterQuery, ignoreCase = true))
+            }
+            items(displayed, key = { it.id }) { movie ->
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AsyncImage(
+                            model = movie.posterUrl,
+                            contentDescription = movie.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(52.dp)
+                                .height(76.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF1F2937)),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(movie.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = "${movie.year} • ${if (movie.hasFile) formatBytes(movie.sizeOnDisk) else "Missing"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (movie.hasFile) SuccessGreen else WarningAmber,
+                            )
+                        }
+                        IconButton(onClick = {
+                            scope.launch {
+                                val r = container.radarrApi.triggerMovieSearch(baseUrl, svcConfig, movie.id)
+                                snackbarHostState.showSnackbar(
+                                    if (r is ApiResult.Success) "Searching releases for ${movie.title}"
+                                    else (r as ApiResult.Error).message
+                                )
+                            }
+                        }) {
+                            Icon(Icons.Rounded.Search, contentDescription = "Search movie", tint = WarningAmber)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLookupDialog) {
+        AlertDialog(
+            onDismissRequest = { showLookupDialog = false },
+            title = { Text("Add Movie to Radarr") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = lookupQuery,
+                            onValueChange = { lookupQuery = it },
+                            label = { Text("Movie title") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(onClick = {
+                            scope.launch {
+                                val res = container.radarrApi.lookupMovies(baseUrl, svcConfig, lookupQuery)
+                                if (res is ApiResult.Success) lookupResults = res.data.take(6)
+                            }
+                        }) { Text("Find") }
+                    }
+                    lookupResults.forEach { candidate ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "${candidate.title} (${candidate.year})",
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = {
+                                scope.launch {
+                                    val profiles = (container.radarrApi.getQualityProfiles(baseUrl, svcConfig) as? ApiResult.Success)?.data.orEmpty()
+                                    val roots = (container.radarrApi.getRootFolders(baseUrl, svcConfig) as? ApiResult.Success)?.data.orEmpty()
+                                    val profileId = profiles.firstOrNull()?.id ?: 1
+                                    val rootPath = roots.firstOrNull()?.path
+                                    if (rootPath == null) {
+                                        snackbarHostState.showSnackbar("No root folder configured in Radarr")
+                                    } else {
+                                        val addRes = container.radarrApi.addMovie(baseUrl, svcConfig, candidate, profileId, rootPath)
+                                        if (addRes is ApiResult.Success) {
+                                            showLookupDialog = false
+                                            snackbarHostState.showSnackbar("Added ${candidate.title} to Radarr")
+                                            load()
+                                        } else {
+                                            snackbarHostState.showSnackbar((addRes as ApiResult.Error).message)
+                                        }
+                                    }
+                                }
+                            }) { Text("Add") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLookupDialog = false }) { Text("Close") }
+            },
+        )
+    }
+}
+
+// ==================== BAZARR ====================
+
+@Composable
+private fun BazarrPanel(
+    container: AppContainer,
+    config: ServerConfig,
+    refreshKey: Int,
+    snackbarHostState: SnackbarHostState,
+    onOpenSettings: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val baseUrl = config.resolveBaseUrl(ServiceType.BAZARR)
+    val svcConfig = config.serviceConfig(ServiceType.BAZARR)
+
+    if (baseUrl == null || !svcConfig.enabled) {
+        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+            ServiceNotConfiguredCard(
+                service = ServiceType.BAZARR,
+                reason = "Configure your Tailscale host and Bazarr API key in Settings.",
+                onOpenSettings = onOpenSettings,
+            )
+        }
+        return
+    }
+
+    var subTab by remember { mutableIntStateOf(0) } // 0=Wanted Movies, 1=Wanted Episodes, 2=History
+    var wantedMovies by remember { mutableStateOf<List<BazarrWantedMovie>>(emptyList()) }
+    var wantedEpisodes by remember { mutableStateOf<List<BazarrWantedEpisode>>(emptyList()) }
+    var history by remember { mutableStateOf<List<BazarrHistoryItem>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun load() {
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+            when (subTab) {
+                0 -> when (val res = container.bazarrApi.getWantedMovies(baseUrl, svcConfig)) {
+                    is ApiResult.Success -> wantedMovies = res.data
+                    is ApiResult.Error -> errorMessage = res.message
+                }
+                1 -> when (val res = container.bazarrApi.getWantedEpisodes(baseUrl, svcConfig)) {
+                    is ApiResult.Success -> wantedEpisodes = res.data
+                    is ApiResult.Error -> errorMessage = res.message
+                }
+                else -> {
+                    val m = container.bazarrApi.getMovieHistory(baseUrl, svcConfig)
+                    val e = container.bazarrApi.getEpisodeHistory(baseUrl, svcConfig)
+                    if (m is ApiResult.Error && e is ApiResult.Error) {
+                        errorMessage = m.message
+                    } else {
+                        history = ((m as? ApiResult.Success)?.data.orEmpty() +
+                            (e as? ApiResult.Success)?.data.orEmpty())
+                    }
+                }
+            }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(baseUrl, svcConfig.apiKey, subTab, refreshKey) { load() }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("Movies") })
+                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Episodes") })
+                FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text("History") })
+                Spacer(Modifier.weight(1f))
+                if (subTab != 2) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                val r = container.bazarrApi.runWantedSearchTask(baseUrl, svcConfig, forMovies = subTab == 0)
+                                snackbarHostState.showSnackbar(
+                                    if (r is ApiResult.Success) "Started wanted subtitles search"
+                                    else (r as ApiResult.Error).message
+                                )
+                            }
+                        },
+                        modifier = Modifier.height(34.dp),
+                    ) {
+                        Text("Search All", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+
+        if (errorMessage != null) {
+            item { ErrorBanner(message = errorMessage!!, onRetry = { load() }) }
+        }
+
+        if (isLoading) {
+            item { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+        }
+
+        when (subTab) {
+            0 -> {
+                if (!isLoading && wantedMovies.isEmpty()) {
+                    item { Text("No missing movie subtitles!", color = SuccessGreen) }
+                }
+                items(wantedMovies, key = { it.radarrId }) { movie ->
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(movie.title, style = MaterialTheme.typography.titleMedium)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(movie.missingSubtitles) { lang ->
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val r = container.bazarrApi.searchMovieSubtitle(
+                                                    baseUrl, svcConfig, movie.radarrId, lang.code2, lang.hi, lang.forced
+                                                )
+                                                snackbarHostState.showSnackbar(
+                                                    if (r is ApiResult.Success) "Searched ${lang.name} subtitle for ${movie.title}"
+                                                    else (r as ApiResult.Error).message
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.height(32.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = lang.name.ifBlank { lang.code2.uppercase() },
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            1 -> {
+                if (!isLoading && wantedEpisodes.isEmpty()) {
+                    item { Text("No missing episode subtitles!", color = SuccessGreen) }
+                }
+                items(wantedEpisodes, key = { it.sonarrEpisodeId }) { ep ->
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(ep.seriesTitle, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "${ep.episodeNumber} • ${ep.episodeTitle}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(ep.missingSubtitles) { lang ->
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val r = container.bazarrApi.searchEpisodeSubtitle(
+                                                    baseUrl, svcConfig, ep.sonarrSeriesId, ep.sonarrEpisodeId, lang.code2, lang.hi, lang.forced
+                                                )
+                                                snackbarHostState.showSnackbar(
+                                                    if (r is ApiResult.Success) "Searched ${lang.name} subtitle"
+                                                    else (r as ApiResult.Error).message
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.height(32.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = lang.name.ifBlank { lang.code2.uppercase() },
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                if (!isLoading && history.isEmpty()) {
+                    item { Text("No recent subtitle history.", color = TextSecondary) }
+                }
+                items(history) { item ->
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(item.displayName, style = MaterialTheme.typography.titleMedium)
+                            Text(item.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            val meta = listOfNotNull(item.provider, item.score, item.timestamp).joinToString(" • ")
+                            if (meta.isNotBlank()) {
+                                Text(meta, style = MaterialTheme.typography.labelSmall, color = PrimaryViolet)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ==================== PROWLARR ====================
+
+@Composable
+private fun ProwlarrPanel(
+    container: AppContainer,
+    config: ServerConfig,
+    refreshKey: Int,
+    snackbarHostState: SnackbarHostState,
+    onOpenSettings: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val baseUrl = config.resolveBaseUrl(ServiceType.PROWLARR)
+    val svcConfig = config.serviceConfig(ServiceType.PROWLARR)
+
+    if (baseUrl == null || !svcConfig.enabled) {
+        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+            ServiceNotConfiguredCard(
+                service = ServiceType.PROWLARR,
+                reason = "Configure your Tailscale host and Prowlarr API key in Settings.",
+                onOpenSettings = onOpenSettings,
+            )
+        }
+        return
+    }
+
+    var subTab by remember { mutableIntStateOf(0) } // 0=Indexers, 1=Search
+    var indexers by remember { mutableStateOf<List<ProwlarrIndexer>>(emptyList()) }
+    var healthIssues by remember { mutableStateOf<List<ProwlarrHealthIssue>>(emptyList()) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<ProwlarrSearchResult>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun loadIndexers() {
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+            when (val idx = container.prowlarrApi.getIndexers(baseUrl, svcConfig)) {
+                is ApiResult.Success -> indexers = idx.data.sortedBy { it.priority }
+                is ApiResult.Error -> errorMessage = idx.message
+            }
+            val health = container.prowlarrApi.getHealth(baseUrl, svcConfig)
+            if (health is ApiResult.Success) healthIssues = health.data
+            isLoading = false
+        }
+    }
+
+    fun runSearch() {
+        if (searchQuery.isBlank()) return
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+            when (val res = container.prowlarrApi.search(baseUrl, svcConfig, searchQuery)) {
+                is ApiResult.Success -> searchResults = res.data
+                is ApiResult.Error -> errorMessage = res.message
+            }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(baseUrl, svcConfig.apiKey, refreshKey) { loadIndexers() }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("Indexers (${indexers.size})") })
+                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Search") })
+                Spacer(Modifier.weight(1f))
+                if (subTab == 0) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                val r = container.prowlarrApi.testAllIndexers(baseUrl, svcConfig)
+                                snackbarHostState.showSnackbar(
+                                    if (r is ApiResult.Success) "All indexers tested successfully"
+                                    else (r as ApiResult.Error).message
+                                )
+                            }
+                        },
+                        modifier = Modifier.height(34.dp),
+                    ) {
+                        Text("Test All", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+
+        if (errorMessage != null) {
+            item { ErrorBanner(message = errorMessage!!, onRetry = { if (subTab == 0) loadIndexers() else runSearch() }) }
+        }
+
+        if (subTab == 0) {
+            if (healthIssues.isNotEmpty()) {
+                items(healthIssues) { issue ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = WarningAmber.copy(alpha = 0.14f),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Warning, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(issue.message, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            items(indexers, key = { it.id }) { idx ->
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(idx.name, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "${idx.protocol.uppercase()} • ${idx.privacy} • Priority ${idx.priority}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = (if (idx.enable) SuccessGreen else ErrorRose).copy(alpha = 0.15f),
+                        ) {
+                            Text(
+                                text = if (idx.enable) "Enabled" else "Disabled",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (idx.enable) SuccessGreen else ErrorRose,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search across all Prowlarr indexers...") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(onClick = { runSearch() }, enabled = searchQuery.isNotBlank() && !isLoading) {
+                        Text("Search")
+                    }
+                }
+            }
+            if (isLoading) {
+                item { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            }
+            items(searchResults, key = { "${it.indexerId}_${it.guid}" }) { rel ->
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(rel.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val seeds = rel.seeders?.let { " • S:$it" } ?: ""
+                            Text(
+                                text = "${rel.indexer} • ${formatBytes(rel.size)}$seeds • ${rel.age}d",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                        }
+                        IconButton(onClick = {
+                            scope.launch {
+                                val r = container.prowlarrApi.grabRelease(baseUrl, svcConfig, rel.guid, rel.indexerId)
+                                snackbarHostState.showSnackbar(
+                                    if (r is ApiResult.Success) "Sent release to download client"
+                                    else (r as ApiResult.Error).message
+                                )
+                            }
+                        }) {
+                            Icon(Icons.Rounded.Download, contentDescription = "Grab release", tint = SuccessGreen)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueItemCard(item: ArrQueueItem) {
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = listOfNotNull(item.status, item.downloadClient).joinToString(" • "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+                Text(
+                    text = "${(item.progress * 100).toInt()}% ${item.timeleft?.let { "• $it" }.orEmpty()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SecondaryCyan,
+                )
+            }
+            LinearProgressIndicator(
+                progress = { item.progress },
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                color = PrimaryViolet,
+            )
+        }
+    }
+}

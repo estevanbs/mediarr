@@ -1,0 +1,255 @@
+package com.mediarr.app.ui
+
+import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.mediarr.app.AppContainer
+import com.mediarr.app.core.model.ServerConfig
+import com.mediarr.app.core.model.ServiceType
+import com.mediarr.app.ui.arr.ArrHubScreen
+import com.mediarr.app.ui.dashboard.DashboardScreen
+import com.mediarr.app.ui.downloads.DownloadsScreen
+import com.mediarr.app.ui.jellyfin.JellyfinDetailScreen
+import com.mediarr.app.ui.jellyfin.JellyfinPlayerScreen
+import com.mediarr.app.ui.jellyfin.JellyfinScreen
+import com.mediarr.app.ui.jellyseerr.JellyseerrScreen
+import com.mediarr.app.ui.settings.SettingsScreen
+import com.mediarr.app.ui.theme.ObsidianBg
+import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.SurfaceDark
+import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextSecondary
+import com.mediarr.app.ui.webview.ServiceWebViewScreen
+
+private enum class TopLevelTab(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+) {
+    HOME("home", "Home", Icons.Rounded.Dashboard),
+    WATCH("watch", "Watch", Icons.Rounded.PlayCircle),
+    DISCOVER("discover", "Discover", Icons.Rounded.Explore),
+    ARR("arr", "*arr", Icons.Rounded.Layers),
+    DOWNLOADS("downloads", "Downloads", Icons.Rounded.Download),
+}
+
+@Composable
+fun MediarrApp(container: AppContainer) {
+    val navController = rememberNavController()
+    val config by container.configRepository.configFlow.collectAsState(initial = ServerConfig())
+    var selectedArrService by remember { mutableStateOf(ServiceType.SONARR) }
+
+    LaunchedEffect(config.trustSelfSignedCerts) {
+        container.updateTlsPolicy(config.trustSelfSignedCerts)
+    }
+
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    val topLevelRoutes = remember { TopLevelTab.entries.map { it.route }.toSet() }
+    val showBottomBar = currentRoute in topLevelRoutes
+
+    fun navigateTopLevel(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    fun navigateToService(service: ServiceType) {
+        when (service) {
+            ServiceType.JELLYFIN -> navigateTopLevel(TopLevelTab.WATCH.route)
+            ServiceType.JELLYSEERR -> navigateTopLevel(TopLevelTab.DISCOVER.route)
+            ServiceType.SONARR, ServiceType.RADARR, ServiceType.BAZARR, ServiceType.PROWLARR -> {
+                selectedArrService = service
+                navigateTopLevel(TopLevelTab.ARR.route)
+            }
+            ServiceType.DOWNLOADER -> navigateTopLevel(TopLevelTab.DOWNLOADS.route)
+        }
+    }
+
+    fun openWebUi(service: ServiceType) {
+        navController.navigate("webview/${service.name}")
+    }
+
+    fun openPlayer(itemId: String, title: String) {
+        val encodedTitle = Uri.encode(title)
+        navController.navigate("jellyfin_player/$itemId?title=$encodedTitle")
+    }
+
+    Scaffold(
+        containerColor = ObsidianBg,
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar(containerColor = SurfaceDark) {
+                    TopLevelTab.entries.forEach { tab ->
+                        val selected = currentRoute == tab.route
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { navigateTopLevel(tab.route) },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = PrimaryViolet,
+                                selectedTextColor = PrimaryViolet,
+                                indicatorColor = SurfaceElevated,
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary,
+                            ),
+                        )
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = TopLevelTab.HOME.route,
+            ) {
+                composable(TopLevelTab.HOME.route) {
+                    DashboardScreen(
+                        container = container,
+                        config = config,
+                        onOpenSettings = { navController.navigate("settings") },
+                        onNavigateToService = ::navigateToService,
+                        onOpenWebUi = ::openWebUi,
+                        onPlayJellyfinItem = ::openPlayer,
+                    )
+                }
+
+                composable(TopLevelTab.WATCH.route) {
+                    JellyfinScreen(
+                        container = container,
+                        config = config,
+                        onOpenSettings = { navController.navigate("settings") },
+                        onOpenWebUi = { openWebUi(ServiceType.JELLYFIN) },
+                        onOpenItem = { itemId -> navController.navigate("jellyfin_detail/$itemId") },
+                        onPlayItem = ::openPlayer,
+                    )
+                }
+
+                composable(
+                    route = "jellyfin_detail/{itemId}",
+                    arguments = listOf(navArgument("itemId") { type = NavType.StringType }),
+                ) { entry ->
+                    val itemId = entry.arguments?.getString("itemId").orEmpty()
+                    JellyfinDetailScreen(
+                        container = container,
+                        config = config,
+                        itemId = itemId,
+                        onBack = { navController.popBackStack() },
+                        onPlayItem = ::openPlayer,
+                    )
+                }
+
+                composable(
+                    route = "jellyfin_player/{itemId}?title={title}",
+                    arguments = listOf(
+                        navArgument("itemId") { type = NavType.StringType },
+                        navArgument("title") {
+                            type = NavType.StringType
+                            defaultValue = "Now Playing"
+                        },
+                    ),
+                ) { entry ->
+                    val itemId = entry.arguments?.getString("itemId").orEmpty()
+                    val title = entry.arguments?.getString("title") ?: "Now Playing"
+                    JellyfinPlayerScreen(
+                        container = container,
+                        config = config,
+                        itemId = itemId,
+                        title = title,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable(TopLevelTab.DISCOVER.route) {
+                    JellyseerrScreen(
+                        container = container,
+                        config = config,
+                        onOpenSettings = { navController.navigate("settings") },
+                        onOpenWebUi = { openWebUi(ServiceType.JELLYSEERR) },
+                    )
+                }
+
+                composable(TopLevelTab.ARR.route) {
+                    ArrHubScreen(
+                        container = container,
+                        config = config,
+                        selectedService = selectedArrService,
+                        onSelectService = { selectedArrService = it },
+                        onOpenSettings = { navController.navigate("settings") },
+                        onOpenWebUi = ::openWebUi,
+                    )
+                }
+
+                composable(TopLevelTab.DOWNLOADS.route) {
+                    DownloadsScreen(
+                        container = container,
+                        config = config,
+                        onOpenSettings = { navController.navigate("settings") },
+                        onOpenWebUi = { openWebUi(ServiceType.DOWNLOADER) },
+                    )
+                }
+
+                composable("settings") {
+                    SettingsScreen(
+                        container = container,
+                        config = config,
+                        onBack = { navController.popBackStack() },
+                        onOpenWebUi = ::openWebUi,
+                    )
+                }
+
+                composable(
+                    route = "webview/{service}",
+                    arguments = listOf(navArgument("service") { type = NavType.StringType }),
+                ) { entry ->
+                    val svcName = entry.arguments?.getString("service").orEmpty()
+                    val service = runCatching { ServiceType.valueOf(svcName) }.getOrDefault(ServiceType.JELLYFIN)
+                    ServiceWebViewScreen(
+                        service = service,
+                        config = config,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+            }
+        }
+    }
+}

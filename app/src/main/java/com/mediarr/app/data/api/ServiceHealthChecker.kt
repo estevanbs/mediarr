@@ -1,0 +1,89 @@
+package com.mediarr.app.data.api
+
+import com.mediarr.app.core.model.ServerConfig
+import com.mediarr.app.core.model.ServiceHealth
+import com.mediarr.app.core.model.ServiceStatus
+import com.mediarr.app.core.model.ServiceType
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+
+class ServiceHealthChecker(
+    private val jellyfinApi: JellyfinApiClient,
+    private val jellyseerrApi: JellyseerrApiClient,
+    private val sonarrApi: SonarrApiClient,
+    private val radarrApi: RadarrApiClient,
+    private val bazarrApi: BazarrApiClient,
+    private val prowlarrApi: ProwlarrApiClient,
+    private val downloadApi: DownloadClientApi,
+) {
+
+    suspend fun checkAll(config: ServerConfig): Map<ServiceType, ServiceHealth> = coroutineScope {
+        ServiceType.entries.map { service ->
+            async { service to checkOne(config, service) }
+        }.awaitAll().toMap()
+    }
+
+    suspend fun checkOne(config: ServerConfig, service: ServiceType): ServiceHealth {
+        val svcConfig = config.serviceConfig(service)
+        val baseUrl = config.resolveBaseUrl(service)
+        val now = System.currentTimeMillis()
+        if (!svcConfig.enabled || baseUrl == null) {
+            return ServiceHealth(
+                service = service,
+                status = ServiceStatus.UNCONFIGURED,
+                detail = if (!svcConfig.enabled) "Disabled" else "Set Tailscale host or URL",
+                checkedAtMs = now,
+            )
+        }
+
+        val result: ApiResult<String> = when (service) {
+            ServiceType.JELLYFIN -> when (val r = jellyfinApi.getPublicInfo(baseUrl)) {
+                is ApiResult.Success -> ApiResult.Success(
+                    listOfNotNull(r.data.serverName.takeIf { it.isNotBlank() }, r.data.version.takeIf { it.isNotBlank() })
+                        .joinToString(" • ").ifBlank { "Online" },
+                    r.latencyMs,
+                )
+                is ApiResult.Error -> r
+            }
+            ServiceType.JELLYSEERR -> when (val r = jellyseerrApi.getStatus(baseUrl, svcConfig)) {
+                is ApiResult.Success -> ApiResult.Success("v${r.data.version}", r.latencyMs)
+                is ApiResult.Error -> r
+            }
+            ServiceType.SONARR -> when (val r = sonarrApi.getSystemStatus(baseUrl, svcConfig)) {
+                is ApiResult.Success -> ApiResult.Success("v${r.data.version}", r.latencyMs)
+                is ApiResult.Error -> r
+            }
+            ServiceType.RADARR -> when (val r = radarrApi.getSystemStatus(baseUrl, svcConfig)) {
+                is ApiResult.Success -> ApiResult.Success("v${r.data.version}", r.latencyMs)
+                is ApiResult.Error -> r
+            }
+            ServiceType.BAZARR -> when (val r = bazarrApi.getStatus(baseUrl, svcConfig)) {
+                is ApiResult.Success -> ApiResult.Success("v${r.data.bazarrVersion}", r.latencyMs)
+                is ApiResult.Error -> r
+            }
+            ServiceType.PROWLARR -> when (val r = prowlarrApi.getSystemStatus(baseUrl, svcConfig)) {
+                is ApiResult.Success -> ApiResult.Success("v${r.data.version}", r.latencyMs)
+                is ApiResult.Error -> r
+            }
+            ServiceType.DOWNLOADER -> downloadApi.getVersion(baseUrl, svcConfig)
+        }
+
+        return when (result) {
+            is ApiResult.Success -> ServiceHealth(
+                service = service,
+                status = ServiceStatus.ONLINE,
+                latencyMs = result.latencyMs,
+                version = result.data,
+                detail = baseUrl,
+                checkedAtMs = now,
+            )
+            is ApiResult.Error -> ServiceHealth(
+                service = service,
+                status = if (result.isAuthError) ServiceStatus.AUTH_ERROR else ServiceStatus.UNREACHABLE,
+                detail = result.message,
+                checkedAtMs = now,
+            )
+        }
+    }
+}

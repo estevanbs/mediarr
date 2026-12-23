@@ -1,0 +1,24 @@
+# Gradle & Kotlin
+.gradle/
+.kotlin/
+build/
+*/build/
+
+# Android Studio / IntelliJ
+local.properties
+*.iml
+.idea/
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing keys & secrets
+*.jks
+*.keystore
+keystore.properties
+
+# OS / Editor / Local Agent
+.DS_Store
+Thumbs.db
+.antigravitycli/

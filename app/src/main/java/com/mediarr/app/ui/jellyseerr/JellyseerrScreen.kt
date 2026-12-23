@@ -1,0 +1,599 @@
+package com.mediarr.app.ui.jellyseerr
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.mediarr.app.AppContainer
+import com.mediarr.app.core.model.JellyseerrMediaResult
+import com.mediarr.app.core.model.JellyseerrRequest
+import com.mediarr.app.core.model.ServerConfig
+import com.mediarr.app.core.model.ServiceType
+import com.mediarr.app.data.api.ApiResult
+import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.ServiceNotConfiguredCard
+import com.mediarr.app.ui.theme.ErrorRose
+import com.mediarr.app.ui.theme.ObsidianBg
+import com.mediarr.app.ui.theme.OutlineSubtle
+import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.SuccessGreen
+import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextSecondary
+import com.mediarr.app.ui.theme.WarningAmber
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+private enum class DiscoverFeed(val label: String) {
+    TRENDING("Trending"),
+    MOVIES("Movies"),
+    TV("TV Shows"),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun JellyseerrScreen(
+    container: AppContainer,
+    config: ServerConfig,
+    onOpenSettings: () -> Unit,
+    onOpenWebUi: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val baseUrl = config.resolveBaseUrl(ServiceType.JELLYSEERR)
+    val svcConfig = config.serviceConfig(ServiceType.JELLYSEERR)
+
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Discover, 1 = Requests
+    var selectedFeed by remember { mutableStateOf(DiscoverFeed.TRENDING) }
+    var searchQuery by remember { mutableStateOf("") }
+    var mediaResults by remember { mutableStateOf<List<JellyseerrMediaResult>>(emptyList()) }
+    var requests by remember { mutableStateOf<List<JellyseerrRequest>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    var pendingRequestTarget by remember { mutableStateOf<JellyseerrMediaResult?>(null) }
+    var request4k by remember { mutableStateOf(false) }
+
+    fun loadDiscover(feed: DiscoverFeed = selectedFeed, query: String = searchQuery) {
+        if (baseUrl == null) return
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+            val res = when {
+                query.isNotBlank() -> container.jellyseerrApi.search(baseUrl, svcConfig, query)
+                feed == DiscoverFeed.TRENDING -> container.jellyseerrApi.getTrending(baseUrl, svcConfig)
+                feed == DiscoverFeed.MOVIES -> container.jellyseerrApi.getPopularMovies(baseUrl, svcConfig)
+                else -> container.jellyseerrApi.getPopularTv(baseUrl, svcConfig)
+            }
+            when (res) {
+                is ApiResult.Success -> {
+                    mediaResults = res.data.results.filter {
+                        it.mediaType == "movie" || it.mediaType == "tv" || it.title != null || it.name != null
+                    }
+                }
+                is ApiResult.Error -> errorMessage = res.message
+            }
+            isLoading = false
+        }
+    }
+
+    fun loadRequests() {
+        if (baseUrl == null) return
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+            when (val res = container.jellyseerrApi.getRequests(baseUrl, svcConfig)) {
+                is ApiResult.Success -> requests = res.data
+                is ApiResult.Error -> errorMessage = res.message
+            }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(baseUrl, svcConfig.apiKey, selectedTab, selectedFeed) {
+        if (baseUrl == null || !svcConfig.enabled) return@LaunchedEffect
+        if (selectedTab == 0) loadDiscover() else loadRequests()
+    }
+
+    Scaffold(
+        containerColor = ObsidianBg,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
+                title = { Text("Jellyseerr") },
+                actions = {
+                    if (baseUrl != null) {
+                        IconButton(onClick = { if (selectedTab == 0) loadDiscover() else loadRequests() }) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
+                        }
+                        IconButton(onClick = onOpenWebUi) {
+                            Icon(Icons.Rounded.Language, contentDescription = "Open Jellyseerr Web UI")
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        if (baseUrl == null || !svcConfig.enabled) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                ServiceNotConfiguredCard(
+                    service = ServiceType.JELLYSEERR,
+                    reason = "Add your Tailscale server host and Jellyseerr API key (or local login) in Settings to browse & request titles.",
+                    onOpenSettings = onOpenSettings,
+                )
+            }
+            return@Scaffold
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = ObsidianBg,
+            ) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text("Discover") },
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text("Requests (${requests.size})") },
+                )
+            }
+
+            if (errorMessage != null) {
+                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    ErrorBanner(
+                        message = errorMessage!!,
+                        onRetry = { if (selectedTab == 0) loadDiscover() else loadRequests() },
+                    )
+                }
+            }
+
+            if (selectedTab == 0) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Search movies & TV shows to request...") },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            trailingIcon = {
+                                Row {
+                                    if (searchQuery.isNotBlank()) {
+                                        IconButton(onClick = {
+                                            searchQuery = ""
+                                            loadDiscover(selectedFeed, "")
+                                        }) {
+                                            Icon(Icons.Rounded.Clear, contentDescription = "Clear")
+                                        }
+                                    }
+                                    TextButton(onClick = { loadDiscover(selectedFeed, searchQuery) }) {
+                                        Text("Go")
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    if (searchQuery.isBlank()) {
+                        item {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DiscoverFeed.entries.forEach { feed ->
+                                    FilterChip(
+                                        selected = selectedFeed == feed,
+                                        onClick = { selectedFeed = feed },
+                                        label = { Text(feed.label) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (isLoading && mediaResults.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 36.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    }
+
+                    items(mediaResults, key = { "${it.mediaType}_${it.id}" }) { media ->
+                        JellyseerrResultCard(
+                            media = media,
+                            onRequest = {
+                                request4k = false
+                                pendingRequestTarget = media
+                            },
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (isLoading && requests.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 36.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    }
+                    if (!isLoading && requests.isEmpty()) {
+                        item {
+                            Text(
+                                text = "No requests found.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                            )
+                        }
+                    }
+                    items(requests, key = { it.id }) { req ->
+                        JellyseerrRequestCard(
+                            request = req,
+                            onApprove = {
+                                scope.launch {
+                                    when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = true)) {
+                                        is ApiResult.Success -> {
+                                            snackbarHostState.showSnackbar("Request #${req.id} approved")
+                                            loadRequests()
+                                        }
+                                        is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
+                                    }
+                                }
+                            },
+                            onDecline = {
+                                scope.launch {
+                                    when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = false)) {
+                                        is ApiResult.Success -> {
+                                            snackbarHostState.showSnackbar("Request #${req.id} declined")
+                                            loadRequests()
+                                        }
+                                        is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
+                                    }
+                                }
+                            },
+                            onDelete = {
+                                scope.launch {
+                                    when (val r = container.jellyseerrApi.deleteRequest(baseUrl, svcConfig, req.id)) {
+                                        is ApiResult.Success -> {
+                                            snackbarHostState.showSnackbar("Request #${req.id} removed")
+                                            loadRequests()
+                                        }
+                                        is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    pendingRequestTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingRequestTarget = null },
+            title = { Text("Request ${target.displayTitle}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = target.overview?.take(220) ?: "Send this title to Jellyseerr.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("Request 4K quality", style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = request4k, onCheckedChange = { request4k = it })
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val url = baseUrl ?: return@Button
+                    val type = if (target.mediaType == "tv" || target.title == null) "tv" else "movie"
+                    pendingRequestTarget = null
+                    scope.launch {
+                        when (val res = container.jellyseerrApi.createRequest(url, svcConfig, type, target.id, is4k = request4k)) {
+                            is ApiResult.Success -> {
+                                snackbarHostState.showSnackbar("Requested ${target.displayTitle}!")
+                                loadDiscover()
+                            }
+                            is ApiResult.Error -> {
+                                snackbarHostState.showSnackbar("Request failed: ${res.message}")
+                            }
+                        }
+                    }
+                }) {
+                    Text("Submit Request")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRequestTarget = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun JellyseerrResultCard(
+    media: JellyseerrMediaResult,
+    onRequest: () -> Unit,
+) {
+    val status = media.mediaInfo?.status ?: 1
+    val statusColor = when (status) {
+        5 -> SuccessGreen
+        3, 4 -> PrimaryViolet
+        2 -> WarningAmber
+        else -> TextSecondary
+    }
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AsyncImage(
+                model = media.tmdbPosterUrl,
+                contentDescription = media.displayTitle,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(66.dp)
+                    .height(98.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color(0xFF1F2937)),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = media.displayTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (media.mediaType == "tv") "TV" else "Movie",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PrimaryViolet,
+                    )
+                    media.year?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    }
+                    media.voteAverage?.takeIf { it > 0.0 }?.let { score ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Star, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(2.dp))
+                            Text(String.format(Locale.US, "%.1f", score), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                if (!media.overview.isNullOrBlank()) {
+                    Text(
+                        text = media.overview,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (status >= 2) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = statusColor.copy(alpha = 0.16f),
+                        ) {
+                            Text(
+                                text = media.mediaInfo?.statusLabel ?: "Requested",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.width(1.dp))
+                    }
+                    if (status < 5) {
+                        OutlinedButton(
+                            onClick = onRequest,
+                            modifier = Modifier.height(34.dp),
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Request", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JellyseerrRequestCard(
+    request: JellyseerrRequest,
+    onApprove: () -> Unit,
+    onDecline: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val badgeColor = when (request.status) {
+        1 -> WarningAmber
+        2 -> SuccessGreen
+        3 -> ErrorRose
+        else -> TextSecondary
+    }
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${request.type.uppercase()} • TMDB #${request.media?.tmdbId ?: request.id}",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = "Requested by ${request.requestedBy?.label ?: "User"}" +
+                            if (request.is4k) " • 4K" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = badgeColor.copy(alpha = 0.16f),
+                ) {
+                    Text(
+                        text = request.statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = badgeColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (request.status == 1) {
+                    Button(onClick = onApprove, modifier = Modifier.height(34.dp)) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Approve", style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(onClick = onDecline, modifier = Modifier.height(34.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Decline", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "Delete request", tint = TextSecondary)
+                }
+            }
+        }
+    }
+}

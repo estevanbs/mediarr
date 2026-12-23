@@ -1,0 +1,121 @@
+package com.mediarr.app.core.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class ServiceEndpointConfig(
+    val enabled: Boolean = true,
+    val port: Int,
+    val customBaseUrl: String = "",
+    val apiKey: String = "",
+    val username: String = "",
+    val password: String = "",
+    val accessToken: String = "",
+    val userId: String = "",
+    val downloadClientType: DownloadClientType = DownloadClientType.QBITTORRENT,
+)
+
+@Serializable
+data class ServerConfig(
+    val tailscaleHost: String = "",
+    val useHttps: Boolean = false,
+    val trustSelfSignedCerts: Boolean = false,
+    val services: Map<ServiceType, ServiceEndpointConfig> = defaultServices(),
+) {
+    fun serviceConfig(type: ServiceType): ServiceEndpointConfig {
+        return services[type] ?: ServiceEndpointConfig(port = type.defaultPort)
+    }
+
+    /**
+     * Resolves the normalized base URL (without trailing slash) for a given service.
+     * Priority:
+     *  1. Per-service `customBaseUrl` if non-blank (automatically prepends scheme if omitted)
+     *  2. Global `tailscaleHost` + per-service `port` using `useHttps` (or scheme inside `tailscaleHost`)
+     */
+    fun resolveBaseUrl(type: ServiceType): String? {
+        val svc = serviceConfig(type)
+        val custom = svc.customBaseUrl.trim()
+        if (custom.isNotEmpty()) {
+            return normalizeUrl(custom, defaultHttps = useHttps)
+        }
+
+        val rawHost = tailscaleHost.trim()
+        if (rawHost.isEmpty()) return null
+
+        val hasScheme = rawHost.startsWith("http://", ignoreCase = true) ||
+            rawHost.startsWith("https://", ignoreCase = true)
+        val scheme = when {
+            rawHost.startsWith("https://", ignoreCase = true) -> "https"
+            rawHost.startsWith("http://", ignoreCase = true) -> "http"
+            useHttps -> "https"
+            else -> "http"
+        }
+
+        val hostWithoutScheme = if (hasScheme) {
+            rawHost.substringAfter("://")
+        } else {
+            rawHost
+        }.trim().trimEnd('/')
+
+        if (hostWithoutScheme.isEmpty()) return null
+
+        // Strip any path or accidental port on the global host if user pasted one
+        val cleanHost = hostWithoutScheme.substringBefore('/')
+        val hasExplicitPort = hasExplicitPort(cleanHost)
+        val hostPort = if (hasExplicitPort || svc.port <= 0) {
+            cleanHost
+        } else {
+            "$cleanHost:${svc.port}"
+        }
+        return "$scheme://$hostPort"
+    }
+
+    fun isConfigured(type: ServiceType): Boolean {
+        val svc = serviceConfig(type)
+        return svc.enabled && resolveBaseUrl(type) != null
+    }
+
+    fun withServiceUpdate(
+        type: ServiceType,
+        transform: (ServiceEndpointConfig) -> ServiceEndpointConfig,
+    ): ServerConfig {
+        val current = serviceConfig(type)
+        return copy(services = services + (type to transform(current)))
+    }
+
+    companion object {
+        fun defaultServices(): Map<ServiceType, ServiceEndpointConfig> =
+            ServiceType.entries.associateWith { type ->
+                ServiceEndpointConfig(
+                    enabled = true,
+                    port = type.defaultPort,
+                    downloadClientType = DownloadClientType.QBITTORRENT,
+                )
+            }
+
+        fun normalizeUrl(raw: String, defaultHttps: Boolean = false): String? {
+            val trimmed = raw.trim().trimEnd('/')
+            if (trimmed.isEmpty()) return null
+            val withScheme = if (
+                trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true)
+            ) {
+                trimmed
+            } else {
+                val scheme = if (defaultHttps) "https" else "http"
+                "$scheme://$trimmed"
+            }
+            return withScheme.trimEnd('/')
+        }
+
+        private fun hasExplicitPort(host: String): Boolean {
+            // IPv6 literal like [fd7a:115c:a1e0::1]:8096
+            if (host.startsWith("[")) {
+                val closing = host.indexOf(']')
+                return closing != -1 && closing + 1 < host.length && host[closing + 1] == ':'
+            }
+            val colonCount = host.count { it == ':' }
+            return colonCount == 1 && host.substringAfter(':').all { it.isDigit() }
+        }
+    }
+}

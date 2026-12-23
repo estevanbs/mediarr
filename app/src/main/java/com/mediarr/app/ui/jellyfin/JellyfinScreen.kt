@@ -1,0 +1,539 @@
+package com.mediarr.app.ui.jellyfin
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.mediarr.app.AppContainer
+import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.ServerConfig
+import com.mediarr.app.core.model.ServiceType
+import com.mediarr.app.data.api.ApiResult
+import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.SectionHeader
+import com.mediarr.app.ui.components.ServiceNotConfiguredCard
+import com.mediarr.app.ui.theme.ObsidianBg
+import com.mediarr.app.ui.theme.OutlineSubtle
+import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextSecondary
+import com.mediarr.app.ui.theme.WarningAmber
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun JellyfinScreen(
+    container: AppContainer,
+    config: ServerConfig,
+    onOpenSettings: () -> Unit,
+    onOpenWebUi: () -> Unit,
+    onOpenItem: (itemId: String) -> Unit,
+    onPlayItem: (itemId: String, title: String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
+    val svcConfig = config.serviceConfig(ServiceType.JELLYFIN)
+
+    var libraries by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var selectedLibraryId by remember { mutableStateOf<String?>(null) }
+    var resumeItems by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var items by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var searchQuery by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // Inline login state if user hasn't signed in yet
+    var loginUser by remember(svcConfig.username) { mutableStateOf(svcConfig.username) }
+    var loginPass by remember(svcConfig.password) { mutableStateOf(svcConfig.password) }
+    var isLoggingIn by remember { mutableStateOf(false) }
+
+    val hasAuth = svcConfig.userId.isNotBlank() &&
+        (svcConfig.accessToken.isNotBlank() || svcConfig.apiKey.isNotBlank())
+
+    fun loadContent(libraryId: String? = selectedLibraryId, query: String = searchQuery) {
+        if (baseUrl == null || !hasAuth) return
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+
+            val viewsRes = container.jellyfinApi.getLibraries(baseUrl, svcConfig, svcConfig.userId)
+            if (viewsRes is ApiResult.Success) {
+                libraries = viewsRes.data
+            }
+
+            if (query.isBlank() && libraryId == null) {
+                val resumeRes = container.jellyfinApi.getResumeItems(baseUrl, svcConfig, svcConfig.userId)
+                if (resumeRes is ApiResult.Success) {
+                    resumeItems = resumeRes.data
+                }
+                val latestRes = container.jellyfinApi.getLatestItems(baseUrl, svcConfig, svcConfig.userId, limit = 30)
+                when (latestRes) {
+                    is ApiResult.Success -> items = latestRes.data
+                    is ApiResult.Error -> errorMessage = latestRes.message
+                }
+            } else {
+                val listRes = container.jellyfinApi.getLibraryItems(
+                    baseUrl = baseUrl,
+                    config = svcConfig,
+                    userId = svcConfig.userId,
+                    parentId = libraryId,
+                    searchTerm = query.takeIf { it.isNotBlank() },
+                    limit = 60,
+                )
+                when (listRes) {
+                    is ApiResult.Success -> items = listRes.data
+                    is ApiResult.Error -> errorMessage = listRes.message
+                }
+            }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(baseUrl, svcConfig.userId, svcConfig.accessToken, svcConfig.apiKey) {
+        if (baseUrl != null && hasAuth) {
+            loadContent()
+        }
+    }
+
+    Scaffold(
+        containerColor = ObsidianBg,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
+                title = { Text("Jellyfin") },
+                actions = {
+                    if (baseUrl != null) {
+                        IconButton(onClick = { loadContent() }) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
+                        }
+                        IconButton(onClick = onOpenWebUi) {
+                            Icon(Icons.Rounded.Language, contentDescription = "Open Jellyfin Web UI")
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        if (baseUrl == null || !svcConfig.enabled) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                ServiceNotConfiguredCard(
+                    service = ServiceType.JELLYFIN,
+                    reason = "Set your Tailscale server host or Jellyfin URL in Settings to browse and stream your library.",
+                    onOpenSettings = onOpenSettings,
+                )
+            }
+            return@Scaffold
+        }
+
+        if (!hasAuth) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, OutlineSubtle, RoundedCornerShape(18.dp))
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text("Sign in to Jellyfin", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                text = "Connected host: $baseUrl",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                            if (errorMessage != null) {
+                                ErrorBanner(message = errorMessage!!)
+                            }
+                            OutlinedTextField(
+                                value = loginUser,
+                                onValueChange = { loginUser = it },
+                                label = { Text("Username") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = loginPass,
+                                onValueChange = { loginPass = it },
+                                label = { Text("Password") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        isLoggingIn = true
+                                        errorMessage = null
+                                        when (val auth = container.jellyfinApi.authenticateByName(baseUrl, loginUser.trim(), loginPass)) {
+                                            is ApiResult.Success -> {
+                                                container.configRepository.updateService(ServiceType.JELLYFIN) {
+                                                    it.copy(
+                                                        username = loginUser.trim(),
+                                                        password = loginPass,
+                                                        accessToken = auth.data.accessToken,
+                                                        userId = auth.data.user?.id.orEmpty(),
+                                                    )
+                                                }
+                                            }
+                                            is ApiResult.Error -> errorMessage = auth.message
+                                        }
+                                        isLoggingIn = false
+                                    }
+                                },
+                                enabled = loginUser.isNotBlank() && !isLoggingIn,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(if (isLoggingIn) "Signing in..." else "Sign In")
+                            }
+                        }
+                    }
+                }
+            }
+            return@Scaffold
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search movies, shows, episodes...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        Row {
+                            if (searchQuery.isNotBlank()) {
+                                IconButton(onClick = {
+                                    searchQuery = ""
+                                    loadContent(selectedLibraryId, "")
+                                }) {
+                                    Icon(Icons.Rounded.Clear, contentDescription = "Clear")
+                                }
+                            }
+                            IconButton(onClick = { loadContent(selectedLibraryId, searchQuery) }) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            if (libraries.isNotEmpty()) {
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilterChip(
+                                selected = selectedLibraryId == null,
+                                onClick = {
+                                    selectedLibraryId = null
+                                    loadContent(null, searchQuery)
+                                },
+                                label = { Text("Latest") },
+                            )
+                        }
+                        items(libraries, key = { it.id }) { lib ->
+                            FilterChip(
+                                selected = selectedLibraryId == lib.id,
+                                onClick = {
+                                    selectedLibraryId = lib.id
+                                    loadContent(lib.id, searchQuery)
+                                },
+                                label = { Text(lib.name) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (errorMessage != null) {
+                item {
+                    ErrorBanner(message = errorMessage!!, onRetry = { loadContent() })
+                }
+            }
+
+            if (resumeItems.isNotEmpty() && selectedLibraryId == null && searchQuery.isBlank()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionHeader(title = "Continue Watching")
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(resumeItems, key = { "resume_${it.id}" }) { item ->
+                                ResumeRowItem(
+                                    item = item,
+                                    imageUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 360),
+                                    onPlay = { onPlayItem(item.id, item.name) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                val sectionTitle = when {
+                    searchQuery.isNotBlank() -> "Search Results"
+                    selectedLibraryId != null -> libraries.firstOrNull { it.id == selectedLibraryId }?.name ?: "Library"
+                    else -> "Recently Added"
+                }
+                SectionHeader(title = sectionTitle)
+            }
+
+            if (isLoading && items.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+            } else {
+                val rows = items.chunked(3)
+                items(rows) { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        for (item in rowItems) {
+                            JellyfinPosterTile(
+                                item = item,
+                                posterUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 320),
+                                onClick = { onOpenItem(item.id) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(3 - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun ResumeRowItem(
+    item: JellyfinItem,
+    imageUrl: String,
+    onPlay: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .width(176.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onPlay),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(100.dp)
+                    .background(Color(0xFF1F2937)),
+            ) {
+                AsyncImage(
+                    model = imageUrl,
+                    contentDescription = item.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.6f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White)
+                }
+                if (item.playbackProgressFraction > 0f) {
+                    LinearProgressIndicator(
+                        progress = { item.playbackProgressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .align(Alignment.BottomCenter),
+                        color = PrimaryViolet,
+                        trackColor = Color.Black.copy(alpha = 0.45f),
+                    )
+                }
+            }
+            Column(modifier = Modifier.padding(8.dp)) {
+                Text(
+                    text = item.seriesName ?: item.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (item.seriesName != null) {
+                    Text(
+                        text = "S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} ${item.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JellyfinPosterTile(
+    item: JellyfinItem,
+    posterUrl: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(SurfaceElevated),
+        ) {
+            AsyncImage(
+                model = posterUrl,
+                contentDescription = item.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            val rating = item.communityRating
+            if (rating != null && rating > 0.0) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = Color.Black.copy(alpha = 0.72f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = WarningAmber,
+                            modifier = Modifier.size(11.dp),
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text(
+                            text = String.format(Locale.US, "%.1f", rating),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            text = item.name,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        item.productionYear?.let { year ->
+            Text(
+                text = year.toString(),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+            )
+        }
+    }
+}

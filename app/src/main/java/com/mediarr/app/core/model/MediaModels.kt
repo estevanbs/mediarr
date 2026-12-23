@@ -1,0 +1,465 @@
+package com.mediarr.app.core.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+// ==================== JELLYFIN ====================
+
+@Serializable
+data class JellyfinPublicInfo(
+    @SerialName("ServerName") val serverName: String = "",
+    @SerialName("Version") val version: String = "",
+    @SerialName("Id") val id: String = "",
+)
+
+@Serializable
+data class JellyfinAuthRequest(
+    @SerialName("Username") val username: String,
+    @SerialName("Pw") val pw: String,
+)
+
+@Serializable
+data class JellyfinAuthResponse(
+    @SerialName("AccessToken") val accessToken: String = "",
+    @SerialName("User") val user: JellyfinUser? = null,
+    @SerialName("ServerId") val serverId: String = "",
+)
+
+@Serializable
+data class JellyfinUser(
+    @SerialName("Id") val id: String = "",
+    @SerialName("Name") val name: String = "",
+)
+
+@Serializable
+data class JellyfinItemsResponse(
+    @SerialName("Items") val items: List<JellyfinItem> = emptyList(),
+    @SerialName("TotalRecordCount") val totalRecordCount: Int = 0,
+)
+
+@Serializable
+data class JellyfinItem(
+    @SerialName("Id") val id: String = "",
+    @SerialName("Name") val name: String = "",
+    @SerialName("Type") val type: String = "",
+    @SerialName("CollectionType") val collectionType: String? = null,
+    @SerialName("Overview") val overview: String? = null,
+    @SerialName("ProductionYear") val productionYear: Int? = null,
+    @SerialName("CommunityRating") val communityRating: Double? = null,
+    @SerialName("OfficialRating") val officialRating: String? = null,
+    @SerialName("RunTimeTicks") val runTimeTicks: Long? = null,
+    @SerialName("SeriesName") val seriesName: String? = null,
+    @SerialName("SeriesId") val seriesId: String? = null,
+    @SerialName("SeasonName") val seasonName: String? = null,
+    @SerialName("IndexNumber") val indexNumber: Int? = null,
+    @SerialName("ParentIndexNumber") val parentIndexNumber: Int? = null,
+    @SerialName("Genres") val genres: List<String> = emptyList(),
+    @SerialName("ImageTags") val imageTags: Map<String, String> = emptyMap(),
+    @SerialName("BackdropImageTags") val backdropImageTags: List<String> = emptyList(),
+    @SerialName("UserData") val userData: JellyfinUserData? = null,
+    @SerialName("MediaSources") val mediaSources: List<JellyfinMediaSource> = emptyList(),
+) {
+    val isPlayable: Boolean
+        get() = type.equals("Movie", ignoreCase = true) ||
+            type.equals("Episode", ignoreCase = true) ||
+            type.equals("Video", ignoreCase = true)
+
+    val isSeries: Boolean
+        get() = type.equals("Series", ignoreCase = true)
+
+    val playbackProgressFraction: Float
+        get() {
+            val total = runTimeTicks ?: return 0f
+            val pos = userData?.playbackPositionTicks ?: return 0f
+            if (total <= 0L || pos <= 0L) return 0f
+            return (pos.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+}
+
+@Serializable
+data class JellyfinUserData(
+    @SerialName("PlaybackPositionTicks") val playbackPositionTicks: Long = 0L,
+    @SerialName("Played") val played: Boolean = false,
+    @SerialName("UnplayedItemCount") val unplayedItemCount: Int? = null,
+)
+
+@Serializable
+data class JellyfinPlaybackInfoResponse(
+    @SerialName("MediaSources") val mediaSources: List<JellyfinMediaSource> = emptyList(),
+    @SerialName("PlaySessionId") val playSessionId: String? = null,
+)
+
+@Serializable
+data class JellyfinMediaSource(
+    @SerialName("Id") val id: String = "",
+    @SerialName("Name") val name: String = "",
+    @SerialName("Container") val container: String? = null,
+    @SerialName("Path") val path: String? = null,
+    @SerialName("SupportsDirectPlay") val supportsDirectPlay: Boolean = true,
+    @SerialName("SupportsDirectStream") val supportsDirectStream: Boolean = true,
+    @SerialName("SupportsTranscoding") val supportsTranscoding: Boolean = true,
+    @SerialName("TranscodingUrl") val transcodingUrl: String? = null,
+    @SerialName("MediaStreams") val mediaStreams: List<JellyfinMediaStream> = emptyList(),
+)
+
+@Serializable
+data class JellyfinMediaStream(
+    @SerialName("Index") val index: Int = 0,
+    @SerialName("Type") val type: String = "",
+    @SerialName("Codec") val codec: String? = null,
+    @SerialName("Language") val language: String? = null,
+    @SerialName("DisplayTitle") val displayTitle: String? = null,
+    @SerialName("Title") val title: String? = null,
+    @SerialName("IsDefault") val isDefault: Boolean = false,
+    @SerialName("IsExternal") val isExternal: Boolean = false,
+    @SerialName("DeliveryUrl") val deliveryUrl: String? = null,
+)
+
+// ==================== JELLYSEERR ====================
+
+@Serializable
+data class JellyseerrStatus(
+    val version: String = "",
+    val commitTag: String = "",
+    val updateAvailable: Boolean = false,
+)
+
+@Serializable
+data class JellyseerrPagedResults(
+    val page: Int = 1,
+    val totalPages: Int = 1,
+    val totalResults: Int = 0,
+    val results: List<JellyseerrMediaResult> = emptyList(),
+)
+
+@Serializable
+data class JellyseerrMediaResult(
+    val id: Int = 0,
+    val mediaType: String = "movie",
+    val title: String? = null,
+    val name: String? = null,
+    val overview: String? = null,
+    val posterPath: String? = null,
+    val backdropPath: String? = null,
+    val releaseDate: String? = null,
+    val firstAirDate: String? = null,
+    val voteAverage: Double? = null,
+    val mediaInfo: JellyseerrMediaInfo? = null,
+) {
+    val displayTitle: String get() = title ?: name ?: "Untitled"
+    val year: String? get() = (releaseDate ?: firstAirDate)?.take(4)?.takeIf { it.length == 4 }
+    val tmdbPosterUrl: String? get() = posterPath?.let { "https://image.tmdb.org/t/p/w342$it" }
+}
+
+@Serializable
+data class JellyseerrMediaInfo(
+    val id: Int = 0,
+    val tmdbId: Int = 0,
+    val mediaType: String = "movie",
+    val status: Int = 1, // 1=Unknown, 2=Pending, 3=Processing, 4=PartiallyAvailable, 5=Available
+) {
+    val statusLabel: String
+        get() = when (status) {
+            2 -> "Pending"
+            3 -> "Processing"
+            4 -> "Partial"
+            5 -> "Available"
+            else -> "Not Requested"
+        }
+}
+
+@Serializable
+data class JellyseerrRequestsResponse(
+    val results: List<JellyseerrRequest> = emptyList(),
+)
+
+@Serializable
+data class JellyseerrRequest(
+    val id: Int = 0,
+    val status: Int = 1, // 1=Pending Approval, 2=Approved, 3=Declined
+    val type: String = "movie",
+    val is4k: Boolean = false,
+    val createdAt: String? = null,
+    val media: JellyseerrMediaInfo? = null,
+    val requestedBy: JellyseerrUser? = null,
+) {
+    val statusLabel: String
+        get() = when (status) {
+            1 -> "Pending Approval"
+            2 -> "Approved"
+            3 -> "Declined"
+            else -> "Status $status"
+        }
+}
+
+@Serializable
+data class JellyseerrUser(
+    val id: Int = 0,
+    val displayName: String? = null,
+    val email: String? = null,
+    val jellyfinUsername: String? = null,
+) {
+    val label: String get() = displayName ?: jellyfinUsername ?: email ?: "User"
+}
+
+// ==================== SONARR ====================
+
+@Serializable
+data class ArrSystemStatus(
+    val appName: String = "",
+    val version: String = "",
+    val instanceName: String? = null,
+)
+
+@Serializable
+data class ArrImage(
+    val coverType: String = "",
+    val remoteUrl: String? = null,
+    val url: String? = null,
+)
+
+@Serializable
+data class ArrQualityProfile(
+    val id: Int = 0,
+    val name: String = "",
+)
+
+@Serializable
+data class ArrRootFolder(
+    val id: Int = 0,
+    val path: String = "",
+    val freeSpace: Long = 0L,
+)
+
+@Serializable
+data class SonarrSeriesStatistics(
+    val seasonCount: Int = 0,
+    val episodeFileCount: Int = 0,
+    val episodeCount: Int = 0,
+    val totalEpisodeCount: Int = 0,
+    val sizeOnDisk: Long = 0L,
+    val percentOfEpisodes: Double = 0.0,
+)
+
+@Serializable
+data class SonarrSeries(
+    val id: Int = 0,
+    val title: String = "",
+    val year: Int = 0,
+    val status: String = "",
+    val overview: String? = null,
+    val network: String? = null,
+    val monitored: Boolean = true,
+    val tvdbId: Int = 0,
+    val qualityProfileId: Int = 0,
+    val path: String? = null,
+    val images: List<ArrImage> = emptyList(),
+    val statistics: SonarrSeriesStatistics? = null,
+) {
+    val posterUrl: String?
+        get() = images.firstOrNull { it.coverType.equals("poster", ignoreCase = true) }?.remoteUrl
+}
+
+@Serializable
+data class SonarrQueueResponse(
+    val totalRecords: Int = 0,
+    val records: List<ArrQueueItem> = emptyList(),
+)
+
+@Serializable
+data class ArrQueueItem(
+    val id: Int = 0,
+    val title: String = "",
+    val status: String = "",
+    val trackedDownloadStatus: String? = null,
+    val trackedDownloadState: String? = null,
+    val size: Double = 0.0,
+    val sizeleft: Double = 0.0,
+    val timeleft: String? = null,
+    val protocol: String? = null,
+    val downloadClient: String? = null,
+) {
+    val progress: Float
+        get() = if (size > 0.0) ((size - sizeleft) / size).toFloat().coerceIn(0f, 1f) else 0f
+}
+
+@Serializable
+data class SonarrCalendarEpisode(
+    val id: Int = 0,
+    val seriesId: Int = 0,
+    val seasonNumber: Int = 0,
+    val episodeNumber: Int = 0,
+    val title: String = "",
+    val airDateUtc: String? = null,
+    val hasFile: Boolean = false,
+    val monitored: Boolean = true,
+    val series: SonarrSeries? = null,
+)
+
+// ==================== RADARR ====================
+
+@Serializable
+data class RadarrMovie(
+    val id: Int = 0,
+    val title: String = "",
+    val year: Int = 0,
+    val status: String = "",
+    val overview: String? = null,
+    val monitored: Boolean = true,
+    val hasFile: Boolean = false,
+    val isAvailable: Boolean = false,
+    val tmdbId: Int = 0,
+    val sizeOnDisk: Long = 0L,
+    val qualityProfileId: Int = 0,
+    val runtime: Int = 0,
+    val images: List<ArrImage> = emptyList(),
+) {
+    val posterUrl: String?
+        get() = images.firstOrNull { it.coverType.equals("poster", ignoreCase = true) }?.remoteUrl
+}
+
+// ==================== BAZARR ====================
+
+@Serializable
+data class BazarrStatusWrapper(
+    val data: BazarrStatusData = BazarrStatusData(),
+)
+
+@Serializable
+data class BazarrStatusData(
+    @SerialName("bazarr_version") val bazarrVersion: String = "",
+    @SerialName("sonarr_version") val sonarrVersion: String = "",
+    @SerialName("radarr_version") val radarrVersion: String = "",
+    @SerialName("operating_system") val operatingSystem: String = "",
+)
+
+@Serializable
+data class BazarrLanguage(
+    val name: String = "",
+    val code2: String = "",
+    val code3: String = "",
+    val forced: Boolean = false,
+    val hi: Boolean = false,
+)
+
+@Serializable
+data class BazarrWantedMoviesResponse(
+    val data: List<BazarrWantedMovie> = emptyList(),
+    val total: Int = 0,
+)
+
+@Serializable
+data class BazarrWantedMovie(
+    val radarrId: Int = 0,
+    val title: String = "",
+    @SerialName("missing_subtitles") val missingSubtitles: List<BazarrLanguage> = emptyList(),
+)
+
+@Serializable
+data class BazarrWantedEpisodesResponse(
+    val data: List<BazarrWantedEpisode> = emptyList(),
+    val total: Int = 0,
+)
+
+@Serializable
+data class BazarrWantedEpisode(
+    val sonarrSeriesId: Int = 0,
+    val sonarrEpisodeId: Int = 0,
+    val seriesTitle: String = "",
+    val episodeTitle: String = "",
+    @SerialName("episode_number") val episodeNumber: String = "",
+    @SerialName("missing_subtitles") val missingSubtitles: List<BazarrLanguage> = emptyList(),
+)
+
+@Serializable
+data class BazarrHistoryResponse(
+    val data: List<BazarrHistoryItem> = emptyList(),
+)
+
+@Serializable
+data class BazarrHistoryItem(
+    val id: Int = 0,
+    val title: String? = null,
+    val seriesTitle: String? = null,
+    val episodeTitle: String? = null,
+    val description: String = "",
+    val provider: String? = null,
+    val timestamp: String? = null,
+    val score: String? = null,
+) {
+    val displayName: String
+        get() = title ?: listOfNotNull(seriesTitle, episodeTitle).joinToString(" - ").ifBlank { "Subtitle Event" }
+}
+
+// ==================== PROWLARR ====================
+
+@Serializable
+data class ProwlarrIndexer(
+    val id: Int = 0,
+    val name: String = "",
+    val protocol: String = "",
+    val privacy: String = "",
+    val enable: Boolean = true,
+    val priority: Int = 25,
+    val implementationName: String? = null,
+)
+
+@Serializable
+data class ProwlarrSearchResult(
+    val guid: String = "",
+    val title: String = "",
+    val indexer: String = "",
+    val indexerId: Int = 0,
+    val size: Long = 0L,
+    val seeders: Int? = null,
+    val leechers: Int? = null,
+    val protocol: String = "",
+    val age: Int = 0,
+    val publishDate: String? = null,
+    val downloadUrl: String? = null,
+    val magnetUrl: String? = null,
+)
+
+@Serializable
+data class ProwlarrHealthIssue(
+    val source: String = "",
+    val type: String = "",
+    val message: String = "",
+)
+
+// ==================== DOWNLOAD CLIENTS ====================
+
+enum class DownloadState {
+    DOWNLOADING,
+    SEEDING,
+    PAUSED,
+    QUEUED,
+    CHECKING,
+    ERROR,
+    COMPLETED,
+    UNKNOWN,
+}
+
+data class DownloadItem(
+    val id: String,
+    val name: String,
+    val progress: Float,
+    val sizeBytes: Long,
+    val downloadedBytes: Long,
+    val downloadSpeedBps: Long,
+    val uploadSpeedBps: Long,
+    val etaSeconds: Long,
+    val state: DownloadState,
+    val rawState: String,
+    val category: String = "",
+    val ratio: Double = 0.0,
+)
+
+data class TransferSummary(
+    val downloadSpeedBps: Long = 0L,
+    val uploadSpeedBps: Long = 0L,
+    val activeCount: Int = 0,
+    val totalCount: Int = 0,
+    val clientName: String = "",
+    val clientVersion: String? = null,
+)
