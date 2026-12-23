@@ -6,7 +6,8 @@ A unified native Android app (Kotlin + Jetpack Compose + Media3 ExoPlayer) for a
 
 ## Download APK
 
-- Grab the latest APK from [GitHub Releases](https://github.com/estevanbs/mediarr/releases), or download the latest CI build artifact (`mediarr-debug-apk`) from the [Actions](https://github.com/estevanbs/mediarr/actions) tab.
+- Grab the latest signed release APK (`mediarr.apk`) from [GitHub Releases](https://github.com/estevanbs/mediarr/releases), or download the latest CI build artifact (`mediarr-apk`) from the [Actions](https://github.com/estevanbs/mediarr/actions) tab.
+- Releases are signed with a persistent keystore stored in GitHub Actions Secrets so future versions upgrade smoothly in place without uninstalling.
 
 ## Supported Services
 
