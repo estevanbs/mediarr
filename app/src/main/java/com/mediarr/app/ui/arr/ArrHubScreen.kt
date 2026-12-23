@@ -68,6 +68,9 @@ import coil.compose.AsyncImage
 import com.mediarr.app.AppContainer
 import com.mediarr.app.core.model.ArrQueueItem
 import com.mediarr.app.core.model.BazarrHistoryItem
+import com.mediarr.app.core.model.BazarrProviderUsage
+import com.mediarr.app.core.model.BazarrProvidersOverview
+import com.mediarr.app.core.model.BazarrTimeFrame
 import com.mediarr.app.core.model.BazarrWantedEpisode
 import com.mediarr.app.core.model.BazarrWantedMovie
 import com.mediarr.app.core.model.ProwlarrHealthIssue
@@ -81,6 +84,7 @@ import com.mediarr.app.core.model.SonarrSeries
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.formatBytes
 import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.MetricPill
 import com.mediarr.app.ui.components.ServiceNotConfiguredCard
 import com.mediarr.app.ui.components.accentColor
 import com.mediarr.app.ui.components.icon
@@ -722,9 +726,11 @@ private fun BazarrPanel(
         return
     }
 
-    var subTab by remember { mutableIntStateOf(0) } // 0=Wanted Movies, 1=Wanted Episodes, 2=History
+    var subTab by remember { mutableIntStateOf(0) } // 0=Wanted Movies, 1=Wanted Episodes, 2=Providers, 3=History
     var wantedMovies by remember { mutableStateOf<List<BazarrWantedMovie>>(emptyList()) }
     var wantedEpisodes by remember { mutableStateOf<List<BazarrWantedEpisode>>(emptyList()) }
+    var providersOverview by remember { mutableStateOf<BazarrProvidersOverview?>(null) }
+    var selectedTimeFrame by remember { mutableStateOf(BazarrTimeFrame.MONTH) }
     var history by remember { mutableStateOf<List<BazarrHistoryItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -742,6 +748,10 @@ private fun BazarrPanel(
                     is ApiResult.Success -> wantedEpisodes = res.data
                     is ApiResult.Error -> errorMessage = res.message
                 }
+                2 -> when (val res = container.bazarrApi.getProvidersWithUsage(baseUrl, svcConfig, selectedTimeFrame)) {
+                    is ApiResult.Success -> providersOverview = res.data
+                    is ApiResult.Error -> errorMessage = res.message
+                }
                 else -> {
                     val m = container.bazarrApi.getMovieHistory(baseUrl, svcConfig)
                     val e = container.bazarrApi.getEpisodeHistory(baseUrl, svcConfig)
@@ -757,7 +767,7 @@ private fun BazarrPanel(
         }
     }
 
-    LaunchedEffect(baseUrl, svcConfig.apiKey, subTab, refreshKey) { load() }
+    LaunchedEffect(baseUrl, svcConfig.apiKey, subTab, selectedTimeFrame, refreshKey) { load() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -765,29 +775,41 @@ private fun BazarrPanel(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Row(
+            LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("Movies") })
-                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Episodes") })
-                FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text("History") })
-                Spacer(Modifier.weight(1f))
-                if (subTab != 2) {
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                val r = container.bazarrApi.runWantedSearchTask(baseUrl, svcConfig, forMovies = subTab == 0)
-                                snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) "Started wanted subtitles search"
-                                    else (r as ApiResult.Error).message
-                                )
-                            }
-                        },
-                        modifier = Modifier.height(34.dp),
-                    ) {
-                        Text("Search All", style = MaterialTheme.typography.labelSmall)
+                item {
+                    FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("Movies") })
+                }
+                item {
+                    FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Episodes") })
+                }
+                item {
+                    val throttled = providersOverview?.throttledCount ?: 0
+                    val label = if (throttled > 0) "Providers ($throttled!)" else "Providers"
+                    FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text(label) })
+                }
+                item {
+                    FilterChip(selected = subTab == 3, onClick = { subTab = 3 }, label = { Text("History") })
+                }
+                if (subTab == 0 || subTab == 1) {
+                    item {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    val r = container.bazarrApi.runWantedSearchTask(baseUrl, svcConfig, forMovies = subTab == 0)
+                                    snackbarHostState.showSnackbar(
+                                        if (r is ApiResult.Success) "Started wanted subtitles search"
+                                        else (r as ApiResult.Error).message
+                                    )
+                                }
+                            },
+                            modifier = Modifier.height(34.dp),
+                        ) {
+                            Text("Search All", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
@@ -896,6 +918,87 @@ private fun BazarrPanel(
                                 }
                             }
                         }
+                    }
+                }
+            }
+            2 -> {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BazarrTimeFrame.entries.forEach { tf ->
+                            FilterChip(
+                                selected = selectedTimeFrame == tf,
+                                onClick = { selectedTimeFrame = tf },
+                                label = { Text(tf.label) },
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    val r = container.bazarrApi.resetProviders(baseUrl, svcConfig)
+                                    snackbarHostState.showSnackbar(
+                                        if (r is ApiResult.Success) "Reset throttled Bazarr providers"
+                                        else (r as ApiResult.Error).message
+                                    )
+                                    load()
+                                }
+                            },
+                            modifier = Modifier.height(34.dp),
+                        ) {
+                            Text("Reset", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+
+                providersOverview?.let { overview ->
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            MetricPill(
+                                label = "Healthy",
+                                value = "${overview.healthyCount}/${overview.providers.size}",
+                                accent = if (overview.throttledCount == 0) SuccessGreen else WarningAmber,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MetricPill(
+                                label = "Downloads (${selectedTimeFrame.label})",
+                                value = "${overview.totalDownloads}",
+                                accent = PrimaryViolet,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MetricPill(
+                                label = "Mov / Ep",
+                                value = "${overview.totalMovies} / ${overview.totalEpisodes}",
+                                accent = SecondaryCyan,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    if (!isLoading && overview.providers.isEmpty()) {
+                        item {
+                            Text(
+                                text = "No subtitle providers configured in Bazarr.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                            )
+                        }
+                    }
+
+                    val maxProviderCount = overview.providers.maxOfOrNull { it.totalDownloads }?.coerceAtLeast(1) ?: 1
+                    items(overview.providers, key = { it.provider.name }) { usage ->
+                        BazarrProviderCard(
+                            usage = usage,
+                            totalInPeriod = overview.totalDownloads,
+                            maxProviderCount = maxProviderCount,
+                            timeFrameLabel = selectedTimeFrame.label,
+                        )
                     }
                 }
             }
@@ -1135,6 +1238,113 @@ private fun ProwlarrPanel(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BazarrProviderCard(
+    usage: BazarrProviderUsage,
+    totalInPeriod: Int,
+    maxProviderCount: Int,
+    timeFrameLabel: String,
+) {
+    val provider = usage.provider
+    val statusColor = when {
+        provider.isGood -> SuccessGreen
+        provider.status.contains("Limit", ignoreCase = true) ||
+            provider.status.contains("TooMany", ignoreCase = true) ||
+            provider.status.contains("Throttl", ignoreCase = true) -> WarningAmber
+        else -> ErrorRose
+    }
+    val sharePct = if (totalInPeriod > 0) (usage.totalDownloads * 100) / totalInPeriod else 0
+    val barFraction = (usage.totalDownloads.toFloat() / maxProviderCount.toFloat()).coerceIn(0f, 1f)
+
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    width = 1.dp,
+                    color = if (provider.isGood) OutlineSubtle else statusColor.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = provider.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = statusColor.copy(alpha = 0.16f),
+                ) {
+                    Text(
+                        text = provider.status.ifBlank { "Unknown" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                    )
+                }
+            }
+
+            if (provider.hasRetryWindow) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Warning,
+                        contentDescription = null,
+                        tint = statusColor,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = "Retry: ${provider.retry}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusColor,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${usage.totalDownloads} subs ($timeFrameLabel) • ${usage.movieDownloads} mov / ${usage.episodeDownloads} ep",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+                Text(
+                    text = "$sharePct%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PrimaryViolet,
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { barFraction },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = if (provider.isGood) PrimaryViolet else statusColor,
+            )
         }
     }
 }

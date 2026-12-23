@@ -391,6 +391,68 @@ data class BazarrHistoryItem(
         get() = title ?: listOfNotNull(seriesTitle, episodeTitle).joinToString(" - ").ifBlank { "Subtitle Event" }
 }
 
+@Serializable
+data class BazarrProvidersResponse(
+    val data: List<BazarrProviderStatus> = emptyList(),
+)
+
+@Serializable
+data class BazarrProviderStatus(
+    val name: String = "",
+    val status: String = "",
+    val retry: String = "-",
+) {
+    val isGood: Boolean
+        get() = status.equals("Good", ignoreCase = true)
+
+    val hasRetryWindow: Boolean
+        get() = retry.isNotBlank() && retry.trim() != "-"
+}
+
+@Serializable
+data class BazarrHistoryStatPoint(
+    val date: String = "",
+    val count: Int = 0,
+)
+
+@Serializable
+data class BazarrHistoryStatsResponse(
+    val series: List<BazarrHistoryStatPoint> = emptyList(),
+    val movies: List<BazarrHistoryStatPoint> = emptyList(),
+) {
+    val totalSeries: Int get() = series.sumOf { it.count }
+    val totalMovies: Int get() = movies.sumOf { it.count }
+    val totalCount: Int get() = totalSeries + totalMovies
+}
+
+enum class BazarrTimeFrame(
+    val apiValue: String,
+    val label: String,
+) {
+    WEEK("week", "7d"),
+    MONTH("month", "30d"),
+    TRIMESTER("trimester", "90d"),
+    YEAR("year", "1y"),
+}
+
+data class BazarrProviderUsage(
+    val provider: BazarrProviderStatus,
+    val movieDownloads: Int = 0,
+    val episodeDownloads: Int = 0,
+) {
+    val totalDownloads: Int get() = movieDownloads + episodeDownloads
+}
+
+data class BazarrProvidersOverview(
+    val providers: List<BazarrProviderUsage>,
+    val totalMovies: Int,
+    val totalEpisodes: Int,
+) {
+    val totalDownloads: Int get() = totalMovies + totalEpisodes
+    val healthyCount: Int get() = providers.count { it.provider.isGood }
+    val throttledCount: Int get() = providers.count { !it.provider.isGood }
+}
+
 // ==================== PROWLARR ====================
 
 @Serializable

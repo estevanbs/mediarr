@@ -1,5 +1,6 @@
 package com.mediarr.app
 
+import com.mediarr.app.core.model.BazarrTimeFrame
 import com.mediarr.app.core.model.DownloadClientType
 import com.mediarr.app.core.model.DownloadState
 import com.mediarr.app.core.model.ServiceEndpointConfig
@@ -13,8 +14,10 @@ import com.mediarr.app.data.api.RadarrApiClient
 import com.mediarr.app.data.api.SonarrApiClient
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -144,5 +147,55 @@ class ServiceClientsTest {
         assertEquals("SABnzbd", snap.summary.clientName)
         assertEquals(1, snap.items.size)
         assertEquals(DownloadState.DOWNLOADING, snap.items.first().state)
+    }
+
+    @Test
+    fun bazarrProvidersStatusUsageAndReset() = runTest {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.startsWith("/api/providers") && request.method == "POST" ->
+                        MockResponse().setResponseCode(204)
+                    path.startsWith("/api/providers") ->
+                        MockResponse().setBody(
+                            """{"data":[{"name":"opensubtitlescom","status":"Good","retry":"-"},{"name":"subdl","status":"TooManyRequests","retry":"in 12 minutes"}]}"""
+                        )
+                    path.contains("provider=opensubtitlescom") ->
+                        MockResponse().setBody(
+                            """{"series":[{"date":"2026-12-22","count":7}],"movies":[{"date":"2026-12-22","count":3}]}"""
+                        )
+                    path.contains("provider=subdl") ->
+                        MockResponse().setBody(
+                            """{"series":[{"date":"2026-12-22","count":3}],"movies":[{"date":"2026-12-22","count":2}]}"""
+                        )
+                    path.startsWith("/api/history/stats") ->
+                        MockResponse().setBody(
+                            """{"series":[{"date":"2026-12-22","count":10}],"movies":[{"date":"2026-12-22","count":5}]}"""
+                        )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val bazarr = BazarrApiClient({ okHttp })
+        val cfg = ServiceEndpointConfig(port = 6767, apiKey = "bk")
+        val res = bazarr.getProvidersWithUsage(baseUrl, cfg, BazarrTimeFrame.WEEK)
+        assertTrue(res is ApiResult.Success)
+        val overview = (res as ApiResult.Success).data
+        assertEquals(2, overview.providers.size)
+        assertEquals(1, overview.healthyCount)
+        assertEquals(1, overview.throttledCount)
+        assertEquals(15, overview.totalDownloads)
+        // Throttled provider should be sorted first for visibility
+        assertEquals("subdl", overview.providers.first().provider.name)
+        assertEquals(5, overview.providers.first().totalDownloads)
+        assertTrue(overview.providers.first().provider.hasRetryWindow)
+        assertEquals("opensubtitlescom", overview.providers[1].provider.name)
+        assertEquals(10, overview.providers[1].totalDownloads)
+
+        // Reset throttled providers
+        val resetRes = bazarr.resetProviders(baseUrl, cfg)
+        assertTrue(resetRes is ApiResult.Success)
     }
 }

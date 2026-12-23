@@ -16,7 +16,7 @@ A unified native Android app (Kotlin + Jetpack Compose + Media3 ExoPlayer) for a
 | **Jellyseerr** | `5055` | Discover (Trending / Movies / TV), Search, one-tap 4K/standard media requests, Approve / Decline / Remove requests |
 | **Sonarr** | `8989` | Series library, episode progress, download queue, 14-day calendar, series lookup & add, series search & RSS sync |
 | **Radarr** | `7878` | Movie library (All / Missing), download queue, movie lookup & add, movie search & RSS sync |
-| **Bazarr** | `6767` | Wanted movie & episode subtitles, per-language subtitle search, wanted search tasks, recent history |
+| **Bazarr** | `6767` | Wanted movie & episode subtitles, per-language subtitle search, wanted search tasks, **provider status/throttling & usage stats (7d/30d/90d/1y) + one-tap provider reset**, recent history |
 | **Prowlarr** | `9696` | Indexer overview & health warnings, Test All Indexers, cross-indexer search & one-tap grab |
 | **Downloads** | `8080` / `9091` | Supports **qBittorrent** (v4 & v5), **Transmission** (RPC), and **SABnzbd** — live speeds, pause/resume/delete, add magnet/URL |
 
