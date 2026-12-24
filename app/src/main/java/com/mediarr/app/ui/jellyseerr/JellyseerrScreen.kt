@@ -65,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,6 +106,7 @@ fun JellyseerrScreen(
     onOpenSettings: () -> Unit,
     onOpenWebUi: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYSEERR)
@@ -145,6 +147,7 @@ fun JellyseerrScreen(
                     }
                     cache.seerrResultsByKey[key] = filtered
                     resultsByKey = resultsByKey + (key to filtered)
+                    cache.persistAsync()
                 }
                 is ApiResult.Error -> errorMessage = res.message
             }
@@ -159,6 +162,7 @@ fun JellyseerrScreen(
                 is ApiResult.Success -> {
                     cache.seerrRequests = res.data
                     requests = res.data
+                    cache.persistAsync()
                 }
                 is ApiResult.Error -> errorMessage = res.message
             }
@@ -348,7 +352,7 @@ fun JellyseerrScreen(
                                     scope.launch {
                                         when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = true)) {
                                             is ApiResult.Success -> {
-                                                snackbarHostState.showSnackbar("Request #${req.id} approved")
+                                                snackbarHostState.showSnackbar(context.getString(R.string.msg_seerr_approved, req.id))
                                                 loadRequests()
                                             }
                                             is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
@@ -359,7 +363,7 @@ fun JellyseerrScreen(
                                     scope.launch {
                                         when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = false)) {
                                             is ApiResult.Success -> {
-                                                snackbarHostState.showSnackbar("Request #${req.id} declined")
+                                                snackbarHostState.showSnackbar(context.getString(R.string.msg_seerr_declined, req.id))
                                                 loadRequests()
                                             }
                                             is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
@@ -370,7 +374,7 @@ fun JellyseerrScreen(
                                     scope.launch {
                                         when (val r = container.jellyseerrApi.deleteRequest(baseUrl, svcConfig, req.id)) {
                                             is ApiResult.Success -> {
-                                                snackbarHostState.showSnackbar("Request #${req.id} removed")
+                                                snackbarHostState.showSnackbar(context.getString(R.string.msg_seerr_removed, req.id))
                                                 loadRequests()
                                             }
                                             is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
@@ -415,7 +419,7 @@ fun JellyseerrScreen(
                     scope.launch {
                         when (val res = container.jellyseerrApi.createRequest(url, svcConfig, type, target.id, is4k = request4k)) {
                             is ApiResult.Success -> {
-                                snackbarHostState.showSnackbar("Requested ${target.displayTitle}!")
+                                snackbarHostState.showSnackbar(context.getString(R.string.msg_seerr_requested, target.displayTitle))
                                 loadDiscover()
                             }
                             is ApiResult.Error -> {

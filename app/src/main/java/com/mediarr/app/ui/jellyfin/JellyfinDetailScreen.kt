@@ -23,6 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tv
@@ -47,6 +50,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +72,9 @@ import com.mediarr.app.core.model.JellyfinSessionInfo
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
+import com.mediarr.app.data.api.formatBytes
 import com.mediarr.app.data.api.formatTicksDuration
+import com.mediarr.app.data.offline.OfflineDownloadStatus
 import com.mediarr.app.ui.components.ErrorBanner
 import com.mediarr.app.ui.components.MediarrAsyncImage
 import com.mediarr.app.ui.theme.ObsidianBg
@@ -95,6 +101,7 @@ fun JellyfinDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
     val svcConfig = config.serviceConfig(ServiceType.JELLYFIN)
+    val offlineMap by container.offlineDownloads.downloads.collectAsState()
 
     var item by remember { mutableStateOf<JellyfinItem?>(null) }
     var seasons by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
@@ -335,6 +342,71 @@ fun JellyfinDetailScreen(
                             Text(stringResource(R.string.jellyfin_cast))
                         }
                     }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    val offlineEntry = offlineMap[media.id]
+                    val startedMsg = stringResource(R.string.offline_download_started, media.name)
+                    val deletedMsg = stringResource(R.string.offline_download_removed, media.name)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        when (offlineEntry?.status) {
+                            OfflineDownloadStatus.COMPLETED -> {
+                                OutlinedButton(
+                                    onClick = { onPlayItem(media.id, media.name) },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Rounded.OfflinePin, contentDescription = null, tint = SuccessGreen)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        stringResource(R.string.offline_saved_size, formatBytes(offlineEntry.totalBytes)),
+                                        color = SuccessGreen,
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    container.offlineDownloads.cancelOrDelete(media.id)
+                                    scope.launch { snackbarHostState.showSnackbar(deletedMsg) }
+                                }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_remove), tint = TextSecondary)
+                                }
+                            }
+                            OfflineDownloadStatus.DOWNLOADING -> {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.offline_downloading_pct, (offlineEntry.progress * 100).toInt()),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = PrimaryViolet,
+                                    )
+                                    LinearProgressIndicator(
+                                        progress = { offlineEntry.progress },
+                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                                        color = PrimaryViolet,
+                                    )
+                                }
+                                TextButton(onClick = { container.offlineDownloads.cancelOrDelete(media.id) }) {
+                                    Text(stringResource(R.string.action_cancel))
+                                }
+                            }
+                            else -> {
+                                OutlinedButton(
+                                    onClick = {
+                                        container.offlineDownloads.startDownload(baseUrl, svcConfig, media)
+                                        scope.launch { snackbarHostState.showSnackbar(startedMsg) }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.offline_download_button))
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -438,6 +510,48 @@ fun JellyfinDetailScreen(
                                         color = TextSecondary,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            val epOffline = offlineMap[ep.id]
+                            val epStartedMsg = stringResource(R.string.offline_download_started, ep.name)
+                            val epRemovedMsg = stringResource(R.string.offline_download_removed, ep.name)
+                            IconButton(
+                                onClick = {
+                                    when (epOffline?.status) {
+                                        OfflineDownloadStatus.COMPLETED, OfflineDownloadStatus.DOWNLOADING -> {
+                                            container.offlineDownloads.cancelOrDelete(ep.id)
+                                            scope.launch { snackbarHostState.showSnackbar(epRemovedMsg) }
+                                        }
+                                        else -> {
+                                            container.offlineDownloads.startDownload(
+                                                baseUrl,
+                                                svcConfig,
+                                                ep.copy(seriesName = ep.seriesName ?: media.name),
+                                            )
+                                            scope.launch { snackbarHostState.showSnackbar(epStartedMsg) }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                when (epOffline?.status) {
+                                    OfflineDownloadStatus.COMPLETED -> Icon(
+                                        imageVector = Icons.Rounded.OfflinePin,
+                                        contentDescription = stringResource(R.string.offline_badge),
+                                        tint = SuccessGreen,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    OfflineDownloadStatus.DOWNLOADING -> CircularProgressIndicator(
+                                        progress = { epOffline.progress },
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    else -> Icon(
+                                        imageVector = Icons.Rounded.Download,
+                                        contentDescription = stringResource(R.string.offline_download_button),
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
                             }

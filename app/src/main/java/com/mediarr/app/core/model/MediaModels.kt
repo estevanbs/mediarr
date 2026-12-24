@@ -276,6 +276,34 @@ data class ArrRootFolder(
 )
 
 @Serializable
+data class ArrReleaseQualityInfo(
+    val name: String = "",
+)
+
+@Serializable
+data class ArrReleaseQualityWrapper(
+    val quality: ArrReleaseQualityInfo? = null,
+)
+
+@Serializable
+data class ArrRelease(
+    val guid: String = "",
+    val title: String = "",
+    val indexer: String = "",
+    val indexerId: Int = 0,
+    val size: Long = 0L,
+    val seeders: Int? = null,
+    val leechers: Int? = null,
+    val age: Int = 0,
+    val protocol: String = "",
+    val rejected: Boolean = false,
+    val rejections: List<String> = emptyList(),
+    val quality: ArrReleaseQualityWrapper? = null,
+) {
+    val qualityName: String get() = quality?.quality?.name.orEmpty()
+}
+
+@Serializable
 data class SonarrSeriesStatistics(
     val seasonCount: Int = 0,
     val episodeFileCount: Int = 0,

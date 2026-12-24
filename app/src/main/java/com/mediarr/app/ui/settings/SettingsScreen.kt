@@ -142,7 +142,9 @@ fun SettingsScreen(
             healthMap = results
             testingAll = false
             val onlineCount = results.values.count { it.status == ServiceStatus.ONLINE }
-            snackbarHostState.showSnackbar("$onlineCount / ${ServiceType.entries.size} services online")
+            snackbarHostState.showSnackbar(
+                context.getString(R.string.msg_services_online, onlineCount, ServiceType.entries.size)
+            )
         }
     }
 
@@ -403,7 +405,7 @@ fun SettingsScreen(
                                         val json = container.configRepository.exportJson()
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         cm.setPrimaryClip(ClipData.newPlainText("Mediarr Config", json))
-                                        snackbarHostState.showSnackbar("Config JSON copied to clipboard")
+                                        snackbarHostState.showSnackbar(context.getString(R.string.msg_config_copied))
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
@@ -435,12 +437,12 @@ fun SettingsScreen(
     if (showImportDialog) {
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
-            title = { Text("Import Config JSON") },
+            title = { Text(stringResource(R.string.settings_import_dialog_title)) },
             text = {
                 OutlinedTextField(
                     value = importText,
                     onValueChange = { importText = it },
-                    label = { Text("Paste exported JSON") },
+                    label = { Text(stringResource(R.string.settings_import_dialog_label)) },
                     minLines = 4,
                     maxLines = 8,
                     modifier = Modifier.fillMaxWidth(),
@@ -453,18 +455,18 @@ fun SettingsScreen(
                         if (res.isSuccess) {
                             draftConfig = res.getOrThrow()
                             showImportDialog = false
-                            snackbarHostState.showSnackbar("Configuration imported")
+                            snackbarHostState.showSnackbar(context.getString(R.string.msg_config_imported))
                         } else {
                             snackbarHostState.showSnackbar("Invalid JSON: ${res.exceptionOrNull()?.message}")
                         }
                     }
                 }) {
-                    Text("Import")
+                    Text(stringResource(R.string.settings_import_json))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showImportDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )

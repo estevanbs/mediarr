@@ -12,6 +12,7 @@ import com.mediarr.app.data.api.ProwlarrApiClient
 import com.mediarr.app.data.api.RadarrApiClient
 import com.mediarr.app.data.api.ServiceHealthChecker
 import com.mediarr.app.data.api.SonarrApiClient
+import com.mediarr.app.data.offline.OfflineDownloadManager
 import com.mediarr.app.data.preferences.ServerConfigRepository
 import com.mediarr.app.ui.UiStateCache
 import okhttp3.OkHttpClient
@@ -23,7 +24,7 @@ class AppContainer(context: Context) {
 
     val configRepository = ServerConfigRepository(appContext)
     val tailscaleMonitor = TailscaleMonitor(appContext)
-    val uiCache = UiStateCache()
+    val uiCache = UiStateCache(appContext)
 
     private val trustSelfSigned = AtomicBoolean(false)
     private val clientRef = AtomicReference(HttpClientFactory.create(trustSelfSignedCerts = false))
@@ -42,6 +43,7 @@ class AppContainer(context: Context) {
     }.getOrNull() ?: "mediarr-android"
 
     val jellyfinApi = JellyfinApiClient(::currentHttpClient, deviceId = deviceId)
+    val offlineDownloads = OfflineDownloadManager(appContext, ::currentHttpClient, jellyfinApi)
     val jellyseerrApi = JellyseerrApiClient(::currentHttpClient)
     val sonarrApi = SonarrApiClient(::currentHttpClient)
     val radarrApi = RadarrApiClient(::currentHttpClient)

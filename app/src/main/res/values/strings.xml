@@ -185,4 +185,59 @@
     <string name="downloads_add_label">Magnet link or .torrent / .nzb URL</string>
     <string name="downloads_remove_title">Remove Download?</string>
     <string name="downloads_delete_files">Also delete files on disk</string>
+
+    <!-- Player & Offline Downloads -->
+    <string name="player_not_authenticated">Jellyfin is not authenticated</string>
+    <string name="player_no_source">No playable media source returned by Jellyfin</string>
+    <string name="player_speed">Playback Speed</string>
+    <string name="player_rotate">Rotate Screen</string>
+    <string name="player_pip">Picture-in-Picture</string>
+    <string name="player_next_episode">Next Episode</string>
+    <string name="offline_badge">Offline</string>
+    <string name="offline_tab_label">Offline (%1$d)</string>
+    <string name="offline_library_header">Offline Downloads (%1$s)</string>
+    <string name="offline_download_button">Download for Offline</string>
+    <string name="offline_saved_size">Saved Offline (%1$s)</string>
+    <string name="offline_downloading_pct">Downloading %1$d%%…</string>
+    <string name="offline_failed">Download failed</string>
+    <string name="offline_empty_hint">No offline videos yet. Open any movie or episode and tap Download to watch without Tailscale or internet.</string>
+    <string name="offline_download_started">Downloading %1$s for offline viewing…</string>
+    <string name="offline_download_removed">Removed offline copy of %1$s</string>
+
+    <!-- Richer *arr Controls & Snackbars -->
+    <string name="arr_monitored">Monitored</string>
+    <string name="arr_auto_search">Auto Search</string>
+    <string name="arr_interactive_search">Releases</string>
+    <string name="arr_no_releases">No releases returned by indexers.</string>
+    <string name="arr_grab_release">Grab release</string>
+    <string name="arr_release_grabbed">Sent release to download client</string>
+    <string name="arr_search_started">Started search for %1$s</string>
+    <string name="arr_queue_remove_title">Remove from Queue?</string>
+    <string name="arr_queue_blocklist">Add release to blocklist</string>
+    <string name="arr_queue_removed">Removed item from queue</string>
+    <string name="arr_rss_triggered">%1$s RSS sync triggered</string>
+    <string name="arr_sonarr_queue_empty">Sonarr queue is empty.</string>
+    <string name="arr_sonarr_calendar_empty">No upcoming episodes in the next 14 days.</string>
+    <string name="arr_radarr_queue_empty">Radarr queue is empty.</string>
+    <string name="arr_sonarr_add_title">Add TV Series to Sonarr</string>
+    <string name="arr_radarr_add_title">Add Movie to Radarr</string>
+    <string name="arr_series_title_label">Series title</string>
+    <string name="arr_movie_title_label">Movie title</string>
+    <string name="arr_bazarr_wanted_started">Started wanted subtitles search</string>
+    <string name="arr_bazarr_providers_reset">Reset throttled Bazarr providers</string>
+    <string name="arr_prowlarr_tested">All indexers tested successfully</string>
+
+    <!-- Remaining Snackbars & Dialogs -->
+    <string name="msg_config_copied">Config JSON copied to clipboard</string>
+    <string name="msg_config_imported">Configuration imported</string>
+    <string name="msg_services_online">%1$d / %2$d services online</string>
+    <string name="msg_seerr_requested">Requested %1$s!</string>
+    <string name="msg_seerr_approved">Request #%1$d approved</string>
+    <string name="msg_seerr_declined">Request #%1$d declined</string>
+    <string name="msg_seerr_removed">Request #%1$d removed</string>
+    <string name="msg_downloads_paused_all">Paused all transfers</string>
+    <string name="msg_downloads_resumed_all">Resumed all transfers</string>
+    <string name="msg_downloads_added">Added to %1$s</string>
+    <string name="msg_downloads_removed">Removed %1$s</string>
+    <string name="msg_remote_failed">Remote command failed: %1$s</string>
 </resources>

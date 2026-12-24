@@ -1,5 +1,6 @@
 package com.mediarr.app.ui
 
+import android.content.Context
 import com.mediarr.app.core.model.ArrQueueItem
 import com.mediarr.app.core.model.BazarrHistoryItem
 import com.mediarr.app.core.model.BazarrProvidersOverview
@@ -17,15 +18,42 @@ import com.mediarr.app.core.model.SonarrCalendarEpisode
 import com.mediarr.app.core.model.SonarrSeries
 import com.mediarr.app.core.model.TailscaleStatus
 import com.mediarr.app.core.model.TransferSummary
+import com.mediarr.app.data.api.ApiJson
 import com.mediarr.app.data.api.DownloadsSnapshot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
+@Serializable
+data class PersistedUiCacheSnapshot(
+    val dashboardResumeItems: List<JellyfinItem> = emptyList(),
+    val jellyfinLibraries: List<JellyfinItem> = emptyList(),
+    val jellyfinResumeItems: List<JellyfinItem> = emptyList(),
+    val jellyfinItemsByKey: Map<String, List<JellyfinItem>> = emptyMap(),
+    val seerrResultsByKey: Map<String, List<JellyseerrMediaResult>> = emptyMap(),
+    val seerrRequests: List<JellyseerrRequest>? = null,
+    val sonarrSeries: List<SonarrSeries>? = null,
+    val radarrMovies: List<RadarrMovie>? = null,
+    val bazarrWantedMovies: List<BazarrWantedMovie>? = null,
+    val bazarrWantedEpisodes: List<BazarrWantedEpisode>? = null,
+    val bazarrHistory: List<BazarrHistoryItem>? = null,
+    val prowlarrIndexers: List<ProwlarrIndexer>? = null,
+)
+
 /**
- * Process-scoped in-memory UI cache so switching bottom tabs, sub-tabs, or returning from detail
- * screens renders already-fetched content immediately without blank flashes or layout jumps.
+ * Process-scoped in-memory UI cache backed by lightweight JSON disk persistence so both
+ * tab switches and cold launches (even offline) render cached data immediately.
  */
-class UiStateCache {
-    // Dashboard
+class UiStateCache(context: Context? = null) {
+    private val cacheFile: File? = context?.let { File(it.filesDir, "mediarr_ui_cache.json") }
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val writeLock = Any()
+
+    // Dashboard (live status is memory-only; resume items persist to disk)
     @Volatile var tailscaleStatus: TailscaleStatus? = null
     @Volatile var healthMap: Map<ServiceType, ServiceHealth> = emptyMap()
     @Volatile var dashboardResumeItems: List<JellyfinItem> = emptyList()
@@ -61,4 +89,57 @@ class UiStateCache {
 
     // Downloads
     @Volatile var downloadsSnapshot: DownloadsSnapshot? = null
+
+    init {
+        loadFromDisk()
+    }
+
+    private fun loadFromDisk() {
+        val file = cacheFile ?: return
+        if (!file.exists()) return
+        runCatching {
+            val raw = file.readText()
+            if (raw.isBlank()) return
+            val snap = ApiJson.instance.decodeFromString<PersistedUiCacheSnapshot>(raw)
+            dashboardResumeItems = snap.dashboardResumeItems
+            jellyfinLibraries = snap.jellyfinLibraries
+            jellyfinResumeItems = snap.jellyfinResumeItems
+            jellyfinItemsByKey.putAll(snap.jellyfinItemsByKey)
+            seerrResultsByKey.putAll(snap.seerrResultsByKey)
+            seerrRequests = snap.seerrRequests
+            sonarrSeries = snap.sonarrSeries
+            radarrMovies = snap.radarrMovies
+            bazarrWantedMovies = snap.bazarrWantedMovies
+            bazarrWantedEpisodes = snap.bazarrWantedEpisodes
+            bazarrHistory = snap.bazarrHistory
+            prowlarrIndexers = snap.prowlarrIndexers
+        }
+    }
+
+    fun persistAsync() {
+        val file = cacheFile ?: return
+        val snapshot = PersistedUiCacheSnapshot(
+            dashboardResumeItems = dashboardResumeItems.take(20),
+            jellyfinLibraries = jellyfinLibraries,
+            jellyfinResumeItems = jellyfinResumeItems.take(20),
+            jellyfinItemsByKey = jellyfinItemsByKey.entries.take(12).associate { (k, v) -> k to v.take(60) },
+            seerrResultsByKey = seerrResultsByKey.entries.take(8).associate { (k, v) -> k to v.take(40) },
+            seerrRequests = seerrRequests?.take(40),
+            sonarrSeries = sonarrSeries,
+            radarrMovies = radarrMovies,
+            bazarrWantedMovies = bazarrWantedMovies?.take(60),
+            bazarrWantedEpisodes = bazarrWantedEpisodes?.take(60),
+            bazarrHistory = bazarrHistory?.take(40),
+            prowlarrIndexers = prowlarrIndexers,
+        )
+        ioScope.launch {
+            synchronized(writeLock) {
+                runCatching {
+                    val tmp = File(file.parentFile, "${file.name}.tmp")
+                    tmp.writeText(ApiJson.instance.encodeToString(PersistedUiCacheSnapshot.serializer(), snapshot))
+                    tmp.renameTo(file)
+                }
+            }
+        }
+    }
 }

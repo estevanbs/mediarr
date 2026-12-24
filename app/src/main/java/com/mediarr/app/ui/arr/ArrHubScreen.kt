@@ -3,6 +3,7 @@ package com.mediarr.app.ui.arr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Refresh
@@ -63,12 +65,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
 import com.mediarr.app.R
 import com.mediarr.app.core.model.ArrQueueItem
+import com.mediarr.app.core.model.ArrRelease
 import com.mediarr.app.core.model.BazarrHistoryItem
 import com.mediarr.app.core.model.BazarrProviderUsage
 import com.mediarr.app.core.model.BazarrProvidersOverview
@@ -219,6 +223,7 @@ private fun SonarrPanel(
     snackbarHostState: SnackbarHostState,
     onOpenSettings: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val baseUrl = config.resolveBaseUrl(ServiceType.SONARR)
     val svcConfig = config.serviceConfig(ServiceType.SONARR)
@@ -246,6 +251,10 @@ private fun SonarrPanel(
     var showLookupDialog by remember { mutableStateOf(false) }
     var lookupQuery by remember { mutableStateOf("") }
     var lookupResults by remember { mutableStateOf<List<SonarrSeries>>(emptyList()) }
+    var selectedSeries by remember { mutableStateOf<SonarrSeries?>(null) }
+    var seriesReleases by remember { mutableStateOf<List<ArrRelease>?>(null) }
+    var isLoadingReleases by remember { mutableStateOf(false) }
+    var deleteQueueTarget by remember { mutableStateOf<ArrQueueItem?>(null) }
 
     fun load() {
         val hasCached = when (subTab) {
@@ -262,6 +271,7 @@ private fun SonarrPanel(
                         val sorted = res.data.sortedBy { it.title }
                         seriesList = sorted
                         cache.sonarrSeries = sorted
+                        cache.persistAsync()
                     }
                     is ApiResult.Error -> errorMessage = res.message
                 }
@@ -305,7 +315,8 @@ private fun SonarrPanel(
                     scope.launch {
                         val r = container.sonarrApi.triggerRssSync(baseUrl, svcConfig)
                         snackbarHostState.showSnackbar(
-                            if (r is ApiResult.Success) "Sonarr RSS sync triggered" else (r as ApiResult.Error).message
+                            if (r is ApiResult.Success) context.getString(R.string.arr_rss_triggered, "Sonarr")
+                            else (r as ApiResult.Error).message
                         )
                     }
                 }) {
@@ -339,6 +350,14 @@ private fun SonarrPanel(
             val filtered = seriesList.filter { filterQuery.isBlank() || it.title.contains(filterQuery, ignoreCase = true) }
             items(filtered, key = { it.id }) { series ->
                 Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            selectedSeries = series
+                            seriesReleases = null
+                            isLoadingReleases = false
+                        },
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
                 ) {
@@ -381,7 +400,7 @@ private fun SonarrPanel(
                             scope.launch {
                                 val r = container.sonarrApi.triggerSeriesSearch(baseUrl, svcConfig, series.id)
                                 snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) "Searching missing episodes for ${series.title}"
+                                    if (r is ApiResult.Success) context.getString(R.string.arr_search_started, series.title)
                                     else (r as ApiResult.Error).message
                                 )
                             }
@@ -396,15 +415,17 @@ private fun SonarrPanel(
                 item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             }
             if (!isLoading && queue.isEmpty()) {
-                item { Text("Sonarr queue is empty.", color = TextSecondary) }
+                item { Text(stringResource(R.string.arr_sonarr_queue_empty), color = TextSecondary) }
             }
-            items(queue, key = { it.id }) { q -> QueueItemCard(q) }
+            items(queue, key = { it.id }) { q ->
+                QueueItemCard(item = q, onDelete = { deleteQueueTarget = q })
+            }
         } else {
             if (isLoading && calendar.isEmpty()) {
                 item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             }
             if (!isLoading && calendar.isEmpty()) {
-                item { Text("No upcoming episodes in the next 14 days.", color = TextSecondary) }
+                item { Text(stringResource(R.string.arr_sonarr_calendar_empty), color = TextSecondary) }
             }
             items(calendar, key = { it.id }) { ep ->
                 Card(
@@ -441,14 +462,14 @@ private fun SonarrPanel(
     if (showLookupDialog) {
         AlertDialog(
             onDismissRequest = { showLookupDialog = false },
-            title = { Text("Add TV Series to Sonarr") },
+            title = { Text(stringResource(R.string.arr_sonarr_add_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = lookupQuery,
                             onValueChange = { lookupQuery = it },
-                            label = { Text("Series title") },
+                            label = { Text(stringResource(R.string.arr_series_title_label)) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -457,7 +478,7 @@ private fun SonarrPanel(
                                 val res = container.sonarrApi.lookupSeries(baseUrl, svcConfig, lookupQuery)
                                 if (res is ApiResult.Success) lookupResults = res.data.take(6)
                             }
-                        }) { Text("Find") }
+                        }) { Text(stringResource(R.string.action_find)) }
                     }
                     lookupResults.forEach { candidate ->
                         Row(
@@ -497,8 +518,86 @@ private fun SonarrPanel(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showLookupDialog = false }) { Text("Close") }
+                TextButton(onClick = { showLookupDialog = false }) { Text(stringResource(R.string.action_close)) }
             },
+        )
+    }
+
+    selectedSeries?.let { series ->
+        val stats = series.statistics
+        val subtitle = if (stats != null) {
+            "${series.year} • ${stats.episodeFileCount}/${stats.episodeCount} eps • ${formatBytes(stats.sizeOnDisk)}"
+        } else {
+            "${series.year} • ${series.status}"
+        }
+        val grabbedMsg = stringResource(R.string.arr_release_grabbed)
+        val searchStartedMsg = stringResource(R.string.arr_search_started, series.title)
+        ArrMediaDetailDialog(
+            title = series.title,
+            subtitle = subtitle,
+            path = series.path,
+            overview = series.overview,
+            monitored = series.monitored,
+            releases = seriesReleases,
+            isLoadingReleases = isLoadingReleases,
+            onToggleMonitored = { nextMonitored ->
+                scope.launch {
+                    when (val r = container.sonarrApi.toggleMonitored(baseUrl, svcConfig, series.id, nextMonitored)) {
+                        is ApiResult.Success -> {
+                            selectedSeries = r.data
+                            seriesList = seriesList.map { if (it.id == r.data.id) r.data else it }
+                            cache.sonarrSeries = seriesList
+                            cache.persistAsync()
+                        }
+                        is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
+                    }
+                }
+            },
+            onAutoSearch = {
+                scope.launch {
+                    val r = container.sonarrApi.triggerSeriesSearch(baseUrl, svcConfig, series.id)
+                    snackbarHostState.showSnackbar(
+                        if (r is ApiResult.Success) searchStartedMsg else (r as ApiResult.Error).message
+                    )
+                }
+            },
+            onInteractiveSearch = {
+                scope.launch {
+                    isLoadingReleases = true
+                    when (val r = container.sonarrApi.getReleases(baseUrl, svcConfig, series.id)) {
+                        is ApiResult.Success -> seriesReleases = r.data
+                        is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
+                    }
+                    isLoadingReleases = false
+                }
+            },
+            onGrabRelease = { rel ->
+                scope.launch {
+                    val r = container.sonarrApi.grabRelease(baseUrl, svcConfig, rel.guid, rel.indexerId)
+                    snackbarHostState.showSnackbar(
+                        if (r is ApiResult.Success) grabbedMsg else (r as ApiResult.Error).message
+                    )
+                }
+            },
+            onDismiss = { selectedSeries = null },
+        )
+    }
+
+    deleteQueueTarget?.let { target ->
+        val removedMsg = stringResource(R.string.arr_queue_removed)
+        ArrQueueDeleteDialog(
+            item = target,
+            onConfirm = { blocklist ->
+                deleteQueueTarget = null
+                scope.launch {
+                    val r = container.sonarrApi.deleteQueueItem(baseUrl, svcConfig, target.id, blocklist)
+                    snackbarHostState.showSnackbar(
+                        if (r is ApiResult.Success) removedMsg else (r as ApiResult.Error).message
+                    )
+                    load()
+                }
+            },
+            onDismiss = { deleteQueueTarget = null },
         )
     }
 }
@@ -513,6 +612,7 @@ private fun RadarrPanel(
     snackbarHostState: SnackbarHostState,
     onOpenSettings: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val baseUrl = config.resolveBaseUrl(ServiceType.RADARR)
     val svcConfig = config.serviceConfig(ServiceType.RADARR)
@@ -539,6 +639,10 @@ private fun RadarrPanel(
     var showLookupDialog by remember { mutableStateOf(false) }
     var lookupQuery by remember { mutableStateOf("") }
     var lookupResults by remember { mutableStateOf<List<RadarrMovie>>(emptyList()) }
+    var selectedMovie by remember { mutableStateOf<RadarrMovie?>(null) }
+    var movieReleases by remember { mutableStateOf<List<ArrRelease>?>(null) }
+    var isLoadingReleases by remember { mutableStateOf(false) }
+    var deleteQueueTarget by remember { mutableStateOf<ArrQueueItem?>(null) }
 
     fun load() {
         val hasCached = if (subTab == 2) cache.radarrQueue != null else cache.radarrMovies != null
@@ -559,6 +663,7 @@ private fun RadarrPanel(
                         val sorted = res.data.sortedBy { it.title }
                         movies = sorted
                         cache.radarrMovies = sorted
+                        cache.persistAsync()
                     }
                     is ApiResult.Error -> errorMessage = res.message
                 }
@@ -588,7 +693,8 @@ private fun RadarrPanel(
                     scope.launch {
                         val r = container.radarrApi.triggerRssSync(baseUrl, svcConfig)
                         snackbarHostState.showSnackbar(
-                            if (r is ApiResult.Success) "Radarr RSS sync triggered" else (r as ApiResult.Error).message
+                            if (r is ApiResult.Success) context.getString(R.string.arr_rss_triggered, "Radarr")
+                            else (r as ApiResult.Error).message
                         )
                     }
                 }) {
@@ -606,9 +712,11 @@ private fun RadarrPanel(
 
         if (subTab == 2) {
             if (!isLoading && queue.isEmpty()) {
-                item { Text("Radarr queue is empty.", color = TextSecondary) }
+                item { Text(stringResource(R.string.arr_radarr_queue_empty), color = TextSecondary) }
             }
-            items(queue, key = { it.id }) { q -> QueueItemCard(q) }
+            items(queue, key = { it.id }) { q ->
+                QueueItemCard(item = q, onDelete = { deleteQueueTarget = q })
+            }
         } else {
             item {
                 OutlinedTextField(
@@ -630,6 +738,14 @@ private fun RadarrPanel(
             }
             items(displayed, key = { it.id }) { movie ->
                 Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            selectedMovie = movie
+                            movieReleases = null
+                            isLoadingReleases = false
+                        },
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
                 ) {
@@ -663,7 +779,7 @@ private fun RadarrPanel(
                             scope.launch {
                                 val r = container.radarrApi.triggerMovieSearch(baseUrl, svcConfig, movie.id)
                                 snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) "Searching releases for ${movie.title}"
+                                    if (r is ApiResult.Success) context.getString(R.string.arr_search_started, movie.title)
                                     else (r as ApiResult.Error).message
                                 )
                             }
@@ -679,14 +795,14 @@ private fun RadarrPanel(
     if (showLookupDialog) {
         AlertDialog(
             onDismissRequest = { showLookupDialog = false },
-            title = { Text("Add Movie to Radarr") },
+            title = { Text(stringResource(R.string.arr_radarr_add_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = lookupQuery,
                             onValueChange = { lookupQuery = it },
-                            label = { Text("Movie title") },
+                            label = { Text(stringResource(R.string.arr_movie_title_label)) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -695,7 +811,7 @@ private fun RadarrPanel(
                                 val res = container.radarrApi.lookupMovies(baseUrl, svcConfig, lookupQuery)
                                 if (res is ApiResult.Success) lookupResults = res.data.take(6)
                             }
-                        }) { Text("Find") }
+                        }) { Text(stringResource(R.string.action_find)) }
                     }
                     lookupResults.forEach { candidate ->
                         Row(
@@ -735,8 +851,82 @@ private fun RadarrPanel(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showLookupDialog = false }) { Text("Close") }
+                TextButton(onClick = { showLookupDialog = false }) { Text(stringResource(R.string.action_close)) }
             },
+        )
+    }
+
+    selectedMovie?.let { movie ->
+        val fileLabel = if (movie.hasFile) formatBytes(movie.sizeOnDisk) else stringResource(R.string.arr_missing)
+        val subtitle = "${movie.year} • ${movie.status} • $fileLabel"
+        val grabbedMsg = stringResource(R.string.arr_release_grabbed)
+        val searchStartedMsg = stringResource(R.string.arr_search_started, movie.title)
+        ArrMediaDetailDialog(
+            title = movie.title,
+            subtitle = subtitle,
+            path = null,
+            overview = movie.overview,
+            monitored = movie.monitored,
+            releases = movieReleases,
+            isLoadingReleases = isLoadingReleases,
+            onToggleMonitored = { nextMonitored ->
+                scope.launch {
+                    when (val r = container.radarrApi.toggleMonitored(baseUrl, svcConfig, movie.id, nextMonitored)) {
+                        is ApiResult.Success -> {
+                            selectedMovie = r.data
+                            movies = movies.map { if (it.id == r.data.id) r.data else it }
+                            cache.radarrMovies = movies
+                            cache.persistAsync()
+                        }
+                        is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
+                    }
+                }
+            },
+            onAutoSearch = {
+                scope.launch {
+                    val r = container.radarrApi.triggerMovieSearch(baseUrl, svcConfig, movie.id)
+                    snackbarHostState.showSnackbar(
+                        if (r is ApiResult.Success) searchStartedMsg else (r as ApiResult.Error).message
+                    )
+                }
+            },
+            onInteractiveSearch = {
+                scope.launch {
+                    isLoadingReleases = true
+                    when (val r = container.radarrApi.getReleases(baseUrl, svcConfig, movie.id)) {
+                        is ApiResult.Success -> movieReleases = r.data
+                        is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
+                    }
+                    isLoadingReleases = false
+                }
+            },
+            onGrabRelease = { rel ->
+                scope.launch {
+                    val r = container.radarrApi.grabRelease(baseUrl, svcConfig, rel.guid, rel.indexerId)
+                    snackbarHostState.showSnackbar(
+                        if (r is ApiResult.Success) grabbedMsg else (r as ApiResult.Error).message
+                    )
+                }
+            },
+            onDismiss = { selectedMovie = null },
+        )
+    }
+
+    deleteQueueTarget?.let { target ->
+        val removedMsg = stringResource(R.string.arr_queue_removed)
+        ArrQueueDeleteDialog(
+            item = target,
+            onConfirm = { blocklist ->
+                deleteQueueTarget = null
+                scope.launch {
+                    val r = container.radarrApi.deleteQueueItem(baseUrl, svcConfig, target.id, blocklist)
+                    snackbarHostState.showSnackbar(
+                        if (r is ApiResult.Success) removedMsg else (r as ApiResult.Error).message
+                    )
+                    load()
+                }
+            },
+            onDismiss = { deleteQueueTarget = null },
         )
     }
 }
@@ -751,6 +941,7 @@ private fun BazarrPanel(
     snackbarHostState: SnackbarHostState,
     onOpenSettings: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val baseUrl = config.resolveBaseUrl(ServiceType.BAZARR)
     val svcConfig = config.serviceConfig(ServiceType.BAZARR)
@@ -794,6 +985,7 @@ private fun BazarrPanel(
                     is ApiResult.Success -> {
                         wantedMovies = res.data
                         cache.bazarrWantedMovies = res.data
+                        cache.persistAsync()
                     }
                     is ApiResult.Error -> errorMessage = res.message
                 }
@@ -801,6 +993,7 @@ private fun BazarrPanel(
                     is ApiResult.Success -> {
                         wantedEpisodes = res.data
                         cache.bazarrWantedEpisodes = res.data
+                        cache.persistAsync()
                     }
                     is ApiResult.Error -> errorMessage = res.message
                 }
@@ -863,7 +1056,7 @@ private fun BazarrPanel(
                                 scope.launch {
                                     val r = container.bazarrApi.runWantedSearchTask(baseUrl, svcConfig, forMovies = subTab == 0)
                                     snackbarHostState.showSnackbar(
-                                        if (r is ApiResult.Success) "Started wanted subtitles search"
+                                        if (r is ApiResult.Success) context.getString(R.string.arr_bazarr_wanted_started)
                                         else (r as ApiResult.Error).message
                                     )
                                 }
@@ -1003,7 +1196,7 @@ private fun BazarrPanel(
                                 scope.launch {
                                     val r = container.bazarrApi.resetProviders(baseUrl, svcConfig)
                                     snackbarHostState.showSnackbar(
-                                        if (r is ApiResult.Success) "Reset throttled Bazarr providers"
+                                        if (r is ApiResult.Success) context.getString(R.string.arr_bazarr_providers_reset)
                                         else (r as ApiResult.Error).message
                                     )
                                     load()
@@ -1104,6 +1297,7 @@ private fun ProwlarrPanel(
     snackbarHostState: SnackbarHostState,
     onOpenSettings: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val baseUrl = config.resolveBaseUrl(ServiceType.PROWLARR)
     val svcConfig = config.serviceConfig(ServiceType.PROWLARR)
@@ -1137,6 +1331,7 @@ private fun ProwlarrPanel(
                     val sorted = idx.data.sortedBy { it.priority }
                     indexers = sorted
                     cache.prowlarrIndexers = sorted
+                    cache.persistAsync()
                 }
                 is ApiResult.Error -> errorMessage = idx.message
             }
@@ -1188,7 +1383,7 @@ private fun ProwlarrPanel(
                             scope.launch {
                                 val r = container.prowlarrApi.testAllIndexers(baseUrl, svcConfig)
                                 snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) "All indexers tested successfully"
+                                    if (r is ApiResult.Success) context.getString(R.string.arr_prowlarr_tested)
                                     else (r as ApiResult.Error).message
                                 )
                             }
@@ -1302,7 +1497,7 @@ private fun ProwlarrPanel(
                             scope.launch {
                                 val r = container.prowlarrApi.grabRelease(baseUrl, svcConfig, rel.guid, rel.indexerId)
                                 snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) "Sent release to download client"
+                                    if (r is ApiResult.Success) context.getString(R.string.arr_release_grabbed)
                                     else (r as ApiResult.Error).message
                                 )
                             }
@@ -1424,7 +1619,10 @@ private fun BazarrProviderCard(
 }
 
 @Composable
-private fun QueueItemCard(item: ArrQueueItem) {
+private fun QueueItemCard(
+    item: ArrQueueItem,
+    onDelete: () -> Unit,
+) {
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
@@ -1436,7 +1634,23 @@ private fun QueueItemCard(item: ArrQueueItem) {
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = stringResource(R.string.action_remove),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

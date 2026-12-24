@@ -2,15 +2,18 @@ package com.mediarr.app.data.api
 
 import com.mediarr.app.core.model.ArrQualityProfile
 import com.mediarr.app.core.model.ArrQueueItem
+import com.mediarr.app.core.model.ArrRelease
 import com.mediarr.app.core.model.ArrRootFolder
 import com.mediarr.app.core.model.ArrSystemStatus
 import com.mediarr.app.core.model.RadarrMovie
 import com.mediarr.app.core.model.ServiceEndpointConfig
 import com.mediarr.app.core.model.SonarrQueueResponse
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -160,6 +163,79 @@ class RadarrApiClient(
             put("name", "RssSync")
         }.toString()
         return executeCommand(baseUrl, config, payload)
+    }
+
+    suspend fun toggleMonitored(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        movieId: Int,
+        monitored: Boolean,
+    ): ApiResult<RadarrMovie> {
+        val getReq = Request.Builder()
+            .url("$baseUrl/api/v3/movie/$movieId")
+            .withApiKey(config)
+            .get()
+            .build()
+        val rawRes = clientProvider().executeApiCall(getReq) { _, body ->
+            ApiJson.instance.parseToJsonElement(body).jsonObject
+        }
+        if (rawRes is ApiResult.Error) return rawRes
+        val updatedJson = JsonObject((rawRes as ApiResult.Success).data + ("monitored" to JsonPrimitive(monitored))).toString()
+        val putReq = Request.Builder()
+            .url("$baseUrl/api/v3/movie/$movieId")
+            .withApiKey(config)
+            .put(updatedJson.toRequestBody(ApiJson.JSON_MEDIA_TYPE))
+            .build()
+        return clientProvider().executeApiCall(putReq) { _, body ->
+            ApiJson.instance.decodeFromString<RadarrMovie>(body)
+        }
+    }
+
+    suspend fun getReleases(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        movieId: Int,
+    ): ApiResult<List<ArrRelease>> {
+        val request = Request.Builder()
+            .url("$baseUrl/api/v3/release?movieId=$movieId")
+            .withApiKey(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString(ListSerializer(ArrRelease.serializer()), body)
+        }
+    }
+
+    suspend fun grabRelease(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        guid: String,
+        indexerId: Int,
+    ): ApiResult<Unit> {
+        val payload = buildJsonObject {
+            put("guid", guid)
+            put("indexerId", indexerId)
+        }.toString()
+        val request = Request.Builder()
+            .url("$baseUrl/api/v3/release")
+            .withApiKey(config)
+            .post(payload.toRequestBody(ApiJson.JSON_MEDIA_TYPE))
+            .build()
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
+    }
+
+    suspend fun deleteQueueItem(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        queueId: Int,
+        blocklist: Boolean = false,
+    ): ApiResult<Unit> {
+        val request = Request.Builder()
+            .url("$baseUrl/api/v3/queue/$queueId?removeFromClient=true&blocklist=$blocklist")
+            .withApiKey(config)
+            .delete()
+            .build()
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
     }
 
     private suspend fun executeCommand(

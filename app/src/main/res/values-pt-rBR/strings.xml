@@ -185,4 +185,59 @@
     <string name="downloads_add_label">Link magnet ou URL .torrent / .nzb</string>
     <string name="downloads_remove_title">Remover download?</string>
     <string name="downloads_delete_files">Também apagar arquivos no disco</string>
+
+    <!-- Player & Offline Downloads -->
+    <string name="player_not_authenticated">Jellyfin não está autenticado</string>
+    <string name="player_no_source">Nenhuma fonte reproduzível retornada pelo Jellyfin</string>
+    <string name="player_speed">Velocidade</string>
+    <string name="player_rotate">Girar tela</string>
+    <string name="player_pip">Picture-in-Picture</string>
+    <string name="player_next_episode">Próximo episódio</string>
+    <string name="offline_badge">Offline</string>
+    <string name="offline_tab_label">Offline (%1$d)</string>
+    <string name="offline_library_header">Downloads offline (%1$s)</string>
+    <string name="offline_download_button">Baixar para assistir offline</string>
+    <string name="offline_saved_size">Salvo offline (%1$s)</string>
+    <string name="offline_downloading_pct">Baixando %1$d%%…</string>
+    <string name="offline_failed">Falha no download</string>
+    <string name="offline_empty_hint">Nenhum vídeo offline ainda. Abra qualquer filme ou episódio e toque em Baixar para assistir sem Tailscale ou internet.</string>
+    <string name="offline_download_started">Baixando %1$s para assistir offline…</string>
+    <string name="offline_download_removed">Cópia offline de %1$s removida</string>
+
+    <!-- Richer *arr Controls & Snackbars -->
+    <string name="arr_monitored">Monitorado</string>
+    <string name="arr_auto_search">Busca automática</string>
+    <string name="arr_interactive_search">Releases</string>
+    <string name="arr_no_releases">Nenhum release retornado pelos indexadores.</string>
+    <string name="arr_grab_release">Baixar release</string>
+    <string name="arr_release_grabbed">Release enviado ao cliente de download</string>
+    <string name="arr_search_started">Busca iniciada para %1$s</string>
+    <string name="arr_queue_remove_title">Remover da fila?</string>
+    <string name="arr_queue_blocklist">Adicionar release à blocklist</string>
+    <string name="arr_queue_removed">Item removido da fila</string>
+    <string name="arr_rss_triggered">Sincronização RSS do %1$s iniciada</string>
+    <string name="arr_sonarr_queue_empty">A fila do Sonarr está vazia.</string>
+    <string name="arr_sonarr_calendar_empty">Nenhum episódio nos próximos 14 dias.</string>
+    <string name="arr_radarr_queue_empty">A fila do Radarr está vazia.</string>
+    <string name="arr_sonarr_add_title">Adicionar série ao Sonarr</string>
+    <string name="arr_radarr_add_title">Adicionar filme ao Radarr</string>
+    <string name="arr_series_title_label">Título da série</string>
+    <string name="arr_movie_title_label">Título do filme</string>
+    <string name="arr_bazarr_wanted_started">Busca de legendas pendentes iniciada</string>
+    <string name="arr_bazarr_providers_reset">Provedores bloqueados do Bazarr resetados</string>
+    <string name="arr_prowlarr_tested">Todos os indexadores testados com sucesso</string>
+
+    <!-- Remaining Snackbars & Dialogs -->
+    <string name="msg_config_copied">JSON de configuração copiado</string>
+    <string name="msg_config_imported">Configuração importada</string>
+    <string name="msg_services_online">%1$d / %2$d serviços online</string>
+    <string name="msg_seerr_requested">%1$s solicitado!</string>
+    <string name="msg_seerr_approved">Pedido #%1$d aprovado</string>
+    <string name="msg_seerr_declined">Pedido #%1$d recusado</string>
+    <string name="msg_seerr_removed">Pedido #%1$d removido</string>
+    <string name="msg_downloads_paused_all">Todos os downloads pausados</string>
+    <string name="msg_downloads_resumed_all">Todos os downloads retomados</string>
+    <string name="msg_downloads_added">Adicionado ao %1$s</string>
+    <string name="msg_downloads_removed">%1$s removido</string>
+    <string name="msg_remote_failed">Falha no comando remoto: %1$s</string>
 </resources>

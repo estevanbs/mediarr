@@ -304,6 +304,12 @@ private fun MediarrAppContent(
                         itemId = itemId,
                         title = title,
                         onBack = { navController.popBackStack() },
+                        onOpenNextEpisode = { nextId, nextTitle ->
+                            val encoded = Uri.encode(nextTitle)
+                            navController.navigate("jellyfin_player/$nextId?title=$encoded") {
+                                popUpTo("jellyfin_player/{itemId}?title={title}") { inclusive = true }
+                            }
+                        },
                     )
                 }
 

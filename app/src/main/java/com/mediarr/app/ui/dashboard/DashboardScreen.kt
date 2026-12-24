@@ -160,6 +160,7 @@ fun DashboardScreen(
                 if (nextResume != null) {
                     resumeItems = nextResume
                     cache.dashboardResumeItems = nextResume
+                    cache.persistAsync()
                 }
                 transferSummary = nextTransfer
                 cache.dashboardTransferSummary = nextTransfer

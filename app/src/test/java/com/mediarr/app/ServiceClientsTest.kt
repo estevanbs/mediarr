@@ -259,4 +259,51 @@ class ServiceClientsTest {
         val castReq = server.takeRequest()
         assertEquals("/Sessions/sess_tv/Playing?playCommand=PlayNow&itemIds=mov1&startPositionTicks=300000000", castReq.path)
     }
+
+    @Test
+    fun sonarrAndRadarrInteractiveReleasesMonitoredAndQueueDelete() = runTest {
+        // Radarr toggleMonitored (GET then PUT)
+        server.enqueue(MockResponse().setBody("""{"id":7,"title":"Dune","year":2021,"monitored":true,"hasFile":true,"tmdbId":438631}"""))
+        server.enqueue(MockResponse().setBody("""{"id":7,"title":"Dune","year":2021,"monitored":false,"hasFile":true,"tmdbId":438631}"""))
+        // Radarr getReleases
+        server.enqueue(
+            MockResponse().setBody(
+                """[{"guid":"rel-1","title":"Dune.2021.1080p.BluRay","indexer":"1337x","indexerId":2,"size":4200000000,"seeders":50,"rejected":false,"quality":{"quality":{"name":"Bluray-1080p"}}}]"""
+            )
+        )
+        // Radarr grabRelease
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+        // Sonarr deleteQueueItem with blocklist
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+
+        val radarr = RadarrApiClient({ okHttp })
+        val sonarr = SonarrApiClient({ okHttp })
+        val cfg = ServiceEndpointConfig(port = 7878, apiKey = "rk")
+
+        val toggled = radarr.toggleMonitored(baseUrl, cfg, 7, false)
+        assertTrue(toggled is ApiResult.Success)
+        assertEquals(false, (toggled as ApiResult.Success).data.monitored)
+        server.takeRequest() // GET
+        val putReq = server.takeRequest()
+        assertEquals("PUT", putReq.method)
+        assertTrue(putReq.body.readUtf8().contains("\"monitored\":false"))
+
+        val releases = radarr.getReleases(baseUrl, cfg, 7)
+        assertTrue(releases is ApiResult.Success)
+        val rel = (releases as ApiResult.Success).data.single()
+        assertEquals("Bluray-1080p", rel.qualityName)
+        assertEquals("/api/v3/release?movieId=7", server.takeRequest().path)
+
+        val grab = radarr.grabRelease(baseUrl, cfg, rel.guid, rel.indexerId)
+        assertTrue(grab is ApiResult.Success)
+        val grabReq = server.takeRequest()
+        assertEquals("POST", grabReq.method)
+        assertEquals("/api/v3/release", grabReq.path)
+
+        val del = sonarr.deleteQueueItem(baseUrl, cfg, 99, blocklist = true)
+        assertTrue(del is ApiResult.Success)
+        val delReq = server.takeRequest()
+        assertEquals("DELETE", delReq.method)
+        assertEquals("/api/v3/queue/99?removeFromClient=true&blocklist=true", delReq.path)
+    }
 }

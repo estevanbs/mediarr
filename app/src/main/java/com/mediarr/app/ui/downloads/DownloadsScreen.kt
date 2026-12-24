@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,6 +102,7 @@ fun DownloadsScreen(
     onOpenSettings: () -> Unit,
     onOpenWebUi: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val baseUrl = config.resolveBaseUrl(ServiceType.DOWNLOADER)
@@ -248,7 +250,8 @@ fun DownloadsScreen(
                             scope.launch {
                                 val r = container.downloadApi.pauseAll(baseUrl, svcConfig)
                                 snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) "Paused all transfers" else (r as ApiResult.Error).message
+                                    if (r is ApiResult.Success) context.getString(R.string.msg_downloads_paused_all)
+                                    else (r as ApiResult.Error).message
                                 )
                                 load()
                             }
@@ -264,7 +267,8 @@ fun DownloadsScreen(
                             scope.launch {
                                 val r = container.downloadApi.resumeAll(baseUrl, svcConfig)
                                 snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) "Resumed all transfers" else (r as ApiResult.Error).message
+                                    if (r is ApiResult.Success) context.getString(R.string.msg_downloads_resumed_all)
+                                    else (r as ApiResult.Error).message
                                 )
                                 load()
                             }
@@ -356,8 +360,11 @@ fun DownloadsScreen(
                         scope.launch {
                             val r = container.downloadApi.addUrl(url, svcConfig, link)
                             snackbarHostState.showSnackbar(
-                                if (r is ApiResult.Success) "Added to ${svcConfig.downloadClientType.displayName}"
-                                else (r as ApiResult.Error).message
+                                if (r is ApiResult.Success) {
+                                    context.getString(R.string.msg_downloads_added, svcConfig.downloadClientType.displayName)
+                                } else {
+                                    (r as ApiResult.Error).message
+                                }
                             )
                             load()
                         }
@@ -393,7 +400,7 @@ fun DownloadsScreen(
                     scope.launch {
                         val r = container.downloadApi.deleteItem(url, svcConfig, target.id, deleteWithFiles)
                         snackbarHostState.showSnackbar(
-                            if (r is ApiResult.Success) "Removed ${target.name}"
+                            if (r is ApiResult.Success) context.getString(R.string.msg_downloads_removed, target.name)
                             else (r as ApiResult.Error).message
                         )
                         load()

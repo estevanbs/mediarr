@@ -13,10 +13,10 @@ A unified native Android app (Kotlin + Jetpack Compose + Media3 ExoPlayer) for a
 
 | Service | Default Port | Native Features |
 | --- | --- | --- |
-| **Jellyfin** | `8096` | Sign-in, library browsing, search, Continue Watching, Seasons/Episodes, built-in **Media3 ExoPlayer** (Direct Play / HLS transcode, VTT subtitles, resume sync), plus **Remote Control & Cast to other Jellyfin devices** (playback, seek, volume, audio/subs, TV D-Pad) |
+| **Jellyfin** | `8096` | Sign-in, library browsing, search, Continue Watching, Seasons/Episodes, **offline movie & episode downloads** (with local subtitles & airplane-mode playback), upgraded **Media3 ExoPlayer** (immersive fullscreen, PiP, ±10s double-tap, brightness/volume swipe gestures, playback speed, next episode), plus **Remote Control & Cast** |
 | **Jellyseerr** | `5055` | Discover (Trending / Movies / TV), Search, one-tap 4K/standard media requests, Approve / Decline / Remove requests |
-| **Sonarr** | `8989` | Series library, episode progress, download queue, 14-day calendar, series lookup & add, series search & RSS sync |
-| **Radarr** | `7878` | Movie library (All / Missing), download queue, movie lookup & add, movie search & RSS sync |
+| **Sonarr** | `8989` | Series library, episode progress, detail sheet (Monitored toggle, Auto Search, **Interactive Release Search & Grab**), download queue (with Remove + Blocklist), 14-day calendar, series lookup & add, RSS sync |
+| **Radarr** | `7878` | Movie library (All / Missing), detail sheet (Monitored toggle, Auto Search, **Interactive Release Search & Grab**), download queue (with Remove + Blocklist), movie lookup & add, RSS sync |
 | **Bazarr** | `6767` | Wanted movie & episode subtitles, per-language subtitle search, wanted search tasks, **provider status/throttling & usage stats (7d/30d/90d/1y) + one-tap provider reset**, recent history |
 | **Prowlarr** | `9696` | Indexer overview & health warnings, Test All Indexers, cross-indexer search & one-tap grab |
 | **Downloads** | `8080` / `9091` | Supports **qBittorrent** (v4 & v5), **Transmission** (RPC), and **SABnzbd** — live speeds, pause/resume/delete, add magnet/URL |
