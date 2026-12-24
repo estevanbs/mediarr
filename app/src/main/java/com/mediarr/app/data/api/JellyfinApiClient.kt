@@ -24,7 +24,7 @@ class JellyfinApiClient(
 ) {
 
     fun buildAuthHeader(token: String? = null): String {
-        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.7.1\""
+        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.7.2\""
         return if (!token.isNullOrBlank()) "$base, Token=\"$token\"" else base
     }
 

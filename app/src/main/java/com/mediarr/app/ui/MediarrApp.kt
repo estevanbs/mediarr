@@ -2,13 +2,17 @@ package com.mediarr.app.ui
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.net.Uri
 import android.os.LocaleList
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -24,9 +28,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Download
@@ -34,6 +42,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +51,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +79,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mediarr.app.AppContainer
 import com.mediarr.app.R
+import com.mediarr.app.core.crash.CrashReporter
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.ui.arr.ArrHubScreen
@@ -228,7 +239,74 @@ fun MediarrApp(container: AppContainer) {
                 }
             }
         } else {
+            var pendingCrash by remember { mutableStateOf(container.crashReporter.pendingCrash()) }
             MediarrAppContent(container = container, config = loadedConfig)
+
+            pendingCrash?.let { report ->
+                AlertDialog(
+                    onDismissRequest = {
+                        container.crashReporter.dismissPendingCrash()
+                        pendingCrash = null
+                    },
+                    title = { Text(stringResource(R.string.crash_dialog_title)) },
+                    text = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 300.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.crash_dialog_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                            Text(
+                                text = "${report.exceptionType}: ${report.message}".trimEnd(':', ' '),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                            Text(
+                                text = report.stackTrace.lines().take(10).joinToString("\n"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                val issueUrl = CrashReporter.buildGitHubIssueUrl(report)
+                                container.crashReporter.dismissPendingCrash()
+                                pendingCrash = null
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(issueUrl)))
+                                }
+                            },
+                        ) {
+                            Text(stringResource(R.string.crash_report_github))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                val markdown = CrashReporter.formatMarkdownReport(report)
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("Mediarr Crash Log", markdown))
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.crash_log_copied),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                                container.crashReporter.dismissPendingCrash()
+                                pendingCrash = null
+                            },
+                        ) {
+                            Text(stringResource(R.string.crash_copy_log))
+                        }
+                    },
+                )
+            }
         }
     }
 }

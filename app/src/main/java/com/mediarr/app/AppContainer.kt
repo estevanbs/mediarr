@@ -2,6 +2,7 @@ package com.mediarr.app
 
 import android.content.Context
 import android.provider.Settings
+import com.mediarr.app.core.crash.CrashReporter
 import com.mediarr.app.core.network.HttpClientFactory
 import com.mediarr.app.core.network.TailscaleMonitor
 import com.mediarr.app.data.api.AppUpdateChecker
@@ -27,6 +28,7 @@ class AppContainer(context: Context) {
     val configRepository = ServerConfigRepository(appContext)
     val tailscaleMonitor = TailscaleMonitor(appContext)
     val uiCache = UiStateCache(appContext)
+    val crashReporter = CrashReporter(appContext)
 
     private val trustSelfSigned = AtomicBoolean(false)
     private val clientRef = AtomicReference(HttpClientFactory.create(trustSelfSignedCerts = false))

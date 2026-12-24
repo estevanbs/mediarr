@@ -11,6 +11,7 @@ pitest {
     pitestVersion.set("1.17.1")
     targetClasses.set(
         listOf(
+            "com.mediarr.app.core.crash.*",
             "com.mediarr.app.core.model.ServerConfig*",
             "com.mediarr.app.data.api.*",
             "com.mediarr.app.data.offline.*",
@@ -49,8 +50,8 @@ android {
         applicationId = "com.mediarr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.7.1"
+        versionCode = 18
+        versionName = "1.7.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

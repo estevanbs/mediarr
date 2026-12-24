@@ -12,6 +12,7 @@ class MediarrApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.crashReporter.install()
     }
 
     override fun newImageLoader(): ImageLoader {

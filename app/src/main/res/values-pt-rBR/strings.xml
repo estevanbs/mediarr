@@ -378,4 +378,15 @@
     <string name="app_lock_title">Mediarr bloqueado</string>
     <string name="app_lock_unlock">Desbloquear</string>
     <string name="widget_description">Status da stack e velocidades de download do Mediarr</string>
+
+    <!-- Crash Reporting -->
+    <string name="crash_dialog_title">O Mediarr fechou inesperadamente</string>
+    <string name="crash_dialog_desc">Um relatório limpo foi salvo localmente (IPs Tailscale, URLs, tokens e chaves de API são removidos automaticamente).</string>
+    <string name="crash_report_github">Reportar no GitHub</string>
+    <string name="crash_copy_log">Copiar log</string>
+    <string name="crash_log_copied">Log de erro copiado para a área de transferência</string>
+    <string name="settings_crash_logs_title">Relatórios de erro</string>
+    <string name="settings_crash_logs_empty">Nenhum relatório de erro registrado.</string>
+    <string name="settings_crash_logs_count">%1$d relatório(s) salvo(s) localmente</string>
+    <string name="settings_crash_logs_view">Ver logs</string>
 </resources>

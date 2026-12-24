@@ -378,4 +378,15 @@
     <string name="app_lock_title">Mediarr is Locked</string>
     <string name="app_lock_unlock">Unlock</string>
     <string name="widget_description">Live stack status and download speeds for Mediarr</string>
+
+    <!-- Crash Reporting -->
+    <string name="crash_dialog_title">Mediarr crashed last time</string>
+    <string name="crash_dialog_desc">A sanitized crash report was saved locally (Tailscale IPs, URLs, tokens, and API keys are automatically stripped).</string>
+    <string name="crash_report_github">Report on GitHub</string>
+    <string name="crash_copy_log">Copy Log</string>
+    <string name="crash_log_copied">Sanitized crash log copied to clipboard</string>
+    <string name="settings_crash_logs_title">Crash Reports</string>
+    <string name="settings_crash_logs_empty">No local crash logs recorded.</string>
+    <string name="settings_crash_logs_count">%1$d recent crash report(s) saved locally</string>
+    <string name="settings_crash_logs_view">View Logs</string>
 </resources>

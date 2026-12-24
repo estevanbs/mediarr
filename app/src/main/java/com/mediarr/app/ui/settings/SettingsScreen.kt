@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,17 +24,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -76,6 +82,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
 import com.mediarr.app.R
+import com.mediarr.app.core.crash.CrashReport
+import com.mediarr.app.core.crash.CrashReporter
 import com.mediarr.app.core.model.DownloadClientType
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceAuthKind
@@ -115,6 +123,8 @@ fun SettingsScreen(
     var importText by remember { mutableStateOf("") }
     var showSaveProfileDialog by remember { mutableStateOf(false) }
     var newProfileName by remember { mutableStateOf("") }
+    var showCrashLogsDialog by remember { mutableStateOf(false) }
+    var crashHistory by remember { mutableStateOf<List<CrashReport>>(container.crashReporter.crashHistory()) }
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { _ -> }
@@ -629,6 +639,51 @@ fun SettingsScreen(
                 }
             }
 
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.settings_crash_logs_title), style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = if (crashHistory.isEmpty()) {
+                                        stringResource(R.string.settings_crash_logs_empty)
+                                    } else {
+                                        stringResource(R.string.settings_crash_logs_count, crashHistory.size)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    crashHistory = container.crashReporter.crashHistory()
+                                    showCrashLogsDialog = true
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_crash_logs_view))
+                            }
+                        }
+                    }
+                }
+            }
+
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
@@ -700,6 +755,106 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showSaveProfileDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showCrashLogsDialog) {
+        AlertDialog(
+            onDismissRequest = { showCrashLogsDialog = false },
+            title = { Text(stringResource(R.string.settings_crash_logs_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (crashHistory.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.settings_crash_logs_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                    } else {
+                        crashHistory.forEach { report ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, OutlineSubtle, RoundedCornerShape(12.dp))
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = "${report.exceptionType} • v${report.appVersion}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                    Text(
+                                        text = CrashReporter.formatTimestampUtc(report.timestampMs),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                    )
+                                    if (report.message.isNotBlank()) {
+                                        Text(
+                                            text = report.message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(
+                                            onClick = {
+                                                val url = CrashReporter.buildGitHubIssueUrl(report)
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                }
+                                            },
+                                        ) {
+                                            Text(stringResource(R.string.crash_report_github))
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                val md = CrashReporter.formatMarkdownReport(report)
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                cm.setPrimaryClip(ClipData.newPlainText("Mediarr Crash Log", md))
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(context.getString(R.string.crash_log_copied))
+                                                }
+                                            },
+                                        ) {
+                                            Text(stringResource(R.string.crash_copy_log))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCrashLogsDialog = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            },
+            dismissButton = {
+                if (crashHistory.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            container.crashReporter.clearHistory()
+                            crashHistory = emptyList()
+                        },
+                    ) {
+                        Text(stringResource(R.string.offline_clear_all))
+                    }
                 }
             },
         )
