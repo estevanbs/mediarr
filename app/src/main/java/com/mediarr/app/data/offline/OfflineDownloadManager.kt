@@ -19,6 +19,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -424,12 +425,12 @@ class OfflineDownloadManager internal constructor(
 
     private fun upsertEntry(entry: OfflineMediaEntry, persist: Boolean = true) {
         if (entry.itemId in cancelledIds) return
-        _downloads.value = _downloads.value + (entry.itemId to entry)
+        _downloads.update { it + (entry.itemId to entry) }
         if (persist) saveIndex()
     }
 
     private fun removeEntry(itemId: String) {
-        _downloads.value = _downloads.value - itemId
+        _downloads.update { it - itemId }
         saveIndex()
     }
 
