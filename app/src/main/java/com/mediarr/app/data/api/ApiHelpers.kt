@@ -80,6 +80,8 @@ suspend fun <T> OkHttpClient.executeApiCall(
 
 fun urlEncode(value: String): String =
     URLEncoder.encode(value, StandardCharsets.UTF_8.name())
+        .replace("+", "%20")
+        .replace("*", "%2A")
 
 fun formatBytes(bytes: Long): String {
     if (bytes <= 0L) return "0 B"

@@ -85,7 +85,9 @@ class ApiHelpersAndModelsTest {
         assertEquals("45m", formatTicksDuration(45L * 600_000_000L))
         assertEquals("2h 15m", formatTicksDuration(135L * 600_000_000L))
 
-        assertEquals("hello+world%261", urlEncode("hello world&1"))
+        assertEquals("hello%20world%261", urlEncode("hello world&1"))
+        assertEquals("love%20death", urlEncode("love death"))
+        assertEquals("a%2Ab", urlEncode("a*b"))
     }
 
     @Test

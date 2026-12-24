@@ -212,5 +212,10 @@ class V17FeaturesTest {
         assertEquals(1, credits.size)
         assertEquals("Fight Club", credits.single().displayTitle)
         assertEquals("/api/v1/person/287/combined_credits", server.takeRequest().path)
+
+        server.enqueue(MockResponse().setBody("""{"page":1,"totalPages":1,"totalResults":1,"results":[{"id":86831,"mediaType":"tv","name":"Love, Death & Robots"}]}"""))
+        val searchRes = (seerr.search(baseUrl, sCfg, "love death") as ApiResult.Success).data
+        assertEquals("Love, Death & Robots", searchRes.results.single().displayTitle)
+        assertEquals("/api/v1/search?query=love%20death&page=1", server.takeRequest().path)
     }
 }
