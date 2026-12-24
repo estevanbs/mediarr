@@ -73,6 +73,11 @@ fun pickPreferredAudioStream(
     return audioStreams.firstOrNull { it.isDefault } ?: audioStreams.first()
 }
 
+fun isSignsOrSongsTrack(stream: JellyfinMediaStream): Boolean {
+    val label = "${stream.displayTitle.orEmpty()} ${stream.title.orEmpty()}".lowercase(Locale.ROOT)
+    return label.contains("signs") || label.contains("songs")
+}
+
 fun pickPreferredSubtitleStream(
     subtitleStreams: List<JellyfinMediaStream>,
     preferredSubLang: String,
@@ -82,10 +87,11 @@ fun pickPreferredSubtitleStream(
     if (preferredSubLang.equals(SUBTITLE_PREF_OFF, ignoreCase = true)) return null
 
     val textSubs = subtitleStreams.filter { it.isTextSubtitleStream }.ifEmpty { subtitleStreams }
+    val fullSubs = textSubs.filterNot { isSignsOrSongsTrack(it) }.ifEmpty { textSubs }
     val pref = normalizeLanguageCode(preferredSubLang)
     if (pref.isNotEmpty()) {
-        val external = textSubs.filter { it.isExternal }
-        val embedded = textSubs.filter { !it.isExternal }
+        val external = fullSubs.filter { it.isExternal }
+        val embedded = fullSubs.filter { !it.isExternal }
         return external.firstOrNull { normalizeLanguageCode(it.language) == pref && !it.isForced }
             ?: external.firstOrNull { normalizeLanguageCode(it.language) == pref }
             ?: external.firstOrNull { matchesLanguagePreference(it.language, pref) && !it.isForced }
@@ -94,16 +100,29 @@ fun pickPreferredSubtitleStream(
             ?: embedded.firstOrNull { normalizeLanguageCode(it.language) == pref }
             ?: embedded.firstOrNull { matchesLanguagePreference(it.language, pref) && !it.isForced }
             ?: embedded.firstOrNull { matchesLanguagePreference(it.language, pref) }
+            ?: fullSubs.firstOrNull { it.isExternal && !it.isForced }
+            ?: fullSubs.firstOrNull { it.isDefault && !it.isForced }
+            ?: fullSubs.firstOrNull { !it.isForced }
     }
 
     val deviceNorm = normalizeLanguageCode(fallbackDeviceLang)
-    return textSubs.firstOrNull { it.isDefault && !it.isForced }
-        ?: if (deviceNorm.isNotEmpty()) {
-            textSubs.firstOrNull { it.isExternal && matchesLanguagePreference(it.language, deviceNorm) }
+    return (
+        if (deviceNorm.isNotEmpty()) {
+            fullSubs.firstOrNull { it.isExternal && matchesLanguagePreference(it.language, deviceNorm) && !it.isForced }
+                ?: fullSubs.firstOrNull { it.isExternal && matchesLanguagePreference(it.language, deviceNorm) }
         } else {
             null
         }
-        ?: textSubs.firstOrNull { it.isDefault }
+        )
+        ?: fullSubs.firstOrNull { it.isExternal && !it.isForced }
+        ?: fullSubs.firstOrNull { it.isDefault && !it.isForced }
+        ?: if (deviceNorm.isNotEmpty()) {
+            fullSubs.firstOrNull { matchesLanguagePreference(it.language, deviceNorm) && !it.isForced }
+        } else {
+            null
+        }
+        ?: fullSubs.firstOrNull { it.isDefault }
+        ?: fullSubs.firstOrNull { !it.isForced }
 }
 
 fun shouldUseSidecarSubtitle(

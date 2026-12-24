@@ -127,6 +127,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 private data class OfflineAudioOption(
     val groupIndex: Int,
@@ -305,7 +306,11 @@ fun JellyfinPlayerScreen(
     }
 
     val exoPlayer = remember(context, token) {
-        val okHttpFactory = OkHttpDataSource.Factory(container.currentHttpClient())
+        val playerHttpClient = container.currentHttpClient()
+            .newBuilder()
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+        val okHttpFactory = OkHttpDataSource.Factory(playerHttpClient)
             .setDefaultRequestProperties(
                 mapOf("Authorization" to container.jellyfinApi.buildAuthHeader(token))
             )
@@ -530,10 +535,11 @@ fun JellyfinPlayerScreen(
                             matchesLanguagePreference(g.getTrackFormat(i).language, wantedLang)
                         }
                     }
-                if (matched == null &&
-                    selectedSubStream?.isTextSubtitleStream == true &&
-                    forceSidecarSubIndex != selectedSubtitleIndex
-                ) {
+                val hasLoadedTracks = tracks.groups.isNotEmpty()
+                val shouldFallbackSidecar = hasLoadedTracks &&
+                    matched == null &&
+                    selectedSubStream?.isTextSubtitleStream == true
+                if (shouldFallbackSidecar && forceSidecarSubIndex != selectedSubtitleIndex) {
                     forceSidecarSubIndex = selectedSubtitleIndex
                 }
                 matched

@@ -9,6 +9,7 @@ import com.mediarr.app.ui.jellyfin.SUBTITLE_SIZE_LARGE
 import com.mediarr.app.ui.jellyfin.SUBTITLE_STYLE_BOX
 import com.mediarr.app.ui.jellyfin.SUBTITLE_STYLE_OUTLINE
 import com.mediarr.app.ui.jellyfin.activeIntroSegment
+import com.mediarr.app.ui.jellyfin.isSignsOrSongsTrack
 import com.mediarr.app.ui.jellyfin.matchesLanguagePreference
 import com.mediarr.app.ui.jellyfin.normalizeLanguageCode
 import com.mediarr.app.ui.jellyfin.normalizeSubtitleStyle
@@ -86,12 +87,54 @@ class PlayerTrackHelperTest {
         assertEquals(0, pickPreferredSubtitleStream(subs, "pt-br", "en")?.index)
         assertEquals(0, pickPreferredSubtitleStream(subs, "por", "en")?.index)
         assertEquals(0, pickPreferredSubtitleStream(subs, "", "pt")?.index)
-        assertNull(pickPreferredSubtitleStream(subs, "deu", "en"))
+        // Missing preferred language falls back to best available non-forced external track
+        assertEquals(0, pickPreferredSubtitleStream(subs, "deu", "en")?.index)
 
         // Sidecar only for external or HLS transcode; Direct Play embedded uses native MKV demuxer
         assertTrue(shouldUseSidecarSubtitle(subs[0], useTranscode = false))
         assertFalse(shouldUseSidecarSubtitle(subs[1], useTranscode = false))
         assertTrue(shouldUseSidecarSubtitle(subs[1], useTranscode = true))
+    }
+
+    @Test
+    fun skipsAnimeSignsAndSongsTracksInFavorOfFullDialogue() {
+        val aotSubs = listOf(
+            JellyfinMediaStream(
+                index = 0,
+                type = "Subtitle",
+                language = "pt-br",
+                displayTitle = "Portuguese (Brazil) - SUBRIP - External",
+                isExternal = true,
+                isDefault = false,
+            ),
+            JellyfinMediaStream(
+                index = 4,
+                type = "Subtitle",
+                language = "eng",
+                displayTitle = "English [Signs-Songs] - Default - ASS",
+                isExternal = false,
+                isDefault = true,
+                isForced = false,
+            ),
+            JellyfinMediaStream(
+                index = 5,
+                type = "Subtitle",
+                language = "eng",
+                displayTitle = "English [Full] - ASS",
+                isExternal = false,
+                isDefault = false,
+                isForced = false,
+            ),
+        )
+        assertTrue(isSignsOrSongsTrack(aotSubs[1]))
+        assertFalse(isSignsOrSongsTrack(aotSubs[2]))
+        // No saved preference: picks external pt-BR instead of default Signs-Songs
+        assertEquals(0, pickPreferredSubtitleStream(aotSubs, "", "en")?.index)
+        // Saved English preference: picks English [Full], NOT Signs-Songs
+        assertEquals(5, pickPreferredSubtitleStream(aotSubs, "en", "en")?.index)
+        // Season 4 style (no external pt-BR): falls back to English [Full], not Signs-Songs or Off
+        val s4Subs = listOf(aotSubs[1], aotSubs[2])
+        assertEquals(5, pickPreferredSubtitleStream(s4Subs, "pt-br", "pt")?.index)
     }
 
     @Test
