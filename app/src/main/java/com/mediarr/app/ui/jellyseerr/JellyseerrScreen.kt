@@ -34,7 +34,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -111,21 +110,27 @@ fun JellyseerrScreen(
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYSEERR)
     val svcConfig = config.serviceConfig(ServiceType.JELLYSEERR)
 
+    val cache = container.uiCache
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Discover, 1 = Requests
     var selectedFeed by remember { mutableStateOf(DiscoverFeed.TRENDING) }
     var searchQuery by remember { mutableStateOf("") }
-    var mediaResults by remember { mutableStateOf<List<JellyseerrMediaResult>>(emptyList()) }
-    var requests by remember { mutableStateOf<List<JellyseerrRequest>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(false) }
+    var activeQuery by remember { mutableStateOf("") }
+    var resultsByKey by remember {
+        mutableStateOf<Map<String, List<JellyseerrMediaResult>>>(cache.seerrResultsByKey.toMap())
+    }
+    var requests by remember { mutableStateOf<List<JellyseerrRequest>?>(cache.seerrRequests) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun feedKey(feed: DiscoverFeed, query: String): String =
+        if (query.isNotBlank()) "search|${query.trim()}" else feed.name
 
     var pendingRequestTarget by remember { mutableStateOf<JellyseerrMediaResult?>(null) }
     var request4k by remember { mutableStateOf(false) }
 
-    fun loadDiscover(feed: DiscoverFeed = selectedFeed, query: String = searchQuery) {
+    fun loadDiscover(feed: DiscoverFeed = selectedFeed, query: String = activeQuery) {
         if (baseUrl == null) return
+        val key = feedKey(feed, query)
         scope.launch {
-            isLoading = true
             errorMessage = null
             val res = when {
                 query.isNotBlank() -> container.jellyseerrApi.search(baseUrl, svcConfig, query)
@@ -135,26 +140,28 @@ fun JellyseerrScreen(
             }
             when (res) {
                 is ApiResult.Success -> {
-                    mediaResults = res.data.results.filter {
+                    val filtered = res.data.results.filter {
                         it.mediaType == "movie" || it.mediaType == "tv" || it.title != null || it.name != null
                     }
+                    cache.seerrResultsByKey[key] = filtered
+                    resultsByKey = resultsByKey + (key to filtered)
                 }
                 is ApiResult.Error -> errorMessage = res.message
             }
-            isLoading = false
         }
     }
 
     fun loadRequests() {
         if (baseUrl == null) return
         scope.launch {
-            isLoading = true
             errorMessage = null
             when (val res = container.jellyseerrApi.getRequests(baseUrl, svcConfig)) {
-                is ApiResult.Success -> requests = res.data
+                is ApiResult.Success -> {
+                    cache.seerrRequests = res.data
+                    requests = res.data
+                }
                 is ApiResult.Error -> errorMessage = res.message
             }
-            isLoading = false
         }
     }
 
@@ -217,7 +224,7 @@ fun JellyseerrScreen(
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text(stringResource(R.string.seerr_requests_count, requests.size)) },
+                    text = { Text(stringResource(R.string.seerr_requests_count, requests?.size ?: 0)) },
                 )
             }
 
@@ -254,12 +261,16 @@ fun JellyseerrScreen(
                                         if (searchQuery.isNotBlank()) {
                                             IconButton(onClick = {
                                                 searchQuery = ""
+                                                activeQuery = ""
                                                 loadDiscover(selectedFeed, "")
                                             }) {
                                                 Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.action_clear))
                                             }
                                         }
-                                        TextButton(onClick = { loadDiscover(selectedFeed, searchQuery) }) {
+                                        TextButton(onClick = {
+                                            activeQuery = searchQuery.trim()
+                                            loadDiscover(selectedFeed, activeQuery)
+                                        }) {
                                             Text(stringResource(R.string.action_go))
                                         }
                                     }
@@ -274,12 +285,7 @@ fun JellyseerrScreen(
                                     DiscoverFeed.entries.forEach { feed ->
                                         FilterChip(
                                             selected = selectedFeed == feed,
-                                            onClick = {
-                                                if (selectedFeed != feed) {
-                                                    mediaResults = emptyList()
-                                                    selectedFeed = feed
-                                                }
-                                            },
+                                            onClick = { selectedFeed = feed },
                                             label = { Text(stringResource(feed.labelRes)) },
                                         )
                                     }
@@ -295,45 +301,38 @@ fun JellyseerrScreen(
                             label = "jellyseerrDiscoverFeed",
                             modifier = Modifier.weight(1f),
                         ) { currentFeed ->
+                            val feedItems = resultsByKey[feedKey(currentFeed, activeQuery)]
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                if (isLoading && mediaResults.isEmpty()) {
+                                if (feedItems == null) {
                                     item(key = "${currentFeed.name}_skeleton") { MediaListSkeleton(count = 5) }
-                                }
-                                items(mediaResults, key = { "${currentFeed.name}_${it.mediaType}_${it.id}" }) { media ->
-                                    JellyseerrResultCard(
-                                        media = media,
-                                        onRequest = {
-                                            request4k = false
-                                            pendingRequestTarget = media
-                                        },
-                                    )
+                                } else {
+                                    items(feedItems, key = { "${currentFeed.name}_${it.mediaType}_${it.id}" }) { media ->
+                                        JellyseerrResultCard(
+                                            media = media,
+                                            onRequest = {
+                                                request4k = false
+                                                pendingRequestTarget = media
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 } else {
+                    val reqList = requests
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (isLoading && requests.isEmpty()) {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 36.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator()
-                                }
-                            }
-                        }
-                        if (!isLoading && requests.isEmpty()) {
+                        if (reqList == null) {
+                            item { MediaListSkeleton(count = 4) }
+                        } else if (reqList.isEmpty()) {
                             item {
                                 Text(
                                     text = stringResource(R.string.seerr_no_requests),
@@ -341,8 +340,8 @@ fun JellyseerrScreen(
                                     color = TextSecondary,
                                 )
                             }
-                        }
-                        items(requests, key = { it.id }) { req ->
+                        } else {
+                            items(reqList, key = { it.id }) { req ->
                             JellyseerrRequestCard(
                                 request = req,
                                 onApprove = {
@@ -379,6 +378,7 @@ fun JellyseerrScreen(
                                     }
                                 },
                             )
+                            }
                         }
                     }
                 }

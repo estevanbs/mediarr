@@ -13,6 +13,7 @@ import com.mediarr.app.data.api.RadarrApiClient
 import com.mediarr.app.data.api.ServiceHealthChecker
 import com.mediarr.app.data.api.SonarrApiClient
 import com.mediarr.app.data.preferences.ServerConfigRepository
+import com.mediarr.app.ui.UiStateCache
 import okhttp3.OkHttpClient
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -22,6 +23,7 @@ class AppContainer(context: Context) {
 
     val configRepository = ServerConfigRepository(appContext)
     val tailscaleMonitor = TailscaleMonitor(appContext)
+    val uiCache = UiStateCache()
 
     private val trustSelfSigned = AtomicBoolean(false)
     private val clientRef = AtomicReference(HttpClientFactory.create(trustSelfSignedCerts = false))

@@ -7,7 +7,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -106,10 +106,19 @@ private fun LocalizedApp(
 
 @Composable
 fun MediarrApp(container: AppContainer) {
-    val config by container.configRepository.configFlow.collectAsState(initial = ServerConfig())
+    val config by container.configRepository.configFlow.collectAsState(initial = null)
+    val loadedConfig = config
+    if (loadedConfig == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianBg),
+        )
+        return
+    }
 
-    LocalizedApp(languageTag = config.appLanguage) {
-        MediarrAppContent(container = container, config = config)
+    LocalizedApp(languageTag = loadedConfig.appLanguage) {
+        MediarrAppContent(container = container, config = loadedConfig)
     }
 }
 
@@ -207,20 +216,16 @@ private fun MediarrAppContent(
                 navController = navController,
                 startDestination = TopLevelTab.HOME.route,
                 enterTransition = {
-                    fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
-                        scaleIn(
-                            initialScale = 0.985f,
-                            animationSpec = tween(220, easing = FastOutSlowInEasing),
-                        )
+                    fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing))
                 },
                 exitTransition = {
-                    fadeOut(animationSpec = tween(160, easing = FastOutSlowInEasing))
+                    fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
                 },
                 popEnterTransition = {
-                    fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing))
+                    fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing))
                 },
                 popExitTransition = {
-                    fadeOut(animationSpec = tween(160, easing = FastOutSlowInEasing))
+                    fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
                 },
             ) {
                 composable(TopLevelTab.HOME.route) {

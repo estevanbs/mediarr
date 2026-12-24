@@ -234,12 +234,13 @@ private fun SonarrPanel(
         return
     }
 
+    val cache = container.uiCache
     var subTab by remember { mutableIntStateOf(0) } // 0=Series, 1=Queue, 2=Calendar
-    var seriesList by remember { mutableStateOf<List<SonarrSeries>>(emptyList()) }
-    var queue by remember { mutableStateOf<List<ArrQueueItem>>(emptyList()) }
-    var calendar by remember { mutableStateOf<List<SonarrCalendarEpisode>>(emptyList()) }
+    var seriesList by remember { mutableStateOf(cache.sonarrSeries.orEmpty()) }
+    var queue by remember { mutableStateOf(cache.sonarrQueue.orEmpty()) }
+    var calendar by remember { mutableStateOf(cache.sonarrCalendar.orEmpty()) }
     var filterQuery by remember { mutableStateOf("") }
-    var isLoading by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(cache.sonarrSeries == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     var showLookupDialog by remember { mutableStateOf(false) }
@@ -247,20 +248,35 @@ private fun SonarrPanel(
     var lookupResults by remember { mutableStateOf<List<SonarrSeries>>(emptyList()) }
 
     fun load() {
+        val hasCached = when (subTab) {
+            0 -> cache.sonarrSeries != null
+            1 -> cache.sonarrQueue != null
+            else -> cache.sonarrCalendar != null
+        }
+        if (!hasCached) isLoading = true
         scope.launch {
-            isLoading = true
             errorMessage = null
             when (subTab) {
                 0 -> when (val res = container.sonarrApi.getSeries(baseUrl, svcConfig)) {
-                    is ApiResult.Success -> seriesList = res.data.sortedBy { it.title }
+                    is ApiResult.Success -> {
+                        val sorted = res.data.sortedBy { it.title }
+                        seriesList = sorted
+                        cache.sonarrSeries = sorted
+                    }
                     is ApiResult.Error -> errorMessage = res.message
                 }
                 1 -> when (val res = container.sonarrApi.getQueue(baseUrl, svcConfig)) {
-                    is ApiResult.Success -> queue = res.data
+                    is ApiResult.Success -> {
+                        queue = res.data
+                        cache.sonarrQueue = res.data
+                    }
                     is ApiResult.Error -> errorMessage = res.message
                 }
                 else -> when (val res = container.sonarrApi.getCalendar(baseUrl, svcConfig)) {
-                    is ApiResult.Success -> calendar = res.data
+                    is ApiResult.Success -> {
+                        calendar = res.data
+                        cache.sonarrCalendar = res.data
+                    }
                     is ApiResult.Error -> errorMessage = res.message
                 }
             }
@@ -512,11 +528,12 @@ private fun RadarrPanel(
         return
     }
 
+    val cache = container.uiCache
     var subTab by remember { mutableIntStateOf(0) } // 0=Movies, 1=Missing, 2=Queue
-    var movies by remember { mutableStateOf<List<RadarrMovie>>(emptyList()) }
-    var queue by remember { mutableStateOf<List<ArrQueueItem>>(emptyList()) }
+    var movies by remember { mutableStateOf(cache.radarrMovies.orEmpty()) }
+    var queue by remember { mutableStateOf(cache.radarrQueue.orEmpty()) }
     var filterQuery by remember { mutableStateOf("") }
-    var isLoading by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(cache.radarrMovies == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     var showLookupDialog by remember { mutableStateOf(false) }
@@ -524,17 +541,25 @@ private fun RadarrPanel(
     var lookupResults by remember { mutableStateOf<List<RadarrMovie>>(emptyList()) }
 
     fun load() {
+        val hasCached = if (subTab == 2) cache.radarrQueue != null else cache.radarrMovies != null
+        if (!hasCached) isLoading = true
         scope.launch {
-            isLoading = true
             errorMessage = null
             if (subTab == 2) {
                 when (val res = container.radarrApi.getQueue(baseUrl, svcConfig)) {
-                    is ApiResult.Success -> queue = res.data
+                    is ApiResult.Success -> {
+                        queue = res.data
+                        cache.radarrQueue = res.data
+                    }
                     is ApiResult.Error -> errorMessage = res.message
                 }
             } else {
                 when (val res = container.radarrApi.getMovies(baseUrl, svcConfig)) {
-                    is ApiResult.Success -> movies = res.data.sortedBy { it.title }
+                    is ApiResult.Success -> {
+                        val sorted = res.data.sortedBy { it.title }
+                        movies = sorted
+                        cache.radarrMovies = sorted
+                    }
                     is ApiResult.Error -> errorMessage = res.message
                 }
             }
@@ -741,30 +766,49 @@ private fun BazarrPanel(
         return
     }
 
+    val cache = container.uiCache
     var subTab by remember { mutableIntStateOf(0) } // 0=Wanted Movies, 1=Wanted Episodes, 2=Providers, 3=History
-    var wantedMovies by remember { mutableStateOf<List<BazarrWantedMovie>>(emptyList()) }
-    var wantedEpisodes by remember { mutableStateOf<List<BazarrWantedEpisode>>(emptyList()) }
-    var providersOverview by remember { mutableStateOf<BazarrProvidersOverview?>(null) }
+    var wantedMovies by remember { mutableStateOf(cache.bazarrWantedMovies.orEmpty()) }
+    var wantedEpisodes by remember { mutableStateOf(cache.bazarrWantedEpisodes.orEmpty()) }
     var selectedTimeFrame by remember { mutableStateOf(BazarrTimeFrame.MONTH) }
-    var history by remember { mutableStateOf<List<BazarrHistoryItem>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(false) }
+    var providersOverview by remember { mutableStateOf(cache.bazarrProvidersByFrame[BazarrTimeFrame.MONTH.apiValue]) }
+    var history by remember { mutableStateOf(cache.bazarrHistory.orEmpty()) }
+    var isLoading by remember { mutableStateOf(cache.bazarrWantedMovies == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     fun load() {
+        val hasCached = when (subTab) {
+            0 -> cache.bazarrWantedMovies != null
+            1 -> cache.bazarrWantedEpisodes != null
+            2 -> cache.bazarrProvidersByFrame[selectedTimeFrame.apiValue] != null
+            else -> cache.bazarrHistory != null
+        }
+        if (subTab == 2) {
+            providersOverview = cache.bazarrProvidersByFrame[selectedTimeFrame.apiValue]
+        }
+        if (!hasCached) isLoading = true
         scope.launch {
-            isLoading = true
             errorMessage = null
             when (subTab) {
                 0 -> when (val res = container.bazarrApi.getWantedMovies(baseUrl, svcConfig)) {
-                    is ApiResult.Success -> wantedMovies = res.data
+                    is ApiResult.Success -> {
+                        wantedMovies = res.data
+                        cache.bazarrWantedMovies = res.data
+                    }
                     is ApiResult.Error -> errorMessage = res.message
                 }
                 1 -> when (val res = container.bazarrApi.getWantedEpisodes(baseUrl, svcConfig)) {
-                    is ApiResult.Success -> wantedEpisodes = res.data
+                    is ApiResult.Success -> {
+                        wantedEpisodes = res.data
+                        cache.bazarrWantedEpisodes = res.data
+                    }
                     is ApiResult.Error -> errorMessage = res.message
                 }
                 2 -> when (val res = container.bazarrApi.getProvidersWithUsage(baseUrl, svcConfig, selectedTimeFrame)) {
-                    is ApiResult.Success -> providersOverview = res.data
+                    is ApiResult.Success -> {
+                        providersOverview = res.data
+                        cache.bazarrProvidersByFrame[selectedTimeFrame.apiValue] = res.data
+                    }
                     is ApiResult.Error -> errorMessage = res.message
                 }
                 else -> {
@@ -773,8 +817,10 @@ private fun BazarrPanel(
                     if (m is ApiResult.Error && e is ApiResult.Error) {
                         errorMessage = m.message
                     } else {
-                        history = ((m as? ApiResult.Success)?.data.orEmpty() +
-                            (e as? ApiResult.Success)?.data.orEmpty())
+                        val combined = (m as? ApiResult.Success)?.data.orEmpty() +
+                            (e as? ApiResult.Success)?.data.orEmpty()
+                        history = combined
+                        cache.bazarrHistory = combined
                     }
                 }
             }
@@ -1073,24 +1119,32 @@ private fun ProwlarrPanel(
         return
     }
 
+    val cache = container.uiCache
     var subTab by remember { mutableIntStateOf(0) } // 0=Indexers, 1=Search
-    var indexers by remember { mutableStateOf<List<ProwlarrIndexer>>(emptyList()) }
-    var healthIssues by remember { mutableStateOf<List<ProwlarrHealthIssue>>(emptyList()) }
+    var indexers by remember { mutableStateOf(cache.prowlarrIndexers.orEmpty()) }
+    var healthIssues by remember { mutableStateOf(cache.prowlarrHealth) }
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<ProwlarrSearchResult>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(cache.prowlarrIndexers == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     fun loadIndexers() {
+        if (cache.prowlarrIndexers == null) isLoading = true
         scope.launch {
-            isLoading = true
             errorMessage = null
             when (val idx = container.prowlarrApi.getIndexers(baseUrl, svcConfig)) {
-                is ApiResult.Success -> indexers = idx.data.sortedBy { it.priority }
+                is ApiResult.Success -> {
+                    val sorted = idx.data.sortedBy { it.priority }
+                    indexers = sorted
+                    cache.prowlarrIndexers = sorted
+                }
                 is ApiResult.Error -> errorMessage = idx.message
             }
             val health = container.prowlarrApi.getHealth(baseUrl, svcConfig)
-            if (health is ApiResult.Success) healthIssues = health.data
+            if (health is ApiResult.Success) {
+                healthIssues = health.data
+                cache.prowlarrHealth = health.data
+            }
             isLoading = false
         }
     }

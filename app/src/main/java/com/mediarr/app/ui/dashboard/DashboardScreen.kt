@@ -84,6 +84,8 @@ import com.mediarr.app.ui.theme.SecondaryCyan
 import com.mediarr.app.ui.theme.SuccessGreen
 import com.mediarr.app.ui.theme.SurfaceElevated
 import com.mediarr.app.ui.theme.TextSecondary
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,51 +102,74 @@ fun DashboardScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var tailscaleStatus by remember { mutableStateOf(TailscaleStatus()) }
-    var healthMap by remember { mutableStateOf<Map<ServiceType, ServiceHealth>>(emptyMap()) }
-    var resumeItems by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
-    var transferSummary by remember { mutableStateOf<TransferSummary?>(null) }
+    val cache = container.uiCache
+    var tailscaleStatus by remember {
+        mutableStateOf(cache.tailscaleStatus ?: container.tailscaleMonitor.checkStatus())
+    }
+    var healthMap by remember { mutableStateOf(cache.healthMap) }
+    var resumeItems by remember { mutableStateOf(cache.dashboardResumeItems) }
+    var transferSummary by remember { mutableStateOf(cache.dashboardTransferSummary) }
     var isRefreshing by remember { mutableStateOf(false) }
     var quickHostInput by remember(config.tailscaleHost) { mutableStateOf(config.tailscaleHost) }
 
-    fun refreshAll() {
+    fun refreshAll(showCheckingBadges: Boolean = false) {
         scope.launch {
             isRefreshing = true
-            tailscaleStatus = container.tailscaleMonitor.checkStatus()
-            healthMap = ServiceType.entries.associateWith {
-                ServiceHealth(it, ServiceStatus.CHECKING)
-            }
-            healthMap = container.healthChecker.checkAll(config)
+            val tsStatus = container.tailscaleMonitor.checkStatus()
+            tailscaleStatus = tsStatus
+            cache.tailscaleStatus = tsStatus
 
-            // Fetch Continue Watching from Jellyfin if authenticated
+            if (showCheckingBadges || healthMap.isEmpty()) {
+                healthMap = ServiceType.entries.associateWith {
+                    ServiceHealth(it, ServiceStatus.CHECKING)
+                }
+            }
+
             val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
             val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
             val hasJfToken = jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank()
             val canLoadJellyfin = jfCfg.enabled && jfCfg.userId.isNotBlank() && hasJfToken
-            if (jfUrl != null && canLoadJellyfin) {
-                val res = container.jellyfinApi.getResumeItems(jfUrl, jfCfg, jfCfg.userId, limit = 10)
-                if (res is ApiResult.Success) {
-                    resumeItems = res.data
-                }
-            } else {
-                resumeItems = emptyList()
-            }
-
-            // Fetch download client speed summary
             val dlUrl = config.resolveBaseUrl(ServiceType.DOWNLOADER)
             val dlCfg = config.serviceConfig(ServiceType.DOWNLOADER)
-            if (dlUrl != null && dlCfg.enabled) {
-                val snap = container.downloadApi.getSnapshot(dlUrl, dlCfg)
-                transferSummary = (snap as? ApiResult.Success)?.data?.summary
-            } else {
-                transferSummary = null
+
+            // Fetch health, Continue Watching, and transfer summary in parallel and commit together
+            // so cards don't pop in sequentially and shift the layout.
+            coroutineScope {
+                val healthDeferred = async { container.healthChecker.checkAll(config) }
+                val resumeDeferred = async {
+                    if (jfUrl != null && canLoadJellyfin) {
+                        (container.jellyfinApi.getResumeItems(jfUrl, jfCfg, jfCfg.userId, limit = 10) as? ApiResult.Success)?.data
+                    } else {
+                        emptyList()
+                    }
+                }
+                val transferDeferred = async {
+                    if (dlUrl != null && dlCfg.enabled) {
+                        (container.downloadApi.getSnapshot(dlUrl, dlCfg) as? ApiResult.Success)?.data?.summary
+                    } else {
+                        null
+                    }
+                }
+
+                val nextHealth = healthDeferred.await()
+                val nextResume = resumeDeferred.await()
+                val nextTransfer = transferDeferred.await()
+
+                healthMap = nextHealth
+                cache.healthMap = nextHealth
+                if (nextResume != null) {
+                    resumeItems = nextResume
+                    cache.dashboardResumeItems = nextResume
+                }
+                transferSummary = nextTransfer
+                cache.dashboardTransferSummary = nextTransfer
             }
             isRefreshing = false
         }
     }
 
     LaunchedEffect(config.tailscaleHost, config.useHttps, config.services) {
-        refreshAll()
+        refreshAll(showCheckingBadges = false)
     }
 
     Scaffold(
@@ -193,7 +218,7 @@ fun DashboardScreen(
                             Icon(Icons.Rounded.Cast, contentDescription = "Jellyfin Remote Control")
                         }
                     }
-                    IconButton(onClick = { refreshAll() }, enabled = !isRefreshing) {
+                    IconButton(onClick = { refreshAll(showCheckingBadges = true) }, enabled = !isRefreshing) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "Refresh dashboard")
                     }
                     IconButton(onClick = onOpenSettings) {
@@ -214,7 +239,7 @@ fun DashboardScreen(
                 TailscaleBanner(
                     status = tailscaleStatus,
                     tailscaleHost = config.tailscaleHost,
-                    onRefresh = { refreshAll() },
+                    onRefresh = { refreshAll(showCheckingBadges = true) },
                     onOpenTailscale = {
                         container.tailscaleMonitor.buildOpenTailscaleIntent()?.let { intent ->
                             runCatching { context.startActivity(intent) }

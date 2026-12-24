@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -99,13 +98,18 @@ fun JellyfinScreen(
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
     val svcConfig = config.serviceConfig(ServiceType.JELLYFIN)
 
-    var libraries by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    val cache = container.uiCache
+    var libraries by remember { mutableStateOf(cache.jellyfinLibraries) }
     var selectedLibraryId by remember { mutableStateOf<String?>(null) }
-    var resumeItems by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
-    var items by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var resumeItems by remember { mutableStateOf(cache.jellyfinResumeItems) }
+    var itemsByKey by remember {
+        mutableStateOf<Map<String, List<JellyfinItem>>>(cache.jellyfinItemsByKey.toMap())
+    }
     var searchQuery by remember { mutableStateOf("") }
-    var isLoading by remember { mutableStateOf(false) }
+    var activeQuery by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun cacheKey(libraryId: String?, query: String): String = "${libraryId ?: "latest"}|${query.trim()}"
 
     // Inline login state if user hasn't signed in yet
     var loginUser by remember(svcConfig.username) { mutableStateOf(svcConfig.username) }
@@ -115,25 +119,30 @@ fun JellyfinScreen(
     val hasAuth = svcConfig.userId.isNotBlank() &&
         (svcConfig.accessToken.isNotBlank() || svcConfig.apiKey.isNotBlank())
 
-    fun loadContent(libraryId: String? = selectedLibraryId, query: String = searchQuery) {
+    fun loadContent(libraryId: String? = selectedLibraryId, query: String = activeQuery) {
         if (baseUrl == null || !hasAuth) return
+        val key = cacheKey(libraryId, query)
         scope.launch {
-            isLoading = true
             errorMessage = null
 
             val viewsRes = container.jellyfinApi.getLibraries(baseUrl, svcConfig, svcConfig.userId)
             if (viewsRes is ApiResult.Success) {
                 libraries = viewsRes.data
+                cache.jellyfinLibraries = viewsRes.data
             }
 
             if (query.isBlank() && libraryId == null) {
                 val resumeRes = container.jellyfinApi.getResumeItems(baseUrl, svcConfig, svcConfig.userId)
                 if (resumeRes is ApiResult.Success) {
                     resumeItems = resumeRes.data
+                    cache.jellyfinResumeItems = resumeRes.data
                 }
                 val latestRes = container.jellyfinApi.getLatestItems(baseUrl, svcConfig, svcConfig.userId, limit = 30)
                 when (latestRes) {
-                    is ApiResult.Success -> items = latestRes.data
+                    is ApiResult.Success -> {
+                        cache.jellyfinItemsByKey[key] = latestRes.data
+                        itemsByKey = itemsByKey + (key to latestRes.data)
+                    }
                     is ApiResult.Error -> errorMessage = latestRes.message
                 }
             } else {
@@ -146,11 +155,13 @@ fun JellyfinScreen(
                     limit = 60,
                 )
                 when (listRes) {
-                    is ApiResult.Success -> items = listRes.data
+                    is ApiResult.Success -> {
+                        cache.jellyfinItemsByKey[key] = listRes.data
+                        itemsByKey = itemsByKey + (key to listRes.data)
+                    }
                     is ApiResult.Error -> errorMessage = listRes.message
                 }
             }
-            isLoading = false
         }
     }
 
@@ -321,12 +332,16 @@ fun JellyfinScreen(
                             if (searchQuery.isNotBlank()) {
                                 IconButton(onClick = {
                                     searchQuery = ""
+                                    activeQuery = ""
                                     loadContent(selectedLibraryId, "")
                                 }) {
                                     Icon(Icons.Rounded.Clear, contentDescription = "Clear")
                                 }
                             }
-                            IconButton(onClick = { loadContent(selectedLibraryId, searchQuery) }) {
+                            IconButton(onClick = {
+                                activeQuery = searchQuery.trim()
+                                loadContent(selectedLibraryId, activeQuery)
+                            }) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = "Search")
                             }
                         }
@@ -344,8 +359,7 @@ fun JellyfinScreen(
                                 onClick = {
                                     if (selectedLibraryId != null) {
                                         selectedLibraryId = null
-                                        items = emptyList()
-                                        loadContent(null, searchQuery)
+                                        loadContent(null, activeQuery)
                                     }
                                 },
                                 label = { Text(stringResource(R.string.jellyfin_latest)) },
@@ -357,8 +371,7 @@ fun JellyfinScreen(
                                 onClick = {
                                     if (selectedLibraryId != lib.id) {
                                         selectedLibraryId = lib.id
-                                        items = emptyList()
-                                        loadContent(lib.id, searchQuery)
+                                        loadContent(lib.id, activeQuery)
                                     }
                                 },
                                 label = { Text(lib.name) },
@@ -379,6 +392,7 @@ fun JellyfinScreen(
                 label = "jellyfinLibrarySwitch",
                 modifier = Modifier.weight(1f),
             ) { currentLibId ->
+                val tabItems = itemsByKey[cacheKey(currentLibId, activeQuery)]
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -386,11 +400,11 @@ fun JellyfinScreen(
                 ) {
                     if (errorMessage != null) {
                         item {
-                            ErrorBanner(message = errorMessage!!, onRetry = { loadContent(currentLibId) })
+                            ErrorBanner(message = errorMessage!!, onRetry = { loadContent(currentLibId, activeQuery) })
                         }
                     }
 
-                    if (resumeItems.isNotEmpty() && currentLibId == null && searchQuery.isBlank()) {
+                    if (resumeItems.isNotEmpty() && currentLibId == null && activeQuery.isBlank()) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SectionHeader(title = stringResource(R.string.dashboard_continue_watching))
@@ -409,19 +423,19 @@ fun JellyfinScreen(
 
                     item {
                         val sectionTitle = when {
-                            searchQuery.isNotBlank() -> stringResource(R.string.jellyfin_search_results)
+                            activeQuery.isNotBlank() -> stringResource(R.string.jellyfin_search_results)
                             currentLibId != null -> libraries.firstOrNull { it.id == currentLibId }?.name ?: "Library"
                             else -> stringResource(R.string.jellyfin_recently_added)
                         }
                         SectionHeader(title = sectionTitle)
                     }
 
-                    if (isLoading && items.isEmpty()) {
+                    if (tabItems == null) {
                         item {
                             PosterSkeletonGrid(rows = 3, columns = 3)
                         }
                     } else {
-                        val rows = items.chunked(3)
+                        val rows = tabItems.chunked(3)
                         items(rows) { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

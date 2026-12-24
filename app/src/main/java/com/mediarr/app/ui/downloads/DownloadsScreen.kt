@@ -29,7 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -71,6 +70,7 @@ import com.mediarr.app.data.api.formatBytes
 import com.mediarr.app.data.api.formatEta
 import com.mediarr.app.data.api.formatSpeed
 import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.MediaListSkeleton
 import com.mediarr.app.ui.components.MetricPill
 import com.mediarr.app.ui.components.ServiceNotConfiguredCard
 import com.mediarr.app.ui.theme.ErrorRose
@@ -106,9 +106,10 @@ fun DownloadsScreen(
     val baseUrl = config.resolveBaseUrl(ServiceType.DOWNLOADER)
     val svcConfig = config.serviceConfig(ServiceType.DOWNLOADER)
 
-    var snapshot by remember { mutableStateOf<DownloadsSnapshot?>(null) }
+    val cache = container.uiCache
+    var snapshot by remember { mutableStateOf<DownloadsSnapshot?>(cache.downloadsSnapshot) }
     var filter by remember { mutableStateOf(DownloadFilter.ALL) }
-    var isLoading by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(cache.downloadsSnapshot == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -119,10 +120,11 @@ fun DownloadsScreen(
     fun load(showSpinner: Boolean = false) {
         if (baseUrl == null) return
         scope.launch {
-            if (showSpinner) isLoading = true
+            if (showSpinner && snapshot == null) isLoading = true
             when (val res = container.downloadApi.getSnapshot(baseUrl, svcConfig)) {
                 is ApiResult.Success -> {
                     snapshot = res.data
+                    cache.downloadsSnapshot = res.data
                     errorMessage = null
                 }
                 is ApiResult.Error -> errorMessage = res.message
@@ -292,15 +294,11 @@ fun DownloadsScreen(
                 item { ErrorBanner(message = errorMessage!!, onRetry = { load(showSpinner = true) }) }
             }
 
-            if (isLoading && snapshot == null) {
+            if (snapshot == null) {
                 item {
-                    Box(Modifier.fillMaxWidth().padding(36.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    MediaListSkeleton(count = 4)
                 }
-            }
-
-            if (!isLoading && filtered.isEmpty()) {
+            } else if (filtered.isEmpty()) {
                 item {
                     Text(
                         text = stringResource(R.string.downloads_empty),
