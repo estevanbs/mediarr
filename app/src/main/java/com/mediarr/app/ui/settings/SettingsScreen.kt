@@ -185,7 +185,8 @@ fun SettingsScreen(
                     ) {
                         Text("Tailscale Server Host", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "Set your PC's Tailscale IP (100.x.y.z) or MagicDNS hostname once. Each service below appends its port unless a custom URL override is provided.",
+                            text = "Set your PC's Tailscale IP (100.x.y.z) or MagicDNS hostname once. " +
+                                "Each service below appends its port unless a custom URL override is provided.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )

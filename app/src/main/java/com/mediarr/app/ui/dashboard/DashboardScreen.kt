@@ -117,9 +117,9 @@ fun DashboardScreen(
             // Fetch Continue Watching from Jellyfin if authenticated
             val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
             val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
-            if (jfUrl != null && jfCfg.enabled && jfCfg.userId.isNotBlank() &&
-                (jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank())
-            ) {
+            val hasJfToken = jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank()
+            val canLoadJellyfin = jfCfg.enabled && jfCfg.userId.isNotBlank() && hasJfToken
+            if (jfUrl != null && canLoadJellyfin) {
                 val res = container.jellyfinApi.getResumeItems(jfUrl, jfCfg, jfCfg.userId, limit = 10)
                 if (res is ApiResult.Success) {
                     resumeItems = res.data

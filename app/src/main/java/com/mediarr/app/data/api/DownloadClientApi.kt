@@ -130,7 +130,7 @@ class DownloadClientApi(
             .build()
         return clientProvider().executeApiCall(request) { _, text ->
             if (text.trim().equals("Fails.", ignoreCase = true)) {
-                throw IllegalStateException("qBittorrent rejected username/password")
+                error("qBittorrent rejected username/password")
             }
             Unit
         }
@@ -487,7 +487,7 @@ class DownloadClientApi(
         val req = Request.Builder().url("$baseUrl/api?mode=queue&output=json$keyParam").get().build()
         return clientProvider().executeApiCall(req) { _, body ->
             val root = ApiJson.instance.parseToJsonElement(body).jsonObject
-            val queue = root["queue"]?.jsonObject ?: throw IllegalStateException("Invalid SABnzbd queue response")
+            val queue = root["queue"]?.jsonObject ?: error("Invalid SABnzbd queue response")
             val kbPerSec = queue["kbpersec"]?.jsonPrimitive?.doubleOrNull ?: 0.0
             val slots = queue["slots"]?.jsonArray ?: JsonArray(emptyList())
             val items = slots.mapNotNull { elem ->

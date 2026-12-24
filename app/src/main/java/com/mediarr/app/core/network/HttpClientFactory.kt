@@ -73,8 +73,12 @@ object HttpClientFactory {
     @SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager")
     private fun applyTrustAllTls(builder: OkHttpClient.Builder) {
         val trustManager = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                // Intentionally no-op when user opts into trustSelfSignedCerts
+            }
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                // Intentionally no-op when user opts into trustSelfSignedCerts
+            }
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
         }
         val sslContext = SSLContext.getInstance("TLS")

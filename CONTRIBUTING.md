@@ -9,7 +9,7 @@ Thank you for your interest in contributing to **Mediarr**! Bug reports, new ser
 2. Clone your fork and open the project root in Android Studio.
 3. Run tests and build:
    ```bash
-   ./gradlew testDebugUnitTest lintDebug assembleDebug
+   ./gradlew detekt testDebugUnitTest lintDebug assembleDebug
    ```
 
 ### Option B: Docker (No local JDK or Android SDK needed)
@@ -56,7 +56,7 @@ app/src/main/java/com/mediarr/app/
    - For API clients or new service integrations, add deterministic `MockWebServer` tests covering request headers, query params, and JSON parsing.
 4. **Verify locally** before opening a PR:
    ```bash
-   ./gradlew testDebugUnitTest lintDebug
+   ./gradlew detekt testDebugUnitTest lintDebug
    ```
 5. **Open a Pull Request** targeting `main`:
    - Describe what changed and why.

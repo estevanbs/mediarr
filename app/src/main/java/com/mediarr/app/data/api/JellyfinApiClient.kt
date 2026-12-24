@@ -280,7 +280,10 @@ class JellyfinApiClient(
     ): String {
         val encodedToken = urlEncode(token)
         val sessionParam = if (!playSessionId.isNullOrBlank()) "&PlaySessionId=$playSessionId" else ""
-        return "$baseUrl/Videos/$itemId/master.m3u8?MediaSourceId=$mediaSourceId&DeviceId=$deviceId&api_key=$encodedToken&VideoCodec=h264&AudioCodec=aac,mp3&MaxStreamingBitrate=$maxBitrate&TranscodingMaxAudioChannels=2$sessionParam"
+        return "$baseUrl/Videos/$itemId/master.m3u8" +
+            "?MediaSourceId=$mediaSourceId&DeviceId=$deviceId&api_key=$encodedToken" +
+            "&VideoCodec=h264&AudioCodec=aac,mp3&MaxStreamingBitrate=$maxBitrate" +
+            "&TranscodingMaxAudioChannels=2$sessionParam"
     }
 
     fun buildSubtitleVttUrl(
