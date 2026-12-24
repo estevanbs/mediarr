@@ -40,3 +40,13 @@ Every service also includes a one-tap **Web UI** fallback inside the app for adv
 ./gradlew testDebugUnitTest assembleDebug
 ```
 The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Contributing & Security
+
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) for local/Docker setup, project structure, and PR guidelines.
+- Please follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+- To report a security issue privately, see [SECURITY.md](SECURITY.md).
+
+## License
+
+Licensed under the [MIT License](LICENSE).
