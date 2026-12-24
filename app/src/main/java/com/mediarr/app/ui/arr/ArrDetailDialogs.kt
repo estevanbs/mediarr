@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
@@ -146,7 +147,7 @@ fun ArrMediaDetailDialog(
                                 .heightIn(max = 240.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(releases.take(25), key = { "${it.indexerId}_${it.guid}" }) { rel ->
+                            itemsIndexed(releases.take(25), key = { idx, rel -> "${idx}_${rel.indexerId}_${rel.guid}" }) { _, rel ->
                                 Card(
                                     shape = RoundedCornerShape(10.dp),
                                     colors = CardDefaults.cardColors(containerColor = SurfaceElevated),

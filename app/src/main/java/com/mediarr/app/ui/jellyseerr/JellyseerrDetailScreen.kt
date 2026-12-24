@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -201,7 +202,7 @@ fun JellyseerrDetailScreen(
             else -> TextSecondary
         }
         val trailerUrl = media.primaryTrailer?.watchUrl
-        val cast = media.credits?.cast.orEmpty().take(16)
+        val cast = media.credits?.cast.orEmpty().distinctBy { it.id }.take(16)
 
         LazyColumn(
             modifier = Modifier
@@ -398,7 +399,7 @@ fun JellyseerrDetailScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            items(cast, key = { "${it.id}_${it.order}" }) { member ->
+                            itemsIndexed(cast, key = { idx, member -> "${idx}_${member.id}" }) { _, member ->
                                 CastMemberCard(
                                     member = member,
                                     onClick = { openCastCredits(member) },

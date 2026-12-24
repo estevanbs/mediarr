@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -337,7 +338,10 @@ fun JellyseerrScreen(
                                 if (feedItems == null) {
                                     item(key = "${currentFeed.name}_skeleton") { MediaListSkeleton(count = 5) }
                                 } else {
-                                    items(feedItems, key = { "${currentFeed.name}_${it.mediaType}_${it.id}" }) { media ->
+                                    itemsIndexed(
+                                        feedItems,
+                                        key = { idx, media -> "${idx}_${currentFeed.name}_${media.mediaType}_${media.id}" },
+                                    ) { _, media ->
                                         val resolvedType = if (media.mediaType == "tv" || media.title == null) "tv" else "movie"
                                         JellyseerrResultCard(
                                             media = media,

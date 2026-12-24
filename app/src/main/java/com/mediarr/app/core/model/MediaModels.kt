@@ -129,6 +129,30 @@ data class JellyfinItem(
 
         return badges
     }
+
+    fun distinctActors(limit: Int = 16): List<JellyfinPerson> {
+        val grouped = linkedMapOf<String, JellyfinPerson>()
+        for (person in people) {
+            if (!person.type.equals("Actor", ignoreCase = true) || person.name.isBlank()) continue
+            val key = person.id.trim().ifEmpty { person.name.trim().lowercase() }
+            val existing = grouped[key]
+            if (existing == null) {
+                grouped[key] = person
+            } else {
+                val mergedRoles = listOfNotNull(existing.role, person.role)
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .joinToString(" / ")
+                    .ifEmpty { null }
+                grouped[key] = existing.copy(
+                    role = mergedRoles,
+                    primaryImageTag = existing.primaryImageTag ?: person.primaryImageTag,
+                )
+            }
+        }
+        return grouped.values.take(limit)
+    }
 }
 
 @Serializable

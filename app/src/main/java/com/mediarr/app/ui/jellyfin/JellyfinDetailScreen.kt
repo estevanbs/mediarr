@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -338,9 +339,7 @@ fun JellyfinDetailScreen(
 
         val media = item!!
         val badges = remember(media) { media.mediaBadges() }
-        val actors = remember(media) {
-            media.people.filter { it.type.equals("Actor", ignoreCase = true) && it.name.isNotBlank() }.take(16)
-        }
+        val actors = remember(media) { media.distinctActors(limit = 16) }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -741,7 +740,7 @@ fun JellyfinDetailScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            items(actors, key = { "${it.id}_${it.name}" }) { person ->
+                            itemsIndexed(actors, key = { idx, person -> "${idx}_${person.id}_${person.name}" }) { _, person ->
                                 JellyfinCastCard(
                                     person = person,
                                     imageUrl = if (person.id.isNotBlank() && !person.primaryImageTag.isNullOrBlank()) {

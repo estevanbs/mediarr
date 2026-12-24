@@ -5,6 +5,7 @@ import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.JellyfinMediaSegment
 import com.mediarr.app.core.model.JellyfinMediaSource
 import com.mediarr.app.core.model.JellyfinMediaStream
+import com.mediarr.app.core.model.JellyfinPerson
 import com.mediarr.app.core.model.JellyfinSessionInfo
 import com.mediarr.app.core.model.JellyfinUserData
 import com.mediarr.app.core.model.JellyseerrCastMember
@@ -251,5 +252,23 @@ class ApiHelpersAndModelsTest {
         val seg = JellyfinMediaSegment(type = "Intro", startTicks = 150_000_000L, endTicks = 900_000_000L)
         assertEquals(15_000L, seg.startMs)
         assertEquals(90_000L, seg.endMs)
+
+        // Issue #7 regression: same actor listed multiple times with different voice roles
+        val multiRoleShow = JellyfinItem(
+            id = "ldr",
+            name = "Love, Death & Robots",
+            type = "Series",
+            people = listOf(
+                JellyfinPerson(id = "p1", name = "Josh Brener", role = "K-VRC", type = "Actor", primaryImageTag = "tag1"),
+                JellyfinPerson(id = "p1", name = "Josh Brener", role = "Robot 2", type = "Actor"),
+                JellyfinPerson(id = "p2", name = "Tim Miller", role = "Director", type = "Director"),
+                JellyfinPerson(id = "p3", name = "Gary Anthony Williams", role = "XBOT 4000", type = "Actor"),
+            ),
+        )
+        val actors = multiRoleShow.distinctActors()
+        assertEquals(2, actors.size)
+        assertEquals("Josh Brener", actors[0].name)
+        assertEquals("K-VRC / Robot 2", actors[0].role)
+        assertEquals("tag1", actors[0].primaryImageTag)
     }
 }
