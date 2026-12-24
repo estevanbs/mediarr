@@ -4,6 +4,8 @@ import com.mediarr.app.core.model.JellyfinAuthRequest
 import com.mediarr.app.core.model.JellyfinAuthResponse
 import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.JellyfinItemsResponse
+import com.mediarr.app.core.model.JellyfinMediaSegment
+import com.mediarr.app.core.model.JellyfinMediaSegmentsResponse
 import com.mediarr.app.core.model.JellyfinPlaybackInfoResponse
 import com.mediarr.app.core.model.JellyfinPublicInfo
 import com.mediarr.app.core.model.JellyfinSessionInfo
@@ -22,7 +24,7 @@ class JellyfinApiClient(
 ) {
 
     fun buildAuthHeader(token: String? = null): String {
-        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.5.1\""
+        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.6.0\""
         return if (!token.isNullOrBlank()) "$base, Token=\"$token\"" else base
     }
 
@@ -252,6 +254,41 @@ class JellyfinApiClient(
         return clientProvider().executeApiCall(request) { _, _ -> Unit }
     }
 
+    suspend fun setPlayedStatus(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        userId: String,
+        itemId: String,
+        played: Boolean,
+    ): ApiResult<Unit> {
+        val builder = Request.Builder()
+            .url("$baseUrl/Users/$userId/PlayedItems/$itemId")
+            .withJellyfinAuth(config)
+        val request = if (played) {
+            builder.post("".toRequestBody(null)).build()
+        } else {
+            builder.delete().build()
+        }
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
+    }
+
+    suspend fun getIntroSegments(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        itemId: String,
+    ): ApiResult<List<JellyfinMediaSegment>> {
+        val request = Request.Builder()
+            .url("$baseUrl/MediaSegments/$itemId?includeSegmentTypes=Intro")
+            .withJellyfinAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<JellyfinMediaSegmentsResponse>(body)
+                .items
+                .filter { it.type.equals("Intro", ignoreCase = true) && it.endTicks > it.startTicks }
+        }
+    }
+
     fun buildPrimaryImageUrl(baseUrl: String, itemId: String, maxWidth: Int = 400): String {
         return "$baseUrl/Items/$itemId/Images/Primary?fillWidth=$maxWidth&quality=88"
     }
@@ -276,14 +313,16 @@ class JellyfinApiClient(
         mediaSourceId: String,
         token: String,
         playSessionId: String?,
+        audioStreamIndex: Int? = null,
         maxBitrate: Int = 12_000_000,
     ): String {
         val encodedToken = urlEncode(token)
         val sessionParam = if (!playSessionId.isNullOrBlank()) "&PlaySessionId=$playSessionId" else ""
+        val audioParam = if (audioStreamIndex != null) "&AudioStreamIndex=$audioStreamIndex" else ""
         return "$baseUrl/Videos/$itemId/master.m3u8" +
             "?MediaSourceId=$mediaSourceId&DeviceId=$deviceId&api_key=$encodedToken" +
             "&VideoCodec=h264&AudioCodec=aac,mp3&MaxStreamingBitrate=$maxBitrate" +
-            "&TranscodingMaxAudioChannels=2$sessionParam"
+            "&TranscodingMaxAudioChannels=2$audioParam$sessionParam"
     }
 
     fun buildSubtitleVttUrl(

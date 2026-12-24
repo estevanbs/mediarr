@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,12 +25,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.OfflinePin
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,6 +52,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -65,18 +73,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
 import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.JellyfinPerson
 import com.mediarr.app.core.model.JellyfinSessionInfo
+import com.mediarr.app.core.model.JellyfinUserData
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.formatBytes
 import com.mediarr.app.data.api.formatTicksDuration
 import com.mediarr.app.data.offline.OfflineDownloadStatus
+import com.mediarr.app.data.offline.isOnUnmeteredNetwork
 import com.mediarr.app.ui.components.ErrorBanner
 import com.mediarr.app.ui.components.MediarrAsyncImage
 import com.mediarr.app.ui.theme.ObsidianBg
@@ -89,7 +101,7 @@ import com.mediarr.app.ui.theme.WarningAmber
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun JellyfinDetailScreen(
     container: AppContainer,
@@ -112,6 +124,38 @@ fun JellyfinDetailScreen(
     var episodes by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var togglingPlayed by remember { mutableStateOf(false) }
+    var subActionBusy by remember { mutableStateOf(false) }
+
+    fun canStartOfflineDownload(): Boolean {
+        if (config.wifiOnlyDownloads && !isOnUnmeteredNetwork(context)) {
+            scope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.offline_wifi_only_blocked))
+            }
+            return false
+        }
+        return true
+    }
+
+    fun toggleWatched() {
+        val current = item ?: return
+        val url = baseUrl ?: return
+        if (togglingPlayed) return
+        val targetPlayed = !(current.userData?.played ?: false)
+        togglingPlayed = true
+        scope.launch {
+            when (val res = container.jellyfinApi.setPlayedStatus(url, svcConfig, svcConfig.userId, current.id, targetPlayed)) {
+                is ApiResult.Success -> {
+                    val prevUserData = current.userData ?: JellyfinUserData()
+                    item = current.copy(userData = prevUserData.copy(played = targetPlayed))
+                    val msgRes = if (targetPlayed) R.string.jellyfin_marked_watched else R.string.jellyfin_marked_unwatched
+                    snackbarHostState.showSnackbar(context.getString(msgRes))
+                }
+                is ApiResult.Error -> snackbarHostState.showSnackbar(res.message)
+            }
+            togglingPlayed = false
+        }
+    }
 
     // Cast-to-device picker state
     var castTargetItem by remember { mutableStateOf<JellyfinItem?>(null) }
@@ -189,8 +233,21 @@ fun JellyfinDetailScreen(
                     )
                 },
                 actions = {
+                    val currentMedia = item
+                    if (currentMedia != null) {
+                        val isWatched = currentMedia.userData?.played == true
+                        IconButton(onClick = ::toggleWatched, enabled = !togglingPlayed) {
+                            Icon(
+                                imageVector = if (isWatched) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline,
+                                contentDescription = stringResource(
+                                    if (isWatched) R.string.jellyfin_mark_unwatched else R.string.jellyfin_mark_watched
+                                ),
+                                tint = if (isWatched) SuccessGreen else Color.White,
+                            )
+                        }
+                    }
                     IconButton(onClick = { onOpenRemote(null) }) {
-                        Icon(Icons.Rounded.Cast, contentDescription = "Remote Control")
+                        Icon(Icons.Rounded.SettingsRemote, contentDescription = "Remote Control")
                     }
                 },
             )
@@ -221,6 +278,10 @@ fun JellyfinDetailScreen(
         }
 
         val media = item!!
+        val badges = remember(media) { media.mediaBadges() }
+        val actors = remember(media) {
+            media.people.filter { it.type.equals("Actor", ignoreCase = true) && it.name.isNotBlank() }.take(16)
+        }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -391,9 +452,20 @@ fun JellyfinDetailScreen(
                                 }
                             }
                             OfflineDownloadStatus.DOWNLOADING -> {
+                                val pct = (offlineEntry.progress * 100).toInt()
+                                val progressLabel = if (offlineEntry.totalBytes > 0L) {
+                                    stringResource(
+                                        R.string.offline_downloading_pct_size,
+                                        pct,
+                                        formatBytes(offlineEntry.downloadedBytes),
+                                        formatBytes(offlineEntry.totalBytes),
+                                    )
+                                } else {
+                                    stringResource(R.string.offline_downloading_pct, pct)
+                                }
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        text = stringResource(R.string.offline_downloading_pct, (offlineEntry.progress * 100).toInt()),
+                                        text = progressLabel,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = PrimaryViolet,
                                     )
@@ -413,17 +485,139 @@ fun JellyfinDetailScreen(
                                 }
                             }
                             else -> {
+                                val fileSize = media.primaryFileSizeBytes
+                                val downloadLabel = if (fileSize != null && fileSize > 0L) {
+                                    stringResource(R.string.offline_download_button_size, formatBytes(fileSize))
+                                } else {
+                                    stringResource(R.string.offline_download_button)
+                                }
                                 OutlinedButton(
                                     onClick = {
-                                        container.offlineDownloads.startDownload(baseUrl, svcConfig, media)
-                                        scope.launch { snackbarHostState.showSnackbar(startedMsg) }
+                                        if (canStartOfflineDownload()) {
+                                            container.offlineDownloads.startDownload(
+                                                baseUrl = baseUrl,
+                                                svcConfig = svcConfig,
+                                                item = media,
+                                                preferredSubLang = config.preferredSubtitleLanguage,
+                                            )
+                                            scope.launch { snackbarHostState.showSnackbar(startedMsg) }
+                                        }
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Icon(Icons.Rounded.Download, contentDescription = null)
                                     Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.offline_download_button))
+                                    Text(downloadLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val tagline = media.taglines.firstOrNull()?.takeIf { it.isNotBlank() }
+            if (tagline != null) {
+                item {
+                    Text(
+                        text = tagline,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
+                        color = PrimaryViolet,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+
+            if (badges.isNotEmpty()) {
+                item {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        badges.forEach { badge ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = SurfaceElevated,
+                                modifier = Modifier.border(1.dp, OutlineSubtle, RoundedCornerShape(8.dp)),
+                            ) {
+                                Text(
+                                    text = badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            val bazarrReady = config.isConfigured(ServiceType.BAZARR)
+            val lingarrReady = config.isConfigured(ServiceType.LINGARR)
+            if (bazarrReady || lingarrReady) {
+                item {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (bazarrReady) {
+                            OutlinedButton(
+                                enabled = !subActionBusy,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                onClick = {
+                                    subActionBusy = true
+                                    scope.launch {
+                                        val msg = triggerBazarrSubtitleSearch(
+                                            context = context,
+                                            container = container,
+                                            config = config,
+                                            title = media.name,
+                                            isSeriesOrEpisode = media.isSeries || media.type.equals("Episode", ignoreCase = true),
+                                            seriesName = media.seriesName,
+                                            preferredLanguage = config.preferredSubtitleLanguage,
+                                        )
+                                        subActionBusy = false
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.sub_action_bazarr))
+                            }
+                        }
+                        if (lingarrReady) {
+                            OutlinedButton(
+                                enabled = !subActionBusy,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                onClick = {
+                                    subActionBusy = true
+                                    scope.launch {
+                                        val target = config.preferredSubtitleLanguage
+                                            .takeIf { it.isNotBlank() && !it.equals(SUBTITLE_PREF_OFF, ignoreCase = true) }
+                                            ?: Locale.getDefault().language
+                                        val msg = triggerLingarrTranslation(
+                                            context = context,
+                                            container = container,
+                                            config = config,
+                                            title = media.name,
+                                            isSeriesOrEpisode = media.isSeries || media.type.equals("Episode", ignoreCase = true),
+                                            seriesName = media.seriesName,
+                                            targetLanguage = target,
+                                        )
+                                        subActionBusy = false
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.sub_action_lingarr))
                             }
                         }
                     }
@@ -441,6 +635,33 @@ fun JellyfinDetailScreen(
                 }
             }
 
+            if (actors.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.jellyfin_cast_section),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(actors, key = { "${it.id}_${it.name}" }) { person ->
+                                JellyfinCastCard(
+                                    person = person,
+                                    imageUrl = if (person.id.isNotBlank() && !person.primaryImageTag.isNullOrBlank()) {
+                                        container.jellyfinApi.buildPrimaryImageUrl(baseUrl, person.id, 185)
+                                    } else {
+                                        null
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if (media.isSeries && seasons.isNotEmpty()) {
                 item {
                     LazyRow(
@@ -455,6 +676,59 @@ fun JellyfinDetailScreen(
                                     loadEpisodes(media.id, season.id)
                                 },
                                 label = { Text(season.name) },
+                            )
+                        }
+                    }
+                }
+
+                if (episodes.isNotEmpty()) {
+                    item {
+                        val pendingEpisodes = episodes.filter { ep ->
+                            val st = offlineMap[ep.id]?.status
+                            st != OfflineDownloadStatus.COMPLETED && st != OfflineDownloadStatus.DOWNLOADING
+                        }
+                        val allSaved = episodes.all { offlineMap[it.id]?.status == OfflineDownloadStatus.COMPLETED }
+                        val pendingBytes = pendingEpisodes.sumOf { it.primaryFileSizeBytes ?: 0L }
+                        val seasonBtnLabel = when {
+                            allSaved -> stringResource(R.string.offline_season_all_saved)
+                            pendingBytes > 0L -> stringResource(R.string.offline_download_season_size, formatBytes(pendingBytes))
+                            else -> stringResource(R.string.offline_download_season)
+                        }
+                        OutlinedButton(
+                            enabled = !allSaved && pendingEpisodes.isNotEmpty(),
+                            onClick = {
+                                if (canStartOfflineDownload()) {
+                                    val prepared = pendingEpisodes.map { ep ->
+                                        ep.copy(seriesName = ep.seriesName ?: media.name)
+                                    }
+                                    val started = container.offlineDownloads.startBatchDownload(
+                                        baseUrl = baseUrl,
+                                        svcConfig = svcConfig,
+                                        items = prepared,
+                                        preferredSubLang = config.preferredSubtitleLanguage,
+                                    )
+                                    if (started > 0) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.offline_season_started, started)
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (allSaved) Icons.Rounded.OfflinePin else Icons.Rounded.Download,
+                                contentDescription = null,
+                                tint = if (allSaved) SuccessGreen else PrimaryViolet,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = seasonBtnLabel,
+                                color = if (allSaved) SuccessGreen else Color.Unspecified,
                             )
                         }
                     }
@@ -534,60 +808,91 @@ fun JellyfinDetailScreen(
                                 }
                             }
                             val epOffline = offlineMap[ep.id]
+                            val epFileSize = ep.primaryFileSizeBytes
                             val epStartedMsg = stringResource(R.string.offline_download_started, ep.name)
                             val epCancelledMsg = stringResource(R.string.offline_download_cancelled, ep.name)
                             val epRemovedMsg = stringResource(R.string.offline_download_removed, ep.name)
-                            IconButton(
-                                onClick = {
-                                    when (epOffline?.status) {
-                                        OfflineDownloadStatus.DOWNLOADING -> {
-                                            container.offlineDownloads.cancelOrDelete(ep.id)
-                                            scope.launch { snackbarHostState.showSnackbar(epCancelledMsg) }
-                                        }
-                                        OfflineDownloadStatus.COMPLETED -> {
-                                            container.offlineDownloads.cancelOrDelete(ep.id)
-                                            scope.launch { snackbarHostState.showSnackbar(epRemovedMsg) }
-                                        }
-                                        else -> {
-                                            container.offlineDownloads.startDownload(
-                                                baseUrl,
-                                                svcConfig,
-                                                ep.copy(seriesName = ep.seriesName ?: media.name),
-                                            )
-                                            scope.launch { snackbarHostState.showSnackbar(epStartedMsg) }
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.size(34.dp),
+                            Spacer(Modifier.width(8.dp))
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
                             ) {
-                                when (epOffline?.status) {
-                                    OfflineDownloadStatus.COMPLETED -> Icon(
-                                        imageVector = Icons.Rounded.OfflinePin,
-                                        contentDescription = stringResource(R.string.offline_badge),
-                                        tint = SuccessGreen,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    OfflineDownloadStatus.DOWNLOADING -> Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.size(22.dp),
-                                    ) {
-                                        CircularProgressIndicator(
-                                            progress = { epOffline.progress },
-                                            modifier = Modifier.size(22.dp),
-                                            strokeWidth = 2.dp,
+                                IconButton(
+                                    onClick = {
+                                        when (epOffline?.status) {
+                                            OfflineDownloadStatus.DOWNLOADING -> {
+                                                container.offlineDownloads.cancelOrDelete(ep.id)
+                                                scope.launch { snackbarHostState.showSnackbar(epCancelledMsg) }
+                                            }
+                                            OfflineDownloadStatus.COMPLETED -> {
+                                                container.offlineDownloads.cancelOrDelete(ep.id)
+                                                scope.launch { snackbarHostState.showSnackbar(epRemovedMsg) }
+                                            }
+                                            else -> {
+                                                if (canStartOfflineDownload()) {
+                                                    container.offlineDownloads.startDownload(
+                                                        baseUrl = baseUrl,
+                                                        svcConfig = svcConfig,
+                                                        item = ep.copy(seriesName = ep.seriesName ?: media.name),
+                                                        preferredSubLang = config.preferredSubtitleLanguage,
+                                                    )
+                                                    scope.launch { snackbarHostState.showSnackbar(epStartedMsg) }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    when (epOffline?.status) {
+                                        OfflineDownloadStatus.COMPLETED -> Icon(
+                                            imageVector = Icons.Rounded.OfflinePin,
+                                            contentDescription = stringResource(R.string.offline_badge),
+                                            tint = SuccessGreen,
+                                            modifier = Modifier.size(18.dp),
                                         )
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = stringResource(R.string.action_cancel),
+                                        OfflineDownloadStatus.DOWNLOADING -> Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.size(22.dp),
+                                        ) {
+                                            CircularProgressIndicator(
+                                                progress = { epOffline.progress },
+                                                modifier = Modifier.size(22.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = stringResource(R.string.action_cancel),
+                                                tint = TextSecondary,
+                                                modifier = Modifier.size(12.dp),
+                                            )
+                                        }
+                                        else -> Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = stringResource(R.string.offline_download_button),
                                             tint = TextSecondary,
-                                            modifier = Modifier.size(12.dp),
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
-                                    else -> Icon(
-                                        imageVector = Icons.Rounded.Download,
-                                        contentDescription = stringResource(R.string.offline_download_button),
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(18.dp),
+                                }
+                                val epSizeLabel = when (epOffline?.status) {
+                                    OfflineDownloadStatus.COMPLETED -> formatBytes(epOffline.totalBytes)
+                                    OfflineDownloadStatus.DOWNLOADING -> epOffline.totalBytes
+                                        .takeIf { it > 0L }
+                                        ?.let { formatBytes(it) }
+                                        ?: epFileSize?.let { formatBytes(it) }
+                                    else -> epFileSize?.let { formatBytes(it) }
+                                }
+                                if (!epSizeLabel.isNullOrBlank()) {
+                                    Text(
+                                        text = epSizeLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (epOffline?.status == OfflineDownloadStatus.COMPLETED) {
+                                            SuccessGreen
+                                        } else {
+                                            TextSecondary
+                                        },
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                             }
@@ -682,5 +987,57 @@ fun JellyfinDetailScreen(
                 TextButton(onClick = { castTargetItem = null }) { Text(stringResource(R.string.action_close)) }
             },
         )
+    }
+}
+
+@Composable
+private fun JellyfinCastCard(
+    person: JellyfinPerson,
+    imageUrl: String?,
+) {
+    Column(
+        modifier = Modifier.width(84.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(84.dp)
+                .height(106.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(SurfaceElevated)
+                .border(1.dp, OutlineSubtle, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (imageUrl != null) {
+                MediarrAsyncImage(
+                    model = imageUrl,
+                    contentDescription = person.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+        }
+        Text(
+            text = person.name,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!person.role.isNullOrBlank()) {
+            Text(
+                text = person.role,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

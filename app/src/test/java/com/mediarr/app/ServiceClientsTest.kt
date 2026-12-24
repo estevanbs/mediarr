@@ -3,14 +3,19 @@ package com.mediarr.app
 import com.mediarr.app.core.model.BazarrTimeFrame
 import com.mediarr.app.core.model.DownloadClientType
 import com.mediarr.app.core.model.DownloadState
+import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceEndpointConfig
+import com.mediarr.app.core.model.ServiceStatus
+import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.BazarrApiClient
 import com.mediarr.app.data.api.DownloadClientApi
 import com.mediarr.app.data.api.JellyfinApiClient
 import com.mediarr.app.data.api.JellyseerrApiClient
+import com.mediarr.app.data.api.LingarrApiClient
 import com.mediarr.app.data.api.ProwlarrApiClient
 import com.mediarr.app.data.api.RadarrApiClient
+import com.mediarr.app.data.api.ServiceHealthChecker
 import com.mediarr.app.data.api.SonarrApiClient
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
@@ -94,6 +99,61 @@ class ServiceClientsTest {
         assertEquals("Fight Club", media.displayTitle)
         assertEquals("1999", media.year)
         assertEquals("seerr-key", server.takeRequest().getHeader("X-Api-Key"))
+    }
+
+    @Test
+    fun jellyseerrFetchesDetailCastTrailerAndServerOptions() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"id":550,"title":"Fight Club","tagline":"Mischief. Mayhem. Soap.","runtime":139,"voteAverage":8.4,"genres":[{"id":18,"name":"Drama"}],"credits":{"cast":[{"id":819,"name":"Edward Norton","character":"Narrator","profilePath":"/norton.jpg"}]},"relatedVideos":[{"site":"YouTube","key":"abc123","name":"Official Trailer","type":"Trailer"}]}"""
+            )
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """[{"id":0,"name":"Radarr","is4k":false,"isDefault":true,"activeDirectory":"/movies","activeProfileId":4}]"""
+            )
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """{"server":{"id":0,"name":"Radarr","is4k":false,"isDefault":true,"activeDirectory":"/movies","activeProfileId":4},"profiles":[{"id":4,"name":"HD-1080p"},{"id":5,"name":"Ultra-HD"}],"rootFolders":[{"id":1,"path":"/movies","freeSpace":1000}]}"""
+            )
+        )
+        server.enqueue(MockResponse().setBody("""{"id":99,"status":2,"type":"movie","is4k":false}"""))
+
+        val client = JellyseerrApiClient({ okHttp })
+        val cfg = ServiceEndpointConfig(port = 5055, apiKey = "seerr-key")
+
+        val detail = (client.getMediaDetail(baseUrl, cfg, "movie", 550) as ApiResult.Success).data
+        assertEquals("Fight Club", detail.displayTitle)
+        assertEquals("Edward Norton", detail.credits?.cast?.single()?.name)
+        assertEquals("https://www.youtube.com/watch?v=abc123", detail.primaryTrailer?.watchUrl)
+        assertEquals("/api/v1/movie/550", server.takeRequest().path)
+
+        val servers = (client.getServiceServers(baseUrl, cfg, "movie") as ApiResult.Success).data
+        assertEquals("Radarr", servers.single().name)
+        assertEquals("/api/v1/service/radarr", server.takeRequest().path)
+
+        val svcDetail = (client.getServiceDetail(baseUrl, cfg, "movie", 0) as ApiResult.Success).data
+        assertEquals(2, svcDetail.profiles.size)
+        assertEquals("/movies", svcDetail.rootFolders.single().path)
+        assertEquals("/api/v1/service/radarr/0", server.takeRequest().path)
+
+        val reqRes = client.createRequest(
+            baseUrl = baseUrl,
+            config = cfg,
+            mediaType = "movie",
+            mediaId = 550,
+            is4k = false,
+            serverId = 0,
+            profileId = 4,
+            rootFolder = "/movies",
+        )
+        assertTrue(reqRes is ApiResult.Success)
+        val postReq = server.takeRequest()
+        val body = postReq.body.readUtf8()
+        assertTrue(body.contains("\"serverId\":0"))
+        assertTrue(body.contains("\"profileId\":4"))
+        assertTrue(body.contains("\"rootFolder\":\"/movies\""))
     }
 
     @Test
@@ -305,5 +365,44 @@ class ServiceClientsTest {
         val delReq = server.takeRequest()
         assertEquals("DELETE", delReq.method)
         assertEquals("/api/v3/queue/99?removeFromClient=true&blocklist=true", delReq.path)
+    }
+
+    @Test
+    fun healthCheckerOnlyChecksEnabledServices() = runTest {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when (request.path) {
+                    "/api/v3/system/status" -> MockResponse().setBody("""{"version":"5.10.0"}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val checker = ServiceHealthChecker(
+            jellyfinApi = JellyfinApiClient({ okHttp }),
+            jellyseerrApi = JellyseerrApiClient({ okHttp }),
+            sonarrApi = SonarrApiClient({ okHttp }),
+            radarrApi = RadarrApiClient({ okHttp }),
+            bazarrApi = BazarrApiClient({ okHttp }),
+            prowlarrApi = ProwlarrApiClient({ okHttp }),
+            lingarrApi = LingarrApiClient({ okHttp }),
+            downloadApi = DownloadClientApi({ okHttp }),
+        )
+
+        val onlyRadarr = ServiceType.entries.fold(ServerConfig()) { acc, svc ->
+            acc.withServiceUpdate(svc) {
+                it.copy(
+                    enabled = svc == ServiceType.RADARR,
+                    customBaseUrl = baseUrl,
+                    apiKey = "rk",
+                )
+            }
+        }
+
+        val results = checker.checkAll(onlyRadarr)
+        assertEquals(setOf(ServiceType.RADARR), results.keys)
+        assertEquals(ServiceStatus.ONLINE, results[ServiceType.RADARR]?.status)
+        assertEquals("v5.10.0", results[ServiceType.RADARR]?.version)
+        assertEquals(1, server.requestCount)
     }
 }

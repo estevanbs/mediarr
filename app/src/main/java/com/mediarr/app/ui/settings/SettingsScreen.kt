@@ -139,8 +139,12 @@ fun SettingsScreen(
             testingAll = true
             container.updateTlsPolicy(draftConfig.trustSelfSignedCerts)
             container.configRepository.save(draftConfig)
-            val targets = ServiceType.entries.filter {
-                draftConfig.serviceConfig(it).enabled || it.defaultEnabled
+            val targets = draftConfig.enabledServices()
+            if (targets.isEmpty()) {
+                healthMap = emptyMap()
+                testingAll = false
+                snackbarHostState.showSnackbar(context.getString(R.string.msg_no_services_enabled))
+                return@launch
             }
             healthMap = targets.associateWith { ServiceHealth(it, ServiceStatus.CHECKING) }
             val results = container.healthChecker.checkAll(draftConfig)
@@ -241,6 +245,24 @@ fun SettingsScreen(
                             Switch(
                                 checked = draftConfig.trustSelfSignedCerts,
                                 onCheckedChange = { draftConfig = draftConfig.copy(trustSelfSignedCerts = it) },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.settings_wifi_only_downloads), style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    stringResource(R.string.settings_wifi_only_downloads_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                )
+                            }
+                            Switch(
+                                checked = draftConfig.wifiOnlyDownloads,
+                                onCheckedChange = { draftConfig = draftConfig.copy(wifiOnlyDownloads = it) },
                             )
                         }
                         Row(
@@ -529,23 +551,26 @@ private fun ServiceConfigAccordionCard(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.16f)),
+                        .background(accent.copy(alpha = if (svcConfig.enabled) 0.16f else 0.08f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = service.icon(),
                         contentDescription = null,
-                        tint = accent,
+                        tint = accent.copy(alpha = if (svcConfig.enabled) 1f else 0.45f),
                         modifier = Modifier.size(20.dp),
                     )
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(service.displayName, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = service.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (svcConfig.enabled) MaterialTheme.colorScheme.onSurface else TextSecondary,
+                    )
                     Text(
                         text = when {
-                            !svcConfig.enabled && !service.defaultEnabled ->
-                                stringResource(R.string.settings_optional_disabled)
+                            !svcConfig.enabled -> stringResource(R.string.settings_service_disabled_hint)
                             else -> resolvedUrl ?: stringResource(R.string.settings_no_url)
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -554,7 +579,7 @@ private fun ServiceConfigAccordionCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (health != null) {
+                if (health != null && svcConfig.enabled) {
                     StatusBadge(status = health.status)
                     Spacer(Modifier.width(6.dp))
                 }

@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -46,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -113,6 +113,7 @@ fun DownloadsScreen(
     var snapshot by remember { mutableStateOf<DownloadsSnapshot?>(cache.downloadsSnapshot) }
     var filter by remember { mutableStateOf(DownloadFilter.ALL) }
     var isLoading by remember { mutableStateOf(cache.downloadsSnapshot == null) }
+    var isPullRefreshing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -120,9 +121,13 @@ fun DownloadsScreen(
     var deleteTarget by remember { mutableStateOf<DownloadItem?>(null) }
     var deleteWithFiles by remember { mutableStateOf(false) }
 
-    fun load(showSpinner: Boolean = false) {
-        if (baseUrl == null) return
+    fun load(showSpinner: Boolean = false, userPull: Boolean = false) {
+        if (baseUrl == null) {
+            isPullRefreshing = false
+            return
+        }
         scope.launch {
+            if (userPull) isPullRefreshing = true
             if (showSpinner && snapshot == null) isLoading = true
             when (val res = container.downloadApi.getSnapshot(baseUrl, svcConfig)) {
                 is ApiResult.Success -> {
@@ -133,6 +138,7 @@ fun DownloadsScreen(
                 is ApiResult.Error -> errorMessage = res.message
             }
             isLoading = false
+            isPullRefreshing = false
         }
     }
 
@@ -155,9 +161,6 @@ fun DownloadsScreen(
                 title = { Text(svcConfig.downloadClientType.displayName) },
                 actions = {
                     if (baseUrl != null) {
-                        IconButton(onClick = { load(showSpinner = true) }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
-                        }
                         IconButton(onClick = onOpenWebUi) {
                             Icon(Icons.Rounded.Language, contentDescription = "Open Web UI")
                         }
@@ -206,13 +209,18 @@ fun DownloadsScreen(
             }
         }
 
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = isPullRefreshing,
+            onRefresh = { load(showSpinner = false, userPull = true) },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             snapshot?.summary?.let { summary ->
                 item {
                     Row(
@@ -335,6 +343,7 @@ fun DownloadsScreen(
             }
 
             item { Spacer(Modifier.height(64.dp)) }
+        }
         }
     }
 

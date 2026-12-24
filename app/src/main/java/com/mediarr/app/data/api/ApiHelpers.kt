@@ -34,9 +34,9 @@ object ApiJson {
     val FORM_MEDIA_TYPE = "application/x-www-form-urlencoded; charset=utf-8".toMediaType()
 }
 
-suspend inline fun <T> OkHttpClient.executeApiCall(
+suspend fun <T> OkHttpClient.executeApiCall(
     request: Request,
-    crossinline parse: (Response, String) -> T,
+    parse: (Response, String) -> T,
 ): ApiResult<T> = withContext(Dispatchers.IO) {
     val start = System.currentTimeMillis()
     try {

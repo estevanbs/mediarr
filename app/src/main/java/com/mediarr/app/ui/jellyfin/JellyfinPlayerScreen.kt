@@ -7,17 +7,23 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.util.Log
 import android.util.Rational
+import android.view.View
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -34,20 +40,27 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,9 +70,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,16 +94,25 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+import java.io.IOException
 import com.mediarr.app.AppContainer
 import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.JellyfinMediaSegment
 import com.mediarr.app.core.model.JellyfinMediaSource
 import com.mediarr.app.core.model.JellyfinMediaStream
 import com.mediarr.app.core.model.ServerConfig
@@ -97,10 +121,19 @@ import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.offline.OfflineDownloadStatus
 import com.mediarr.app.ui.theme.PrimaryViolet
 import com.mediarr.app.ui.theme.SuccessGreen
+import com.mediarr.app.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
+
+private data class OfflineAudioOption(
+    val groupIndex: Int,
+    val trackIndex: Int,
+    val label: String,
+    val language: String?,
+)
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -111,6 +144,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 private val PLAYBACK_SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun JellyfinPlayerScreen(
     container: AppContainer,
@@ -135,18 +169,48 @@ fun JellyfinPlayerScreen(
             it.status == OfflineDownloadStatus.COMPLETED && File(it.localVideoPath).exists()
         }
     }
+    val offlineSubtitles = remember(offlineEntry) { offlineEntry?.effectiveSubtitles().orEmpty() }
     val isOfflinePlayback = offlineEntry != null
 
+    var loadedItem by remember { mutableStateOf<JellyfinItem?>(null) }
     var mediaSource by remember { mutableStateOf<JellyfinMediaSource?>(null) }
     var playSessionId by remember { mutableStateOf<String?>(null) }
     var initialPositionMs by remember { mutableStateOf(0L) }
     var useTranscode by remember { mutableStateOf(false) }
+    var audioStreams by remember { mutableStateOf<List<JellyfinMediaStream>>(emptyList()) }
+    var selectedAudioIndex by remember { mutableStateOf<Int?>(null) }
+    var offlineAudioOptions by remember { mutableStateOf<List<OfflineAudioOption>>(emptyList()) }
+    var selectedOfflineAudioIdx by remember { mutableIntStateOf(0) }
+    var offlineAudioPrefApplied by remember { mutableStateOf(false) }
     var subtitleStreams by remember { mutableStateOf<List<JellyfinMediaStream>>(emptyList()) }
     var selectedSubtitleIndex by remember { mutableStateOf<Int?>(null) }
+    var forceSidecarSubIndex by remember { mutableStateOf<Int?>(null) }
+    var showAudioDialog by remember { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
-    var offlineSubtitlesEnabled by remember { mutableStateOf(true) }
+    var selectedOfflineSubIdx by remember(itemId, offlineSubtitles) {
+        val initial = if (
+            offlineSubtitles.isEmpty() ||
+            config.preferredSubtitleLanguage.equals(SUBTITLE_PREF_OFF, ignoreCase = true)
+        ) {
+            null
+        } else {
+            val prefIdx = offlineSubtitles.indexOfFirst {
+                matchesLanguagePreference(it.language.ifBlank { it.label }, config.preferredSubtitleLanguage)
+            }
+            if (prefIdx >= 0) prefIdx else 0
+        }
+        mutableStateOf<Int?>(initial)
+    }
+    var subtitleSizeScale by remember { mutableFloatStateOf(sanitizeSubtitleScale(config.subtitleSizeScale)) }
+    var subtitleStyle by remember { mutableStateOf(normalizeSubtitleStyle(config.subtitleStyle)) }
+    var subActionBusy by remember { mutableStateOf(false) }
+    var subActionStatus by remember { mutableStateOf<String?>(null) }
+    var introSegments by remember { mutableStateOf<List<JellyfinMediaSegment>>(emptyList()) }
+    var activeIntro by remember { mutableStateOf<JellyfinMediaSegment?>(null) }
+    var autoPlayCancelled by remember(itemId) { mutableStateOf(false) }
+    var nextCountdownSec by remember(itemId) { mutableIntStateOf(5) }
     var isLandscapeLocked by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
@@ -154,6 +218,59 @@ fun JellyfinPlayerScreen(
     var isEnded by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun persistAudioLanguage(lang: String?) {
+        val norm = normalizeLanguageCode(lang)
+        if (norm.isNotEmpty()) {
+            scope.launch {
+                container.configRepository.update { it.copy(preferredAudioLanguage = norm) }
+            }
+        }
+    }
+
+    fun persistSubtitlePreference(pref: String) {
+        scope.launch {
+            container.configRepository.update { it.copy(preferredSubtitleLanguage = pref) }
+        }
+    }
+
+    fun persistSubtitleAppearance(scale: Float, style: String) {
+        val cleanScale = sanitizeSubtitleScale(scale)
+        val cleanStyle = normalizeSubtitleStyle(style)
+        subtitleSizeScale = cleanScale
+        subtitleStyle = cleanStyle
+        scope.launch {
+            container.configRepository.update {
+                it.copy(subtitleSizeScale = cleanScale, subtitleStyle = cleanStyle)
+            }
+        }
+    }
+
+    LaunchedEffect(playerViewRef, subtitleSizeScale, subtitleStyle) {
+        val subView = playerViewRef?.subtitleView ?: return@LaunchedEffect
+        val captionStyle = if (subtitleStyle == SUBTITLE_STYLE_OUTLINE) {
+            CaptionStyleCompat(
+                android.graphics.Color.WHITE,
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                android.graphics.Color.BLACK,
+                null,
+            )
+        } else {
+            CaptionStyleCompat(
+                android.graphics.Color.WHITE,
+                0xB3000000.toInt(),
+                android.graphics.Color.TRANSPARENT,
+                CaptionStyleCompat.EDGE_TYPE_NONE,
+                android.graphics.Color.TRANSPARENT,
+                null,
+            )
+        }
+        subView.setApplyEmbeddedStyles(false)
+        subView.setStyle(captionStyle)
+        subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizeScale)
+    }
 
     // Gesture HUD feedback state
     var hudLabel by remember { mutableStateOf<String?>(null) }
@@ -203,19 +320,33 @@ fun JellyfinPlayerScreen(
             }
     }
 
-    // Load offline file OR fetch Jellyfin playback info + next episode
+    // Load offline file OR fetch Jellyfin playback info + next episode + intro segments
     LaunchedEffect(itemId, baseUrl, isOfflinePlayback) {
         isEnded = false
+        autoPlayCancelled = false
+        nextCountdownSec = 5
+        introSegments = emptyList()
+        activeIntro = null
+        forceSidecarSubIndex = null
+        offlineAudioPrefApplied = false
         if (offlineEntry != null) {
             val itemBuilder = MediaItem.Builder().setUri(Uri.fromFile(File(offlineEntry.localVideoPath)))
-            val subPath = offlineEntry.localSubtitlePath
-            if (!subPath.isNullOrBlank() && File(subPath).exists()) {
-                val subCfg = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(File(subPath)))
-                    .setMimeType(MimeTypes.TEXT_VTT)
-                    .setLabel(offlineEntry.localSubtitleLabel ?: "Offline")
-                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                    .build()
-                itemBuilder.setSubtitleConfigurations(listOf(subCfg))
+            if (offlineSubtitles.isNotEmpty()) {
+                val subConfigs = offlineSubtitles.mapIndexed { idx, sub ->
+                    val flags = if (selectedOfflineSubIdx == idx) {
+                        C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_FORCED
+                    } else {
+                        0
+                    }
+                    MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(File(sub.path)))
+                        .setId("mediarr_offline_sub_$idx")
+                        .setMimeType(MimeTypes.TEXT_VTT)
+                        .setLanguage(sub.language.ifBlank { "und" })
+                        .setLabel(sub.label)
+                        .setSelectionFlags(flags)
+                        .build()
+                }
+                itemBuilder.setSubtitleConfigurations(subConfigs)
             }
             exoPlayer.setMediaItem(itemBuilder.build())
             exoPlayer.prepare()
@@ -234,6 +365,7 @@ fun JellyfinPlayerScreen(
         val detailRes = container.jellyfinApi.getItemDetail(baseUrl, svcConfig, svcConfig.userId, itemId)
         if (detailRes is ApiResult.Success) {
             val detail = detailRes.data
+            loadedItem = detail
             val resumeTicks = detail.userData?.playbackPositionTicks ?: 0L
             initialPositionMs = (resumeTicks / 10_000L).coerceAtLeast(0L)
 
@@ -250,6 +382,11 @@ fun JellyfinPlayerScreen(
             }
         }
 
+        val introRes = container.jellyfinApi.getIntroSegments(baseUrl, svcConfig, itemId)
+        if (introRes is ApiResult.Success) {
+            introSegments = introRes.data
+        }
+
         when (val pbRes = container.jellyfinApi.getPlaybackInfo(baseUrl, svcConfig, svcConfig.userId, itemId)) {
             is ApiResult.Success -> {
                 val src = pbRes.data.mediaSources.firstOrNull()
@@ -258,10 +395,21 @@ fun JellyfinPlayerScreen(
                 } else {
                     mediaSource = src
                     playSessionId = pbRes.data.playSessionId
+                    audioStreams = src.mediaStreams.filter {
+                        it.type.equals("Audio", ignoreCase = true)
+                    }
                     subtitleStreams = src.mediaStreams.filter {
                         it.type.equals("Subtitle", ignoreCase = true)
                     }
-                    selectedSubtitleIndex = subtitleStreams.firstOrNull { it.isDefault }?.index
+                    selectedAudioIndex = pickPreferredAudioStream(
+                        audioStreams = audioStreams,
+                        preferredAudioLang = config.preferredAudioLanguage,
+                    )?.index
+                    selectedSubtitleIndex = pickPreferredSubtitleStream(
+                        subtitleStreams = subtitleStreams,
+                        preferredSubLang = config.preferredSubtitleLanguage,
+                        fallbackDeviceLang = Locale.getDefault().language,
+                    )?.index
                 }
             }
             is ApiResult.Error -> errorMessage = pbRes.message
@@ -269,15 +417,166 @@ fun JellyfinPlayerScreen(
         isLoading = false
     }
 
-    // Attach online media item whenever source, mode (direct vs HLS), or subtitle changes
-    LaunchedEffect(mediaSource, useTranscode, selectedSubtitleIndex) {
+    val selectedSubStream = subtitleStreams.firstOrNull { it.index == selectedSubtitleIndex }
+    val activeSidecarSubIndex = when {
+        isOfflinePlayback || selectedSubStream == null -> null
+        forceSidecarSubIndex == selectedSubStream.index -> selectedSubStream.index
+        shouldUseSidecarSubtitle(selectedSubStream, useTranscode) -> selectedSubStream.index
+        else -> null
+    }
+    val activeHlsAudioIndex = if (useTranscode) selectedAudioIndex else null
+
+    fun applyTrackSelections(tracks: Tracks) {
+        val builder = exoPlayer.trackSelectionParameters.buildUpon()
+        var changed = false
+
+        // 1. Audio track selection
+        val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        if (audioGroups.isNotEmpty()) {
+            if (isOfflinePlayback) {
+                val opts = audioGroups.mapIndexed { idx, g ->
+                    val fmt = g.getTrackFormat(0)
+                    val label = fmt.label?.takeIf { it.isNotBlank() }
+                        ?: fmt.language?.let { Locale.forLanguageTag(it).displayLanguage }?.takeIf { it.isNotBlank() }
+                        ?: "Audio ${idx + 1}"
+                    OfflineAudioOption(idx, 0, label, fmt.language)
+                }
+                if (opts != offlineAudioOptions) {
+                    offlineAudioOptions = opts
+                }
+                if (!offlineAudioPrefApplied && opts.isNotEmpty()) {
+                    offlineAudioPrefApplied = true
+                    val prefIdx = if (config.preferredAudioLanguage.isNotBlank()) {
+                        opts.indexOfFirst {
+                            matchesLanguagePreference(it.language, config.preferredAudioLanguage)
+                        }.takeIf { it >= 0 }
+                    } else {
+                        null
+                    }
+                    selectedOfflineAudioIdx = prefIdx ?: 0
+                }
+                val chosenAudioGroup = audioGroups.getOrNull(selectedOfflineAudioIdx)
+                if (chosenAudioGroup != null && !chosenAudioGroup.isTrackSelected(0)) {
+                    builder.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                        .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                        .addOverride(TrackSelectionOverride(chosenAudioGroup.mediaTrackGroup, 0))
+                    changed = true
+                }
+            } else if (!useTranscode && selectedAudioIndex != null) {
+                val ordinal = audioStreams.indexOfFirst { it.index == selectedAudioIndex }
+                val wantedLang = audioStreams.firstOrNull { it.index == selectedAudioIndex }?.language
+                val chosenAudioGroup = audioGroups.getOrNull(ordinal)
+                    ?: audioGroups.firstOrNull { g ->
+                        (0 until g.length).any { i ->
+                            matchesLanguagePreference(g.getTrackFormat(i).language, wantedLang)
+                        }
+                    }
+                if (chosenAudioGroup != null) {
+                    val trackIdx = (0 until chosenAudioGroup.length)
+                        .firstOrNull { chosenAudioGroup.isTrackSupported(it) } ?: 0
+                    if (!chosenAudioGroup.isTrackSelected(trackIdx)) {
+                        builder.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                            .addOverride(TrackSelectionOverride(chosenAudioGroup.mediaTrackGroup, trackIdx))
+                        changed = true
+                    }
+                }
+            }
+        }
+
+        // 2. Subtitle track selection
+        val wantSubsOff = if (isOfflinePlayback) selectedOfflineSubIdx == null else selectedSubtitleIndex == null
+        if (wantSubsOff) {
+            if (!exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) {
+                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                changed = true
+            }
+        } else {
+            if (exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) {
+                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setIgnoredTextSelectionFlags(0)
+                changed = true
+            }
+            val textGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+            val chosenTextGroup: Tracks.Group? = if (isOfflinePlayback) {
+                val targetId = "mediarr_offline_sub_${selectedOfflineSubIdx ?: 0}"
+                textGroups.firstOrNull { g ->
+                    (0 until g.length).any { i ->
+                        g.getTrackFormat(i).id?.contains(targetId) == true
+                    }
+                } ?: textGroups.firstOrNull { g ->
+                    (0 until g.length).any { i ->
+                        g.getTrackFormat(i).id?.contains("mediarr_offline_sub") == true
+                    }
+                } ?: textGroups.firstOrNull()
+            } else if (activeSidecarSubIndex != null) {
+                val marker = "mediarr_ext_$activeSidecarSubIndex"
+                textGroups.firstOrNull { g ->
+                    (0 until g.length).any { i -> g.getTrackFormat(i).id?.contains(marker) == true }
+                } ?: textGroups.lastOrNull()
+            } else {
+                val embeddedSubs = subtitleStreams.filter { !it.isExternal }
+                val embeddedOrdinal = embeddedSubs.indexOfFirst { it.index == selectedSubtitleIndex }
+                val embeddedGroups = textGroups.filter { g ->
+                    (0 until g.length).none { i ->
+                        g.getTrackFormat(i).id?.contains("mediarr_ext_") == true
+                    }
+                }
+                val wantedLang = selectedSubStream?.language
+                val matched = embeddedGroups.getOrNull(embeddedOrdinal)
+                    ?: embeddedGroups.firstOrNull { g ->
+                        (0 until g.length).any { i ->
+                            matchesLanguagePreference(g.getTrackFormat(i).language, wantedLang)
+                        }
+                    }
+                if (matched == null &&
+                    selectedSubStream?.isTextSubtitleStream == true &&
+                    forceSidecarSubIndex != selectedSubtitleIndex
+                ) {
+                    forceSidecarSubIndex = selectedSubtitleIndex
+                }
+                matched
+            }
+
+            if (chosenTextGroup != null) {
+                val trackIdx = (0 until chosenTextGroup.length)
+                    .firstOrNull { chosenTextGroup.isTrackSupported(it) } ?: 0
+                val alreadySelected = chosenTextGroup.isTrackSelected(trackIdx) &&
+                    !exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+                if (!alreadySelected) {
+                    builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setIgnoredTextSelectionFlags(0)
+                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                        .addOverride(TrackSelectionOverride(chosenTextGroup.mediaTrackGroup, trackIdx))
+                    changed = true
+                }
+            }
+        }
+
+        if (changed) {
+            exoPlayer.trackSelectionParameters = builder.build()
+        }
+    }
+
+    val latestApplyState = rememberUpdatedState(::applyTrackSelections)
+
+    // Attach online media item whenever source, mode (direct vs HLS), sidecar sub, or HLS audio changes
+    LaunchedEffect(mediaSource, useTranscode, activeSidecarSubIndex, activeHlsAudioIndex) {
         if (isOfflinePlayback) return@LaunchedEffect
         val src = mediaSource ?: return@LaunchedEffect
         if (baseUrl == null) return@LaunchedEffect
 
         val currentPos = if (exoPlayer.currentPosition > 0L) exoPlayer.currentPosition else initialPositionMs
         val streamUrl = if (useTranscode) {
-            container.jellyfinApi.buildHlsTranscodeUrl(baseUrl, itemId, src.id, token, playSessionId)
+            container.jellyfinApi.buildHlsTranscodeUrl(
+                baseUrl = baseUrl,
+                itemId = itemId,
+                mediaSourceId = src.id,
+                token = token,
+                playSessionId = playSessionId,
+                audioStreamIndex = activeHlsAudioIndex,
+            )
         } else {
             container.jellyfinApi.buildDirectStreamUrl(baseUrl, itemId, src.id, token)
         }
@@ -287,27 +586,67 @@ fun JellyfinPlayerScreen(
             itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
         }
 
-        val subIdx = selectedSubtitleIndex
+        val subIdx = activeSidecarSubIndex
         if (subIdx != null) {
             val chosen = subtitleStreams.firstOrNull { it.index == subIdx }
             val subUrl = container.jellyfinApi.buildSubtitleVttUrl(baseUrl, itemId, src.id, subIdx, token)
             val subConfig = MediaItem.SubtitleConfiguration.Builder(Uri.parse(subUrl))
+                .setId("mediarr_ext_$subIdx")
                 .setMimeType(MimeTypes.TEXT_VTT)
-                .setLanguage(chosen?.language ?: "en")
-                .setLabel(chosen?.displayTitle ?: chosen?.language ?: "Subtitle $subIdx")
-                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                .setLanguage(chosen?.language ?: "und")
+                .setLabel(chosen?.displayTitle ?: chosen?.title ?: chosen?.language ?: "Subtitle $subIdx")
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_FORCED)
                 .build()
             itemBuilder.setSubtitleConfigurations(listOf(subConfig))
+            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setIgnoredTextSelectionFlags(0)
+                .setPreferredTextLanguage(chosen?.language)
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .build()
         }
 
         exoPlayer.setMediaItem(itemBuilder.build(), currentPos)
         exoPlayer.prepare()
     }
 
-    // Playback state & codec-error HLS fallback listener
+    // Re-apply track overrides immediately when audio/subtitle selection changes without reloading media
+    LaunchedEffect(selectedAudioIndex, selectedOfflineAudioIdx, selectedSubtitleIndex, selectedOfflineSubIdx) {
+        applyTrackSelections(exoPlayer.currentTracks)
+    }
+
+    // Track Skip Intro window while playing
+    LaunchedEffect(exoPlayer, introSegments) {
+        if (introSegments.isEmpty()) {
+            activeIntro = null
+            return@LaunchedEffect
+        }
+        while (isActive) {
+            activeIntro = activeIntroSegment(introSegments, exoPlayer.currentPosition)
+            delay(500L)
+        }
+    }
+
+    // Auto-play next episode countdown when playback ends
+    LaunchedEffect(isEnded, nextEpisode, autoPlayCancelled) {
+        val up = nextEpisode ?: return@LaunchedEffect
+        val openNext = onOpenNextEpisode ?: return@LaunchedEffect
+        if (isEnded && !autoPlayCancelled) {
+            for (sec in 5 downTo 1) {
+                nextCountdownSec = sec
+                delay(1000L)
+            }
+            val nextTitle = "${up.seriesName ?: ""} • S${up.parentIndexNumber ?: 0}E${up.indexNumber ?: 0} ${up.name}"
+            openNext(up.id, nextTitle)
+        }
+    }
+
+    // Playback state, track override, & codec-error HLS fallback listener
     DisposableEffect(exoPlayer, mediaSource, isOfflinePlayback) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                Log.w("MediarrPlayer", "onPlayerError: ${error.errorCodeName} ${error.message}")
                 if (!isOfflinePlayback && !useTranscode) {
                     useTranscode = true
                 } else {
@@ -315,12 +654,33 @@ fun JellyfinPlayerScreen(
                 }
             }
 
+            override fun onTracksChanged(tracks: Tracks) {
+                latestApplyState.value(tracks)
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isEnded = playbackState == Player.STATE_ENDED
             }
         }
+        val analyticsListener = object : AnalyticsListener {
+            override fun onLoadError(
+                eventTime: AnalyticsListener.EventTime,
+                loadEventInfo: LoadEventInfo,
+                mediaLoadData: MediaLoadData,
+                error: IOException,
+                wasCanceled: Boolean,
+            ) {
+                if (!wasCanceled) {
+                    Log.w("MediarrPlayer", "Load error uri=${loadEventInfo.uri} type=${mediaLoadData.trackType}: $error")
+                }
+            }
+        }
         exoPlayer.addListener(listener)
-        onDispose { exoPlayer.removeListener(listener) }
+        exoPlayer.addAnalyticsListener(analyticsListener)
+        onDispose {
+            exoPlayer.removeListener(listener)
+            exoPlayer.removeAnalyticsListener(analyticsListener)
+        }
     }
 
     // Periodically report progress back to Jellyfin when streaming online
@@ -388,9 +748,14 @@ fun JellyfinPlayerScreen(
                         useController = true
                         controllerShowTimeoutMs = 4000
                         keepScreenOn = true
+                        setShowSubtitleButton(false)
+                        findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
+                        subtitleView?.setApplyEmbeddedStyles(true)
+                        subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.15f)
+                        subtitleView?.setBottomPaddingFraction(0.08f)
                         setControllerVisibilityListener(
                             PlayerView.ControllerVisibilityListener { visibility ->
-                                controlsVisible = visibility == android.view.View.VISIBLE
+                                controlsVisible = visibility == View.VISIBLE
                             },
                         )
                         playerViewRef = this
@@ -508,21 +873,75 @@ fun JellyfinPlayerScreen(
             }
         }
 
-        // Next Episode button overlay when an episode finishes
+        // Skip Intro floating pill when inside an intro media segment
+        val introNow = activeIntro
+        AnimatedVisibility(
+            visible = introNow != null && !isEnded && !isLoading && errorMessage == null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = 84.dp),
+        ) {
+            if (introNow != null) {
+                Button(
+                    onClick = {
+                        exoPlayer.seekTo(introNow.endMs)
+                        activeIntro = null
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Icon(Icons.Rounded.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.player_skip_intro))
+                }
+            }
+        }
+
+        // Next Episode auto-play countdown overlay when an episode finishes
         val upNext = nextEpisode
         if (isEnded && upNext != null && onOpenNextEpisode != null) {
-            Button(
-                onClick = {
-                    val nextTitle = "${upNext.seriesName ?: ""} • S${upNext.parentIndexNumber ?: 0}E${upNext.indexNumber ?: 0} ${upNext.name}"
-                    onOpenNextEpisode(upNext.id, nextTitle)
-                },
+            val nextTitle = "${upNext.seriesName ?: ""} • S${upNext.parentIndexNumber ?: 0}E${upNext.indexNumber ?: 0} ${upNext.name}"
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xE6111827),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 20.dp, bottom = 84.dp),
             ) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.player_next_episode))
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (!autoPlayCancelled) {
+                            stringResource(R.string.player_next_episode_countdown, nextCountdownSec)
+                        } else {
+                            stringResource(R.string.player_next_episode)
+                        },
+                        color = PrimaryViolet,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Text(
+                        text = "S${upNext.parentIndexNumber ?: 0}E${upNext.indexNumber ?: 0} • ${upNext.name}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onOpenNextEpisode(upNext.id, nextTitle) }) {
+                            Icon(Icons.Rounded.SkipNext, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.player_play_now))
+                        }
+                        if (!autoPlayCancelled) {
+                            TextButton(onClick = { autoPlayCancelled = true }) {
+                                Text(stringResource(R.string.action_cancel), color = Color.White)
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -613,6 +1032,7 @@ fun JellyfinPlayerScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .padding(start = 12.dp, end = 12.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -678,22 +1098,52 @@ fun JellyfinPlayerScreen(
                         }
                     }
 
-                    val hasOfflineSub = isOfflinePlayback && !offlineEntry?.localSubtitlePath.isNullOrBlank()
-                    if ((!isOfflinePlayback && subtitleStreams.isNotEmpty()) || hasOfflineSub) {
-                        val subActive = if (isOfflinePlayback) offlineSubtitlesEnabled else selectedSubtitleIndex != null
+                    val hasAudioTracks = if (isOfflinePlayback) {
+                        offlineAudioOptions.isNotEmpty()
+                    } else {
+                        audioStreams.isNotEmpty()
+                    }
+                    if (hasAudioTracks) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.White.copy(alpha = 0.16f),
+                            onClick = { showAudioDialog = true },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Audiotrack,
+                                    contentDescription = stringResource(R.string.player_audio),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.player_audio),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+
+                    val hasOfflineSub = isOfflinePlayback && offlineSubtitles.isNotEmpty()
+                    val canSearchRemoteSubs = !isOfflinePlayback && (
+                        config.isConfigured(ServiceType.BAZARR) || config.isConfigured(ServiceType.LINGARR)
+                    )
+                    val hasOnlineSubControls = !isOfflinePlayback && (subtitleStreams.isNotEmpty() || canSearchRemoteSubs)
+                    if (hasOnlineSubControls || hasOfflineSub) {
+                        val subActive = if (isOfflinePlayback) selectedOfflineSubIdx != null else selectedSubtitleIndex != null
                         Surface(
                             shape = RoundedCornerShape(999.dp),
                             color = if (subActive) PrimaryViolet.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
                             onClick = {
-                                if (isOfflinePlayback) {
-                                    offlineSubtitlesEnabled = !offlineSubtitlesEnabled
-                                    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-                                        .buildUpon()
-                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !offlineSubtitlesEnabled)
-                                        .build()
-                                } else {
-                                    showSubtitleDialog = true
-                                }
+                                subActionStatus = null
+                                showSubtitleDialog = true
                             },
                         ) {
                             Row(
@@ -729,17 +1179,20 @@ fun JellyfinPlayerScreen(
             text = {
                 Column {
                     PLAYBACK_SPEEDS.forEach { spd ->
+                        val onPickSpeed = {
+                            playbackSpeed = spd
+                            exoPlayer.playbackParameters = PlaybackParameters(spd)
+                            showSpeedDialog = false
+                        }
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onPickSpeed),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(
                                 selected = playbackSpeed == spd,
-                                onClick = {
-                                    playbackSpeed = spd
-                                    exoPlayer.playbackParameters = PlaybackParameters(spd)
-                                    showSpeedDialog = false
-                                },
+                                onClick = onPickSpeed,
                             )
                             Text("${spd}x")
                         }
@@ -754,45 +1207,267 @@ fun JellyfinPlayerScreen(
         )
     }
 
-    if (showSubtitleDialog) {
+    if (showAudioDialog) {
         AlertDialog(
-            onDismissRequest = { showSubtitleDialog = false },
-            title = { Text(stringResource(R.string.jellyfin_subtitles)) },
+            onDismissRequest = { showAudioDialog = false },
+            title = { Text(stringResource(R.string.remote_audio_track)) },
             text = {
                 Column(
                     modifier = Modifier
                         .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
+                    if (isOfflinePlayback) {
+                        offlineAudioOptions.forEachIndexed { idx, opt ->
+                            val onPickOffline = {
+                                selectedOfflineAudioIdx = idx
+                                persistAudioLanguage(opt.language)
+                                showAudioDialog = false
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onPickOffline),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = selectedOfflineAudioIdx == idx,
+                                    onClick = onPickOffline,
+                                )
+                                Text(
+                                    text = opt.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    } else {
+                        audioStreams.forEach { track ->
+                            val onPickAudio = {
+                                selectedAudioIndex = track.index
+                                persistAudioLanguage(track.language)
+                                showAudioDialog = false
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onPickAudio),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = selectedAudioIndex == track.index,
+                                    onClick = onPickAudio,
+                                )
+                                Text(
+                                    text = track.displayTitle ?: track.title ?: track.language ?: "Track ${track.index}",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAudioDialog = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            },
+        )
+    }
+
+    if (showSubtitleDialog) {
+        val bazarrReady = !isOfflinePlayback && config.isConfigured(ServiceType.BAZARR)
+        val lingarrReady = !isOfflinePlayback && config.isConfigured(ServiceType.LINGARR)
+        AlertDialog(
+            onDismissRequest = { showSubtitleDialog = false },
+            title = { Text(stringResource(R.string.jellyfin_subtitles)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val onPickOff = {
+                        if (isOfflinePlayback) {
+                            selectedOfflineSubIdx = null
+                        } else {
+                            selectedSubtitleIndex = null
+                            forceSidecarSubIndex = null
+                        }
+                        persistSubtitlePreference(SUBTITLE_PREF_OFF)
+                        showSubtitleDialog = false
+                    }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onPickOff),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
-                            selected = selectedSubtitleIndex == null,
-                            onClick = {
-                                selectedSubtitleIndex = null
-                                showSubtitleDialog = false
-                            },
+                            selected = if (isOfflinePlayback) selectedOfflineSubIdx == null else selectedSubtitleIndex == null,
+                            onClick = onPickOff,
                         )
                         Text(stringResource(R.string.jellyfin_off))
                     }
-                    subtitleStreams.forEach { sub ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = selectedSubtitleIndex == sub.index,
-                                onClick = {
-                                    selectedSubtitleIndex = sub.index
-                                    showSubtitleDialog = false
-                                },
+                    if (isOfflinePlayback) {
+                        offlineSubtitles.forEachIndexed { idx, sub ->
+                            val onPickOfflineSub = {
+                                selectedOfflineSubIdx = idx
+                                persistSubtitlePreference(normalizeLanguageCode(sub.language.ifBlank { sub.label }))
+                                showSubtitleDialog = false
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onPickOfflineSub),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = selectedOfflineSubIdx == idx,
+                                    onClick = onPickOfflineSub,
+                                )
+                                Text(
+                                    text = sub.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    } else {
+                        subtitleStreams.forEach { sub ->
+                            val onPickSub = {
+                                selectedSubtitleIndex = sub.index
+                                forceSidecarSubIndex = null
+                                persistSubtitlePreference(normalizeLanguageCode(sub.language))
+                                showSubtitleDialog = false
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onPickSub),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = selectedSubtitleIndex == sub.index,
+                                    onClick = onPickSub,
+                                )
+                                Text(
+                                    text = sub.displayTitle ?: sub.title ?: sub.language ?: "Track ${sub.index}",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    Text(
+                        text = stringResource(R.string.player_sub_appearance),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            SUBTITLE_SIZE_SMALL to R.string.player_sub_size_small,
+                            SUBTITLE_SIZE_MEDIUM to R.string.player_sub_size_medium,
+                            SUBTITLE_SIZE_LARGE to R.string.player_sub_size_large,
+                        ).forEach { (scale, labelRes) ->
+                            FilterChip(
+                                selected = kotlin.math.abs(subtitleSizeScale - scale) < 0.05f,
+                                onClick = { persistSubtitleAppearance(scale, subtitleStyle) },
+                                label = { Text(stringResource(labelRes)) },
                             )
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            SUBTITLE_STYLE_BOX to R.string.player_sub_style_box,
+                            SUBTITLE_STYLE_OUTLINE to R.string.player_sub_style_outline,
+                        ).forEach { (styleKey, labelRes) ->
+                            FilterChip(
+                                selected = subtitleStyle == styleKey,
+                                onClick = { persistSubtitleAppearance(subtitleSizeScale, styleKey) },
+                                label = { Text(stringResource(labelRes)) },
+                            )
+                        }
+                    }
+
+                    if (bazarrReady || lingarrReady) {
+                        HorizontalDivider()
+                        val mediaTitle = loadedItem?.name ?: title
+                        val isEp = loadedItem?.type.equals("Episode", ignoreCase = true)
+                        val seriesName = loadedItem?.seriesName
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (bazarrReady) {
+                                OutlinedButton(
+                                    enabled = !subActionBusy,
+                                    onClick = {
+                                        subActionBusy = true
+                                        subActionStatus = null
+                                        scope.launch {
+                                            subActionStatus = triggerBazarrSubtitleSearch(
+                                                context = context,
+                                                container = container,
+                                                config = config,
+                                                title = mediaTitle,
+                                                isSeriesOrEpisode = isEp,
+                                                seriesName = seriesName,
+                                                preferredLanguage = config.preferredSubtitleLanguage,
+                                            )
+                                            subActionBusy = false
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = if (subActionBusy) {
+                                            stringResource(R.string.sub_action_searching)
+                                        } else {
+                                            stringResource(R.string.sub_action_bazarr)
+                                        },
+                                    )
+                                }
+                            }
+                            if (lingarrReady) {
+                                OutlinedButton(
+                                    enabled = !subActionBusy,
+                                    onClick = {
+                                        subActionBusy = true
+                                        subActionStatus = null
+                                        scope.launch {
+                                            val target = config.preferredSubtitleLanguage
+                                                .takeIf { it.isNotBlank() && !it.equals(SUBTITLE_PREF_OFF, ignoreCase = true) }
+                                                ?: Locale.getDefault().language
+                                            subActionStatus = triggerLingarrTranslation(
+                                                context = context,
+                                                container = container,
+                                                config = config,
+                                                title = mediaTitle,
+                                                isSeriesOrEpisode = isEp,
+                                                seriesName = seriesName,
+                                                targetLanguage = target,
+                                            )
+                                            subActionBusy = false
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.sub_action_lingarr))
+                                }
+                            }
+                        }
+                        if (!subActionStatus.isNullOrBlank()) {
                             Text(
-                                text = sub.displayTitle ?: sub.title ?: sub.language ?: "Track ${sub.index}",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                text = subActionStatus!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
                             )
                         }
                     }

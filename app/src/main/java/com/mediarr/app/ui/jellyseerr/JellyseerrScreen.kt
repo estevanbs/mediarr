@@ -27,10 +27,8 @@ import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,13 +43,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,6 +103,7 @@ fun JellyseerrScreen(
     config: ServerConfig,
     onOpenSettings: () -> Unit,
     onOpenWebUi: () -> Unit,
+    onOpenDetail: (mediaType: String, mediaId: Int) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -122,17 +121,25 @@ fun JellyseerrScreen(
     }
     var requests by remember { mutableStateOf<List<JellyseerrRequest>?>(cache.seerrRequests) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isPullRefreshing by remember { mutableStateOf(false) }
 
     fun feedKey(feed: DiscoverFeed, query: String): String =
         if (query.isNotBlank()) "search|${query.trim()}" else feed.name
 
     var pendingRequestTarget by remember { mutableStateOf<JellyseerrMediaResult?>(null) }
-    var request4k by remember { mutableStateOf(false) }
 
-    fun loadDiscover(feed: DiscoverFeed = selectedFeed, query: String = activeQuery) {
-        if (baseUrl == null) return
+    fun loadDiscover(
+        feed: DiscoverFeed = selectedFeed,
+        query: String = activeQuery,
+        userPull: Boolean = false,
+    ) {
+        if (baseUrl == null) {
+            isPullRefreshing = false
+            return
+        }
         val key = feedKey(feed, query)
         scope.launch {
+            if (userPull) isPullRefreshing = true
             errorMessage = null
             val res = when {
                 query.isNotBlank() -> container.jellyseerrApi.search(baseUrl, svcConfig, query)
@@ -151,12 +158,17 @@ fun JellyseerrScreen(
                 }
                 is ApiResult.Error -> errorMessage = res.message
             }
+            isPullRefreshing = false
         }
     }
 
-    fun loadRequests() {
-        if (baseUrl == null) return
+    fun loadRequests(userPull: Boolean = false) {
+        if (baseUrl == null) {
+            isPullRefreshing = false
+            return
+        }
         scope.launch {
+            if (userPull) isPullRefreshing = true
             errorMessage = null
             when (val res = container.jellyseerrApi.getRequests(baseUrl, svcConfig)) {
                 is ApiResult.Success -> {
@@ -166,6 +178,7 @@ fun JellyseerrScreen(
                 }
                 is ApiResult.Error -> errorMessage = res.message
             }
+            isPullRefreshing = false
         }
     }
 
@@ -183,9 +196,6 @@ fun JellyseerrScreen(
                 title = { Text("Jellyseerr") },
                 actions = {
                     if (baseUrl != null) {
-                        IconButton(onClick = { if (selectedTab == 0) loadDiscover() else loadRequests() }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
-                        }
                         IconButton(onClick = onOpenWebUi) {
                             Icon(Icons.Rounded.Language, contentDescription = "Open Jellyseerr Web UI")
                         }
@@ -241,12 +251,19 @@ fun JellyseerrScreen(
                 }
             }
 
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = { directionalTabTransition(forward = targetState > initialState) },
-                label = "jellyseerrMainTab",
+            PullToRefreshBox(
+                isRefreshing = isPullRefreshing,
+                onRefresh = {
+                    if (selectedTab == 0) loadDiscover(userPull = true) else loadRequests(userPull = true)
+                },
                 modifier = Modifier.weight(1f),
-            ) { tab ->
+            ) {
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = { directionalTabTransition(forward = targetState > initialState) },
+                    label = "jellyseerrMainTab",
+                    modifier = Modifier.fillMaxSize(),
+                ) { tab ->
                 if (tab == 0) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Column(
@@ -321,12 +338,11 @@ fun JellyseerrScreen(
                                     item(key = "${currentFeed.name}_skeleton") { MediaListSkeleton(count = 5) }
                                 } else {
                                     items(feedItems, key = { "${currentFeed.name}_${it.mediaType}_${it.id}" }) { media ->
+                                        val resolvedType = if (media.mediaType == "tv" || media.title == null) "tv" else "movie"
                                         JellyseerrResultCard(
                                             media = media,
-                                            onRequest = {
-                                                request4k = false
-                                                pendingRequestTarget = media
-                                            },
+                                            onOpenDetail = { onOpenDetail(resolvedType, media.id) },
+                                            onRequest = { pendingRequestTarget = media },
                                         )
                                     }
                                 }
@@ -393,39 +409,43 @@ fun JellyseerrScreen(
                     }
                 }
             }
+            }
         }
     }
 
     pendingRequestTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { pendingRequestTarget = null },
-            title = { Text(stringResource(R.string.seerr_request_title, target.displayTitle)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = target.overview?.take(220) ?: "Send this title to Jellyseerr.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(stringResource(R.string.seerr_request_4k), style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = request4k, onCheckedChange = { request4k = it })
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val url = baseUrl ?: return@Button
-                    val type = if (target.mediaType == "tv" || target.title == null) "tv" else "movie"
+        val url = baseUrl
+        if (url != null) {
+            val type = if (target.mediaType == "tv" || target.title == null) "tv" else "movie"
+            JellyseerrRequestDialog(
+                container = container,
+                baseUrl = url,
+                svcConfig = svcConfig,
+                title = target.displayTitle,
+                mediaType = type,
+                mediaId = target.id,
+                overview = target.overview,
+                onDismiss = { pendingRequestTarget = null },
+                onSubmit = { selection ->
                     pendingRequestTarget = null
                     scope.launch {
-                        when (val res = container.jellyseerrApi.createRequest(url, svcConfig, type, target.id, is4k = request4k)) {
+                        val res = container.jellyseerrApi.createRequest(
+                            baseUrl = url,
+                            config = svcConfig,
+                            mediaType = type,
+                            mediaId = target.id,
+                            is4k = selection.is4k,
+                            serverId = selection.serverId,
+                            profileId = selection.profileId,
+                            rootFolder = selection.rootFolder,
+                            seasons = selection.seasons,
+                            allSeasons = selection.allSeasons,
+                        )
+                        when (res) {
                             is ApiResult.Success -> {
-                                snackbarHostState.showSnackbar(context.getString(R.string.msg_seerr_requested, target.displayTitle))
+                                snackbarHostState.showSnackbar(
+                                    context.getString(R.string.msg_seerr_requested, target.displayTitle)
+                                )
                                 loadDiscover()
                             }
                             is ApiResult.Error -> {
@@ -433,22 +453,16 @@ fun JellyseerrScreen(
                             }
                         }
                     }
-                }) {
-                    Text(stringResource(R.string.seerr_submit_request))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingRequestTarget = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
+                },
+            )
+        }
     }
 }
 
 @Composable
 private fun JellyseerrResultCard(
     media: JellyseerrMediaResult,
+    onOpenDetail: () -> Unit,
     onRequest: () -> Unit,
 ) {
     val status = media.mediaInfo?.status ?: 1
@@ -459,6 +473,10 @@ private fun JellyseerrResultCard(
         else -> TextSecondary
     }
     Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onOpenDetail),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
     ) {

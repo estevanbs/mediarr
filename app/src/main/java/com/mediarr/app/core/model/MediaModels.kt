@@ -54,6 +54,8 @@ data class JellyfinItem(
     @SerialName("IndexNumber") val indexNumber: Int? = null,
     @SerialName("ParentIndexNumber") val parentIndexNumber: Int? = null,
     @SerialName("Genres") val genres: List<String> = emptyList(),
+    @SerialName("Taglines") val taglines: List<String> = emptyList(),
+    @SerialName("People") val people: List<JellyfinPerson> = emptyList(),
     @SerialName("ImageTags") val imageTags: Map<String, String> = emptyMap(),
     @SerialName("BackdropImageTags") val backdropImageTags: List<String> = emptyList(),
     @SerialName("UserData") val userData: JellyfinUserData? = null,
@@ -74,6 +76,85 @@ data class JellyfinItem(
             if (total <= 0L || pos <= 0L) return 0f
             return (pos.toFloat() / total.toFloat()).coerceIn(0f, 1f)
         }
+
+    val primaryFileSizeBytes: Long?
+        get() = mediaSources.firstOrNull { (it.size ?: 0L) > 0L }?.size
+
+    fun mediaBadges(): List<String> {
+        val streams = mediaSources.firstOrNull()?.mediaStreams.orEmpty()
+        if (streams.isEmpty()) return emptyList()
+        val badges = mutableListOf<String>()
+
+        val video = streams.firstOrNull { it.type.equals("Video", ignoreCase = true) }
+        if (video != null) {
+            val w = video.width ?: 0
+            val h = video.height ?: 0
+            val res = when {
+                h >= 2000 || w >= 3800 -> "4K"
+                h >= 1000 || w >= 1900 -> "1080p"
+                h >= 700 || w >= 1200 -> "720p"
+                h > 0 || w > 0 -> "SD"
+                else -> null
+            }
+            if (res != null) badges.add(res)
+            video.codec?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()?.let { badges.add(it) }
+        }
+
+        val audio = streams.firstOrNull { it.type.equals("Audio", ignoreCase = true) && it.isDefault }
+            ?: streams.firstOrNull { it.type.equals("Audio", ignoreCase = true) }
+        if (audio != null) {
+            val codec = audio.codec?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
+            val channels = when (audio.channels) {
+                8 -> "7.1"
+                6 -> "5.1"
+                2 -> "2.0"
+                1 -> "1.0"
+                null, 0 -> null
+                else -> "${audio.channels}ch"
+            }
+            val audioBadge = listOfNotNull(codec, channels).joinToString(" ")
+            if (audioBadge.isNotEmpty()) badges.add(audioBadge)
+        }
+
+        val subLangs = streams
+            .filter { it.type.equals("Subtitle", ignoreCase = true) }
+            .mapNotNull { it.language?.trim()?.takeIf { lang -> lang.isNotEmpty() && !lang.equals("und", ignoreCase = true) } }
+            .map { it.uppercase() }
+            .distinct()
+        if (subLangs.isNotEmpty()) {
+            val shown = subLangs.take(3).joinToString(", ")
+            val suffix = if (subLangs.size > 3) " +${subLangs.size - 3}" else ""
+            badges.add("CC: $shown$suffix")
+        }
+
+        return badges
+    }
+}
+
+@Serializable
+data class JellyfinPerson(
+    @SerialName("Id") val id: String = "",
+    @SerialName("Name") val name: String = "",
+    @SerialName("Role") val role: String? = null,
+    @SerialName("Type") val type: String = "",
+    @SerialName("PrimaryImageTag") val primaryImageTag: String? = null,
+)
+
+@Serializable
+data class JellyfinMediaSegmentsResponse(
+    @SerialName("Items") val items: List<JellyfinMediaSegment> = emptyList(),
+)
+
+@Serializable
+data class JellyfinMediaSegment(
+    @SerialName("Id") val id: String = "",
+    @SerialName("ItemId") val itemId: String = "",
+    @SerialName("Type") val type: String = "",
+    @SerialName("StartTicks") val startTicks: Long = 0L,
+    @SerialName("EndTicks") val endTicks: Long = 0L,
+) {
+    val startMs: Long get() = (startTicks / 10_000L).coerceAtLeast(0L)
+    val endMs: Long get() = (endTicks / 10_000L).coerceAtLeast(0L)
 }
 
 @Serializable
@@ -95,6 +176,7 @@ data class JellyfinMediaSource(
     @SerialName("Name") val name: String = "",
     @SerialName("Container") val container: String? = null,
     @SerialName("Path") val path: String? = null,
+    @SerialName("Size") val size: Long? = null,
     @SerialName("SupportsDirectPlay") val supportsDirectPlay: Boolean = true,
     @SerialName("SupportsDirectStream") val supportsDirectStream: Boolean = true,
     @SerialName("SupportsTranscoding") val supportsTranscoding: Boolean = true,
@@ -110,8 +192,14 @@ data class JellyfinMediaStream(
     @SerialName("Language") val language: String? = null,
     @SerialName("DisplayTitle") val displayTitle: String? = null,
     @SerialName("Title") val title: String? = null,
+    @SerialName("Width") val width: Int? = null,
+    @SerialName("Height") val height: Int? = null,
+    @SerialName("Channels") val channels: Int? = null,
     @SerialName("IsDefault") val isDefault: Boolean = false,
+    @SerialName("IsForced") val isForced: Boolean = false,
     @SerialName("IsExternal") val isExternal: Boolean = false,
+    @SerialName("IsTextSubtitleStream") val isTextSubtitleStream: Boolean = true,
+    @SerialName("SupportsExternalStream") val supportsExternalStream: Boolean = true,
     @SerialName("DeliveryUrl") val deliveryUrl: String? = null,
 )
 
@@ -247,6 +335,123 @@ data class JellyseerrUser(
 ) {
     val label: String get() = displayName ?: jellyfinUsername ?: email ?: "User"
 }
+
+@Serializable
+data class JellyseerrGenre(
+    val id: Int = 0,
+    val name: String = "",
+)
+
+@Serializable
+data class JellyseerrCastMember(
+    val id: Int = 0,
+    val name: String = "",
+    val character: String? = null,
+    val profilePath: String? = null,
+    val order: Int = 0,
+) {
+    val profileUrl: String?
+        get() = profilePath?.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w185$it" }
+}
+
+@Serializable
+data class JellyseerrCredits(
+    val cast: List<JellyseerrCastMember> = emptyList(),
+)
+
+@Serializable
+data class JellyseerrRelatedVideo(
+    val site: String? = null,
+    val key: String? = null,
+    val name: String? = null,
+    val type: String? = null,
+    val url: String? = null,
+) {
+    val watchUrl: String?
+        get() = url?.takeIf { it.isNotBlank() }
+            ?: key?.takeIf { it.isNotBlank() && site.equals("YouTube", ignoreCase = true) }
+                ?.let { "https://www.youtube.com/watch?v=$it" }
+}
+
+@Serializable
+data class JellyseerrSeasonInfo(
+    val id: Int = 0,
+    val seasonNumber: Int = 0,
+    val name: String = "",
+    val episodeCount: Int = 0,
+    val airDate: String? = null,
+)
+
+@Serializable
+data class JellyseerrMediaDetail(
+    val id: Int = 0,
+    val title: String? = null,
+    val name: String? = null,
+    val tagline: String? = null,
+    val overview: String? = null,
+    val runtime: Int? = null,
+    val numberOfSeasons: Int? = null,
+    val releaseDate: String? = null,
+    val firstAirDate: String? = null,
+    val voteAverage: Double? = null,
+    val posterPath: String? = null,
+    val backdropPath: String? = null,
+    val genres: List<JellyseerrGenre> = emptyList(),
+    val credits: JellyseerrCredits? = null,
+    val relatedVideos: List<JellyseerrRelatedVideo> = emptyList(),
+    val seasons: List<JellyseerrSeasonInfo> = emptyList(),
+    val mediaInfo: JellyseerrMediaInfo? = null,
+) {
+    val displayTitle: String get() = title ?: name ?: "Untitled"
+    val year: String? get() = (releaseDate ?: firstAirDate)?.take(4)?.takeIf { it.length == 4 }
+    val posterUrl: String? get() = posterPath?.let { "https://image.tmdb.org/t/p/w342$it" }
+    val backdropUrl: String? get() = backdropPath?.let { "https://image.tmdb.org/t/p/w780$it" }
+    val primaryTrailer: JellyseerrRelatedVideo?
+        get() = relatedVideos.firstOrNull {
+            it.type.equals("Trailer", ignoreCase = true) && it.watchUrl != null
+        } ?: relatedVideos.firstOrNull {
+            it.type.equals("Teaser", ignoreCase = true) && it.watchUrl != null
+        } ?: relatedVideos.firstOrNull { it.watchUrl != null }
+}
+
+@Serializable
+data class JellyseerrServiceServer(
+    val id: Int = 0,
+    val name: String = "",
+    val is4k: Boolean = false,
+    val isDefault: Boolean = false,
+    val activeDirectory: String = "",
+    val activeProfileId: Int = 0,
+)
+
+@Serializable
+data class JellyseerrServiceProfile(
+    val id: Int = 0,
+    val name: String = "",
+)
+
+@Serializable
+data class JellyseerrServiceRootFolder(
+    val id: Int = 0,
+    val path: String = "",
+    val freeSpace: Long? = null,
+)
+
+@Serializable
+data class JellyseerrServiceDetail(
+    val server: JellyseerrServiceServer = JellyseerrServiceServer(),
+    val profiles: List<JellyseerrServiceProfile> = emptyList(),
+    val rootFolders: List<JellyseerrServiceRootFolder> = emptyList(),
+)
+
+data class JellyseerrRequestSelection(
+    val is4k: Boolean = false,
+    val serverId: Int? = null,
+    val profileId: Int? = null,
+    val rootFolder: String? = null,
+    val seasons: List<Int>? = null,
+    val allSeasons: Boolean = true,
+)
 
 // ==================== SONARR ====================
 

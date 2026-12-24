@@ -23,15 +23,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -48,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -123,6 +123,7 @@ fun JellyfinScreen(
     var searchQuery by remember { mutableStateOf("") }
     var activeQuery by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isPullRefreshing by remember { mutableStateOf(false) }
 
     fun cacheKey(libraryId: String?, query: String): String = "${libraryId ?: "latest"}|${query.trim()}"
 
@@ -134,10 +135,18 @@ fun JellyfinScreen(
     val hasAuth = svcConfig.userId.isNotBlank() &&
         (svcConfig.accessToken.isNotBlank() || svcConfig.apiKey.isNotBlank())
 
-    fun loadContent(libraryId: String? = selectedLibraryId, query: String = activeQuery) {
-        if (baseUrl == null || !hasAuth) return
+    fun loadContent(
+        libraryId: String? = selectedLibraryId,
+        query: String = activeQuery,
+        userPull: Boolean = false,
+    ) {
+        if (baseUrl == null || !hasAuth) {
+            isPullRefreshing = false
+            return
+        }
         val key = cacheKey(libraryId, query)
         scope.launch {
+            if (userPull) isPullRefreshing = true
             errorMessage = null
 
             val viewsRes = container.jellyfinApi.getLibraries(baseUrl, svcConfig, svcConfig.userId)
@@ -179,6 +188,7 @@ fun JellyfinScreen(
                     is ApiResult.Error -> errorMessage = listRes.message
                 }
             }
+            isPullRefreshing = false
         }
     }
 
@@ -214,11 +224,8 @@ fun JellyfinScreen(
                     if (baseUrl != null) {
                         if (hasAuth) {
                             IconButton(onClick = onOpenRemote) {
-                                Icon(Icons.Rounded.Cast, contentDescription = "Remote control devices")
+                                Icon(Icons.Rounded.SettingsRemote, contentDescription = "Remote control devices")
                             }
-                        }
-                        IconButton(onClick = { loadContent() }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
                         }
                         IconButton(onClick = onOpenWebUi) {
                             Icon(Icons.Rounded.Language, contentDescription = "Open Jellyfin Web UI")
@@ -421,16 +428,21 @@ fun JellyfinScreen(
             val libraryOrder = remember(libraries) {
                 listOf<String?>(null, OFFLINE_TAB_ID) + libraries.map { it.id }
             }
-            AnimatedContent(
-                targetState = selectedLibraryId,
-                transitionSpec = {
-                    val fromIdx = libraryOrder.indexOf(initialState).coerceAtLeast(0)
-                    val toIdx = libraryOrder.indexOf(targetState).coerceAtLeast(0)
-                    directionalTabTransition(forward = toIdx >= fromIdx)
-                },
-                label = "jellyfinLibrarySwitch",
+            PullToRefreshBox(
+                isRefreshing = isPullRefreshing,
+                onRefresh = { loadContent(userPull = true) },
                 modifier = Modifier.weight(1f),
-            ) { currentLibId ->
+            ) {
+                AnimatedContent(
+                    targetState = selectedLibraryId,
+                    transitionSpec = {
+                        val fromIdx = libraryOrder.indexOf(initialState).coerceAtLeast(0)
+                        val toIdx = libraryOrder.indexOf(targetState).coerceAtLeast(0)
+                        directionalTabTransition(forward = toIdx >= fromIdx)
+                    },
+                    label = "jellyfinLibrarySwitch",
+                    modifier = Modifier.fillMaxSize(),
+                ) { currentLibId ->
                 if (currentLibId == OFFLINE_TAB_ID) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -531,6 +543,7 @@ fun JellyfinScreen(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -601,8 +614,19 @@ private fun OfflineMediaRowCard(
                         )
                     }
                     OfflineDownloadStatus.DOWNLOADING -> {
+                        val pct = (entry.progress * 100).toInt()
+                        val dlLabel = if (entry.totalBytes > 0L) {
+                            stringResource(
+                                R.string.offline_downloading_pct_size,
+                                pct,
+                                formatBytes(entry.downloadedBytes),
+                                formatBytes(entry.totalBytes),
+                            )
+                        } else {
+                            stringResource(R.string.offline_downloading_pct, pct)
+                        }
                         Text(
-                            text = stringResource(R.string.offline_downloading_pct, (entry.progress * 100).toInt()),
+                            text = dlLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = PrimaryViolet,
                         )

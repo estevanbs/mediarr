@@ -1,0 +1,38 @@
+name: Mutation Testing (PITest)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"
+
+jobs:
+  pitest:
+    name: Run PITest Mutation Analysis
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run PITest mutation tests
+        run: ./gradlew pitestDebug --stacktrace
+
+      - name: Upload PITest Mutation Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pitest-mutation-report
+          path: app/build/reports/pitest/
+          retention-days: 14

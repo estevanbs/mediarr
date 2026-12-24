@@ -1,10 +1,15 @@
 package com.mediarr.app.data.api
 
+import com.mediarr.app.core.model.JellyseerrMediaDetail
 import com.mediarr.app.core.model.JellyseerrPagedResults
 import com.mediarr.app.core.model.JellyseerrRequest
 import com.mediarr.app.core.model.JellyseerrRequestsResponse
+import com.mediarr.app.core.model.JellyseerrServiceDetail
+import com.mediarr.app.core.model.JellyseerrServiceServer
 import com.mediarr.app.core.model.JellyseerrStatus
 import com.mediarr.app.core.model.ServiceEndpointConfig
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -131,22 +136,83 @@ class JellyseerrApiClient(
         }
     }
 
+    suspend fun getMediaDetail(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        mediaType: String,
+        mediaId: Int,
+    ): ApiResult<JellyseerrMediaDetail> {
+        val segment = if (mediaType.equals("tv", ignoreCase = true)) "tv" else "movie"
+        val request = Request.Builder()
+            .url("$baseUrl/api/v1/$segment/$mediaId")
+            .withSeerrAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<JellyseerrMediaDetail>(body)
+        }
+    }
+
+    suspend fun getServiceServers(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        mediaType: String,
+    ): ApiResult<List<JellyseerrServiceServer>> {
+        val service = if (mediaType.equals("tv", ignoreCase = true)) "sonarr" else "radarr"
+        val request = Request.Builder()
+            .url("$baseUrl/api/v1/service/$service")
+            .withSeerrAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString(ListSerializer(JellyseerrServiceServer.serializer()), body)
+        }
+    }
+
+    suspend fun getServiceDetail(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        mediaType: String,
+        serverId: Int,
+    ): ApiResult<JellyseerrServiceDetail> {
+        val service = if (mediaType.equals("tv", ignoreCase = true)) "sonarr" else "radarr"
+        val request = Request.Builder()
+            .url("$baseUrl/api/v1/service/$service/$serverId")
+            .withSeerrAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<JellyseerrServiceDetail>(body)
+        }
+    }
+
     suspend fun createRequest(
         baseUrl: String,
         config: ServiceEndpointConfig,
         mediaType: String,
         mediaId: Int,
         is4k: Boolean = false,
+        serverId: Int? = null,
+        profileId: Int? = null,
+        rootFolder: String? = null,
+        seasons: List<Int>? = null,
         allSeasons: Boolean = true,
     ): ApiResult<JellyseerrRequest> {
         val payload = buildJsonObject {
             put("mediaType", mediaType)
             put("mediaId", mediaId)
             put("is4k", is4k)
-            if (mediaType.equals("tv", ignoreCase = true) && allSeasons) {
-                put("seasons", "all")
-            } else if (mediaType.equals("tv", ignoreCase = true)) {
-                put("seasons", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(1)) })
+            if (serverId != null) put("serverId", serverId)
+            if (profileId != null) put("profileId", profileId)
+            if (!rootFolder.isNullOrBlank()) put("rootFolder", rootFolder)
+            if (mediaType.equals("tv", ignoreCase = true)) {
+                if (!seasons.isNullOrEmpty()) {
+                    put("seasons", buildJsonArray { seasons.forEach { add(JsonPrimitive(it)) } })
+                } else if (allSeasons) {
+                    put("seasons", "all")
+                } else {
+                    put("seasons", buildJsonArray { add(JsonPrimitive(1)) })
+                }
             }
         }.toString()
         val request = Request.Builder()

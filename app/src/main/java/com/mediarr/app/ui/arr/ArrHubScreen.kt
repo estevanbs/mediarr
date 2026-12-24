@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Sync
@@ -54,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,6 +107,7 @@ import com.mediarr.app.ui.theme.SuccessGreen
 import com.mediarr.app.ui.theme.SurfaceElevated
 import com.mediarr.app.ui.theme.TextSecondary
 import com.mediarr.app.ui.theme.WarningAmber
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,15 +121,16 @@ fun ArrHubScreen(
     onOpenWebUi: (ServiceType) -> Unit,
 ) {
     val visibleArrServices = remember(config.services) {
-        ServiceType.arrServices.filter { config.serviceConfig(it).enabled || it.defaultEnabled }
+        config.enabledArrServices()
     }
-    val activeService = if (selectedService in visibleArrServices) {
-        selectedService
-    } else {
-        visibleArrServices.firstOrNull() ?: ServiceType.SONARR
+    val activeService = when {
+        selectedService in visibleArrServices -> selectedService
+        else -> visibleArrServices.firstOrNull()
     }
     val snackbarHostState = remember { SnackbarHostState() }
+    val hubScope = rememberCoroutineScope()
     var refreshTrigger by remember { mutableIntStateOf(0) }
+    var isPullRefreshing by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = ObsidianBg,
@@ -136,12 +138,17 @@ fun ArrHubScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
-                title = { Text(stringResource(R.string.arr_hub_title, activeService.displayName)) },
+                title = {
+                    Text(
+                        if (activeService != null) {
+                            stringResource(R.string.arr_hub_title, activeService.displayName)
+                        } else {
+                            stringResource(R.string.nav_arr)
+                        }
+                    )
+                },
                 actions = {
-                    IconButton(onClick = { refreshTrigger++ }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
-                    }
-                    if (config.resolveBaseUrl(activeService) != null) {
+                    if (activeService != null && config.resolveBaseUrl(activeService) != null) {
                         IconButton(onClick = { onOpenWebUi(activeService) }) {
                             Icon(Icons.Rounded.Language, contentDescription = "Open Web UI")
                         }
@@ -150,6 +157,39 @@ fun ArrHubScreen(
             )
         },
     ) { padding ->
+        if (activeService == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.arr_no_services_enabled),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                        )
+                        Button(onClick = onOpenSettings) {
+                            Text(stringResource(R.string.action_open_settings))
+                        }
+                    }
+                }
+            }
+            return@Scaffold
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -176,16 +216,28 @@ fun ArrHubScreen(
                 }
             }
 
-            AnimatedContent(
-                targetState = activeService,
-                transitionSpec = {
-                    val fromIdx = visibleArrServices.indexOf(initialState).coerceAtLeast(0)
-                    val toIdx = visibleArrServices.indexOf(targetState).coerceAtLeast(0)
-                    directionalTabTransition(forward = toIdx >= fromIdx)
+            PullToRefreshBox(
+                isRefreshing = isPullRefreshing,
+                onRefresh = {
+                    isPullRefreshing = true
+                    refreshTrigger++
+                    hubScope.launch {
+                        delay(650L)
+                        isPullRefreshing = false
+                    }
                 },
-                label = "arrServiceSwitch",
                 modifier = Modifier.weight(1f),
-            ) { currentArr ->
+            ) {
+                AnimatedContent(
+                    targetState = activeService,
+                    transitionSpec = {
+                        val fromIdx = visibleArrServices.indexOf(initialState).coerceAtLeast(0)
+                        val toIdx = visibleArrServices.indexOf(targetState).coerceAtLeast(0)
+                        directionalTabTransition(forward = toIdx >= fromIdx)
+                    },
+                    label = "arrServiceSwitch",
+                    modifier = Modifier.fillMaxSize(),
+                ) { currentArr ->
                 when (currentArr) {
                     ServiceType.SONARR -> SonarrPanel(
                         container = container,
@@ -224,6 +276,7 @@ fun ArrHubScreen(
                     )
                     else -> Unit
                 }
+            }
             }
         }
     }
@@ -1291,19 +1344,19 @@ private fun BazarrPanel(
                                 label = stringResource(R.string.arr_healthy),
                                 value = "${overview.healthyCount}/${overview.providers.size}",
                                 accent = if (overview.throttledCount == 0) SuccessGreen else WarningAmber,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                modifier = Modifier.weight(0.85f).fillMaxHeight(),
                             )
                             MetricPill(
                                 label = stringResource(R.string.arr_downloads_timeframe, selectedTimeFrame.label),
                                 value = "${overview.totalDownloads}",
                                 accent = PrimaryViolet,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                modifier = Modifier.weight(1.25f).fillMaxHeight(),
                             )
                             MetricPill(
                                 label = stringResource(R.string.arr_mov_ep),
                                 value = "${overview.totalMovies} / ${overview.totalEpisodes}",
                                 accent = SecondaryCyan,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                modifier = Modifier.weight(0.9f).fillMaxHeight(),
                             )
                         }
                     }

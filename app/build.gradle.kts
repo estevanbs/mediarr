@@ -4,6 +4,34 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.detekt)
+    alias(libs.plugins.pitest)
+}
+
+pitest {
+    pitestVersion.set("1.17.1")
+    targetClasses.set(
+        listOf(
+            "com.mediarr.app.core.model.ServerConfig*",
+            "com.mediarr.app.data.api.*",
+            "com.mediarr.app.data.offline.*",
+            "com.mediarr.app.ui.jellyfin.PlayerTrackHelperKt*",
+            "com.mediarr.app.ui.TopLevelNavHelperKt*",
+            "com.mediarr.app.ui.UiStateCache*",
+        )
+    )
+    excludedClasses.set(
+        listOf(
+            "*Companion*",
+            "*Serializer*",
+            "*DefaultImpls*",
+        )
+    )
+    targetTests.set(listOf("com.mediarr.app.*"))
+    threads.set(4)
+    outputFormats.set(listOf("HTML", "XML"))
+    timestampedReports.set(false)
+    mutators.set(listOf("DEFAULTS"))
+    avoidCallsTo.set(listOf("kotlin.jvm.internal", "android.util.Log"))
 }
 
 detekt {
@@ -21,8 +49,8 @@ android {
         applicationId = "com.mediarr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.5.1"
+        versionCode = 14
+        versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

@@ -21,6 +21,11 @@ data class ServerConfig(
     val useHttps: Boolean = false,
     val trustSelfSignedCerts: Boolean = false,
     val appLanguage: String = "system",
+    val preferredAudioLanguage: String = "",
+    val preferredSubtitleLanguage: String = "",
+    val subtitleSizeScale: Float = 1.15f,
+    val subtitleStyle: String = "box",
+    val wifiOnlyDownloads: Boolean = false,
     val services: Map<ServiceType, ServiceEndpointConfig> = defaultServices(),
 ) {
     fun serviceConfig(type: ServiceType): ServiceEndpointConfig {
@@ -73,6 +78,12 @@ data class ServerConfig(
         }
         return "$scheme://$hostPort"
     }
+
+    fun isServiceEnabled(type: ServiceType): Boolean = serviceConfig(type).enabled
+
+    fun enabledServices(): List<ServiceType> = ServiceType.entries.filter { isServiceEnabled(it) }
+
+    fun enabledArrServices(): List<ServiceType> = ServiceType.arrServices.filter { isServiceEnabled(it) }
 
     fun isConfigured(type: ServiceType): Boolean {
         val svc = serviceConfig(type)

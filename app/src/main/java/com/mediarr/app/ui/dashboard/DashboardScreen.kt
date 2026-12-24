@@ -1,5 +1,6 @@
 package com.mediarr.app.ui.dashboard
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,17 +21,21 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,17 +58,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
 import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.JellyseerrMediaResult
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceHealth
 import com.mediarr.app.core.model.ServiceStatus
@@ -86,6 +94,7 @@ import com.mediarr.app.ui.theme.SurfaceElevated
 import com.mediarr.app.ui.theme.TextSecondary
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,6 +106,8 @@ fun DashboardScreen(
     onNavigateToService: (ServiceType) -> Unit,
     onOpenWebUi: (ServiceType) -> Unit,
     onPlayJellyfinItem: (itemId: String, title: String) -> Unit,
+    onOpenJellyfinDetail: (itemId: String) -> Unit,
+    onOpenJellyseerrDetail: (mediaType: String, mediaId: Int) -> Unit,
     onOpenRemote: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -109,19 +120,91 @@ fun DashboardScreen(
     var healthMap by remember { mutableStateOf(cache.healthMap) }
     var resumeItems by remember { mutableStateOf(cache.dashboardResumeItems) }
     var transferSummary by remember { mutableStateOf(cache.dashboardTransferSummary) }
-    var isRefreshing by remember { mutableStateOf(false) }
+    var isPullRefreshing by remember { mutableStateOf(false) }
     var quickHostInput by remember(config.tailscaleHost) { mutableStateOf(config.tailscaleHost) }
+    var unifiedQuery by remember { mutableStateOf("") }
+    var isSearchingUnified by remember { mutableStateOf(false) }
+    var libraryMatches by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var seerrMatches by remember { mutableStateOf<List<JellyseerrMediaResult>>(emptyList()) }
 
-    fun refreshAll(showCheckingBadges: Boolean = false) {
+    val canSearchJellyfin = remember(config) {
+        val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
+        config.isConfigured(ServiceType.JELLYFIN) &&
+            jfCfg.userId.isNotBlank() &&
+            (jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank())
+    }
+    val canSearchJellyseerr = remember(config) { config.isConfigured(ServiceType.JELLYSEERR) }
+
+    suspend fun runUnifiedSearch(rawQuery: String) {
+        val q = rawQuery.trim()
+        if (q.length < 2) {
+            libraryMatches = emptyList()
+            seerrMatches = emptyList()
+            isSearchingUnified = false
+            return
+        }
+        isSearchingUnified = true
+        coroutineScope {
+            val jfDeferred = async {
+                if (canSearchJellyfin) {
+                    val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
+                    val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
+                    if (jfUrl != null) {
+                        (container.jellyfinApi.getLibraryItems(jfUrl, jfCfg, jfCfg.userId, searchTerm = q, limit = 6) as? ApiResult.Success)
+                            ?.data
+                            ?.filter { it.type.equals("Movie", ignoreCase = true) || it.type.equals("Series", ignoreCase = true) }
+                            .orEmpty()
+                    } else {
+                        emptyList()
+                    }
+                } else {
+                    emptyList()
+                }
+            }
+            val seerrDeferred = async {
+                if (canSearchJellyseerr) {
+                    val seerrUrl = config.resolveBaseUrl(ServiceType.JELLYSEERR)
+                    val seerrCfg = config.serviceConfig(ServiceType.JELLYSEERR)
+                    if (seerrUrl != null) {
+                        (container.jellyseerrApi.search(seerrUrl, seerrCfg, q) as? ApiResult.Success)
+                            ?.data
+                            ?.results
+                            ?.filter { it.mediaType == "movie" || it.mediaType == "tv" }
+                            ?.take(6)
+                            .orEmpty()
+                    } else {
+                        emptyList()
+                    }
+                } else {
+                    emptyList()
+                }
+            }
+            libraryMatches = jfDeferred.await()
+            seerrMatches = seerrDeferred.await()
+        }
+        isSearchingUnified = false
+    }
+
+    LaunchedEffect(unifiedQuery, canSearchJellyfin, canSearchJellyseerr) {
+        if (unifiedQuery.trim().length < 2) {
+            libraryMatches = emptyList()
+            seerrMatches = emptyList()
+            isSearchingUnified = false
+        } else {
+            delay(400L)
+            runUnifiedSearch(unifiedQuery)
+        }
+    }
+
+    fun refreshAll(showCheckingBadges: Boolean = false, userPull: Boolean = false) {
         scope.launch {
-            isRefreshing = true
+            if (userPull) isPullRefreshing = true
             val tsStatus = container.tailscaleMonitor.checkStatus()
             tailscaleStatus = tsStatus
             cache.tailscaleStatus = tsStatus
 
             if (showCheckingBadges || healthMap.isEmpty()) {
-                healthMap = ServiceType.entries
-                    .filter { config.serviceConfig(it).enabled || it.defaultEnabled }
+                healthMap = config.enabledServices()
                     .associateWith { ServiceHealth(it, ServiceStatus.CHECKING) }
             }
 
@@ -165,7 +248,7 @@ fun DashboardScreen(
                 transferSummary = nextTransfer
                 cache.dashboardTransferSummary = nextTransfer
             }
-            isRefreshing = false
+            isPullRefreshing = false
         }
     }
 
@@ -180,22 +263,13 @@ fun DashboardScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
+                        Image(
+                            painter = painterResource(R.drawable.ic_mediarr_logo),
+                            contentDescription = null,
                             modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(
-                                    Brush.linearGradient(listOf(PrimaryViolet, SecondaryCyan))
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp)),
+                        )
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
@@ -212,15 +286,12 @@ fun DashboardScreen(
                 },
                 actions = {
                     val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
-                    if (config.resolveBaseUrl(ServiceType.JELLYFIN) != null &&
+                    if (config.isConfigured(ServiceType.JELLYFIN) &&
                         (jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank())
                     ) {
                         IconButton(onClick = onOpenRemote) {
-                            Icon(Icons.Rounded.Cast, contentDescription = "Jellyfin Remote Control")
+                            Icon(Icons.Rounded.SettingsRemote, contentDescription = "Jellyfin Remote Control")
                         }
-                    }
-                    IconButton(onClick = { refreshAll(showCheckingBadges = true) }, enabled = !isRefreshing) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh dashboard")
                     }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Rounded.Settings, contentDescription = "Server Settings")
@@ -229,25 +300,77 @@ fun DashboardScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = isPullRefreshing,
+            onRefresh = { refreshAll(showCheckingBadges = true, userPull = true) },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item {
-                TailscaleBanner(
-                    status = tailscaleStatus,
-                    tailscaleHost = config.tailscaleHost,
-                    onRefresh = { refreshAll(showCheckingBadges = true) },
-                    onOpenTailscale = {
-                        container.tailscaleMonitor.buildOpenTailscaleIntent()?.let { intent ->
-                            runCatching { context.startActivity(intent) }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item {
+                    TailscaleBanner(
+                        status = tailscaleStatus,
+                        tailscaleHost = config.tailscaleHost,
+                        onOpenTailscale = {
+                            container.tailscaleMonitor.buildOpenTailscaleIntent()?.let { intent ->
+                                runCatching { context.startActivity(intent) }
+                            }
+                        },
+                    )
+                }
+
+                if (canSearchJellyfin || canSearchJellyseerr) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = unifiedQuery,
+                                onValueChange = { unifiedQuery = it },
+                                placeholder = { Text(stringResource(R.string.dashboard_search_placeholder)) },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (isSearchingUnified) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    } else if (unifiedQuery.isNotEmpty()) {
+                                        IconButton(onClick = { unifiedQuery = "" }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close))
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = { scope.launch { runUnifiedSearch(unifiedQuery) } },
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            if (unifiedQuery.trim().length >= 2 && !isSearchingUnified) {
+                                val jfBaseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN).orEmpty()
+                                UnifiedSearchResultsCard(
+                                    libraryMatches = libraryMatches,
+                                    seerrMatches = seerrMatches,
+                                    jellyfinPosterUrl = { itemId ->
+                                        container.jellyfinApi.buildPrimaryImageUrl(jfBaseUrl, itemId, 200)
+                                    },
+                                    onOpenLibraryItem = { id ->
+                                        unifiedQuery = ""
+                                        onOpenJellyfinDetail(id)
+                                    },
+                                    onOpenSeerrItem = { type, id ->
+                                        unifiedQuery = ""
+                                        onOpenJellyseerrDetail(type, id)
+                                    },
+                                )
+                            }
                         }
-                    },
-                )
-            }
+                    }
+                }
 
             if (config.tailscaleHost.isBlank()) {
                 item {
@@ -267,7 +390,7 @@ fun DashboardScreen(
                 }
             }
 
-            if (transferSummary != null) {
+            if (config.isServiceEnabled(ServiceType.DOWNLOADER) && transferSummary != null) {
                 item {
                     val summary = transferSummary!!
                     Card(
@@ -336,7 +459,7 @@ fun DashboardScreen(
                 }
             }
 
-            if (resumeItems.isNotEmpty()) {
+            if (config.isServiceEnabled(ServiceType.JELLYFIN) && resumeItems.isNotEmpty()) {
                 item {
                     val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN).orEmpty()
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -366,8 +489,32 @@ fun DashboardScreen(
                 )
             }
 
-            val visibleServices = ServiceType.entries.filter {
-                config.serviceConfig(it).enabled || it.defaultEnabled
+            val visibleServices = config.enabledServices()
+            if (visibleServices.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.dashboard_no_services_enabled),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                            )
+                            Button(onClick = onOpenSettings) {
+                                Text(stringResource(R.string.action_open_settings))
+                            }
+                        }
+                    }
+                }
             }
             val serviceRows = visibleServices.chunked(2)
             items(serviceRows) { rowServices ->
@@ -393,6 +540,7 @@ fun DashboardScreen(
             }
 
             item { Spacer(Modifier.height(16.dp)) }
+        }
         }
     }
 }
@@ -635,6 +783,122 @@ private fun ContinueWatchingCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnifiedSearchResultsCard(
+    libraryMatches: List<JellyfinItem>,
+    seerrMatches: List<JellyseerrMediaResult>,
+    jellyfinPosterUrl: (String) -> String,
+    onOpenLibraryItem: (String) -> Unit,
+    onOpenSeerrItem: (String, Int) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (libraryMatches.isEmpty() && seerrMatches.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.dashboard_search_no_results),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+            }
+            if (libraryMatches.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.dashboard_search_in_library),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = SuccessGreen,
+                )
+                libraryMatches.forEach { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onOpenLibraryItem(item.id) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        MediarrAsyncImage(
+                            model = jellyfinPosterUrl(item.id),
+                            contentDescription = item.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(36.dp)
+                                .height(52.dp)
+                                .clip(RoundedCornerShape(6.dp)),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = listOfNotNull(item.productionYear?.toString(), item.type).joinToString(" • "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+            if (seerrMatches.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.dashboard_search_on_jellyseerr),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = PrimaryViolet,
+                )
+                seerrMatches.forEach { res ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onOpenSeerrItem(res.mediaType, res.id) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        MediarrAsyncImage(
+                            model = res.tmdbPosterUrl,
+                            contentDescription = res.displayTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(36.dp)
+                                .height(52.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFF1F2937)),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = res.displayTitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val typeLabel = if (res.mediaType == "tv") "TV" else "Movie"
+                            val status = res.mediaInfo?.statusLabel
+                            Text(
+                                text = listOfNotNull(res.year, typeLabel, status).joinToString(" • "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

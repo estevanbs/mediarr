@@ -2,6 +2,7 @@ package com.mediarr.app.ui.jellyfin
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay30
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -68,6 +68,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,6 +126,7 @@ fun JellyfinRemoteScreen(
     var sessions by remember { mutableStateOf<List<JellyfinSessionInfo>>(emptyList()) }
     var selectedSessionId by remember(initialSessionId) { mutableStateOf(initialSessionId) }
     var isLoading by remember { mutableStateOf(true) }
+    var isPullRefreshing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     // Media streams for the active NowPlayingItem (for remote audio/subtitle track switching)
@@ -139,9 +141,13 @@ fun JellyfinRemoteScreen(
     var isAdjustingVolume by remember { mutableStateOf(false) }
     var volumeSliderValue by remember { mutableFloatStateOf(50f) }
 
-    fun refreshSessions(showSpinner: Boolean = false) {
-        if (baseUrl == null) return
+    fun refreshSessions(showSpinner: Boolean = false, userPull: Boolean = false) {
+        if (baseUrl == null) {
+            isPullRefreshing = false
+            return
+        }
         scope.launch {
+            if (userPull) isPullRefreshing = true
             if (showSpinner) isLoading = true
             when (val res = container.jellyfinApi.getControllableSessions(baseUrl, svcConfig, svcConfig.userId)) {
                 is ApiResult.Success -> {
@@ -156,6 +162,7 @@ fun JellyfinRemoteScreen(
                 is ApiResult.Error -> errorMessage = res.message
             }
             isLoading = false
+            isPullRefreshing = false
         }
     }
 
@@ -264,21 +271,21 @@ fun JellyfinRemoteScreen(
                         }
                     }
                 },
-                actions = {
-                    IconButton(onClick = { refreshSessions(showSpinner = true) }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh devices")
-                    }
-                },
             )
         },
     ) { padding ->
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = isPullRefreshing,
+            onRefresh = { refreshSessions(showSpinner = false, userPull = true) },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
             if (errorMessage != null) {
                 item {
                     ErrorBanner(message = errorMessage!!, onRetry = { refreshSessions(showSpinner = true) })
@@ -326,8 +333,6 @@ fun JellyfinRemoteScreen(
                                 color = TextSecondary,
                             )
                             OutlinedButton(onClick = { refreshSessions(showSpinner = true) }) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.remote_scan_devices))
                             }
                         }
@@ -754,6 +759,7 @@ fun JellyfinRemoteScreen(
                 }
             }
         }
+        }
     }
 
     if (showAudioDialog) {
@@ -768,16 +774,19 @@ fun JellyfinRemoteScreen(
                         .verticalScroll(rememberScrollState()),
                 ) {
                     audioTracks.forEach { track ->
+                        val onPick = {
+                            sendGeneral("SetAudioStreamIndex", mapOf("Index" to track.index.toString()))
+                            showAudioDialog = false
+                        }
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onPick),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(
                                 selected = playState?.audioStreamIndex == track.index,
-                                onClick = {
-                                    sendGeneral("SetAudioStreamIndex", mapOf("Index" to track.index.toString()))
-                                    showAudioDialog = false
-                                },
+                                onClick = onPick,
                             )
                             Text(
                                 text = track.displayTitle ?: track.title ?: track.language ?: "Track ${track.index}",
@@ -805,30 +814,36 @@ fun JellyfinRemoteScreen(
                         .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
+                    val onPickOff = {
+                        sendGeneral("SetSubtitleStreamIndex", mapOf("Index" to "-1"))
+                        showSubtitleDialog = false
+                    }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onPickOff),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
                             selected = playState?.subtitleStreamIndex == null || playState.subtitleStreamIndex == -1,
-                            onClick = {
-                                sendGeneral("SetSubtitleStreamIndex", mapOf("Index" to "-1"))
-                                showSubtitleDialog = false
-                            },
+                            onClick = onPickOff,
                         )
                         Text(stringResource(R.string.jellyfin_off))
                     }
                     subTracks.forEach { track ->
+                        val onPick = {
+                            sendGeneral("SetSubtitleStreamIndex", mapOf("Index" to track.index.toString()))
+                            showSubtitleDialog = false
+                        }
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onPick),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(
                                 selected = playState?.subtitleStreamIndex == track.index,
-                                onClick = {
-                                    sendGeneral("SetSubtitleStreamIndex", mapOf("Index" to track.index.toString()))
-                                    showSubtitleDialog = false
-                                },
+                                onClick = onPick,
                             )
                             Text(
                                 text = track.displayTitle ?: track.title ?: track.language ?: "Track ${track.index}",

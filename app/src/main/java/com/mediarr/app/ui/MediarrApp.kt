@@ -62,6 +62,7 @@ import com.mediarr.app.ui.jellyfin.JellyfinDetailScreen
 import com.mediarr.app.ui.jellyfin.JellyfinPlayerScreen
 import com.mediarr.app.ui.jellyfin.JellyfinRemoteScreen
 import com.mediarr.app.ui.jellyfin.JellyfinScreen
+import com.mediarr.app.ui.jellyseerr.JellyseerrDetailScreen
 import com.mediarr.app.ui.jellyseerr.JellyseerrScreen
 import com.mediarr.app.ui.settings.SettingsScreen
 import com.mediarr.app.ui.theme.ObsidianBg
@@ -155,16 +156,41 @@ private fun MediarrAppContent(
     config: ServerConfig,
 ) {
     val navController = rememberNavController()
-    var selectedArrService by remember { mutableStateOf(ServiceType.SONARR) }
+    val enabledArrServices = remember(config.services) { config.enabledArrServices() }
+    var selectedArrService by remember {
+        mutableStateOf(enabledArrServices.firstOrNull() ?: ServiceType.SONARR)
+    }
 
     LaunchedEffect(config.trustSelfSignedCerts) {
         container.updateTlsPolicy(config.trustSelfSignedCerts)
     }
 
+    LaunchedEffect(enabledArrServices) {
+        if (selectedArrService !in enabledArrServices && enabledArrServices.isNotEmpty()) {
+            selectedArrService = enabledArrServices.first()
+        }
+    }
+
+    val visibleRoutes = remember(config.services) { visibleTopLevelRoutes(config) }
+    val visibleTabs = remember(visibleRoutes) {
+        TopLevelTab.entries.filter { it.route in visibleRoutes }
+    }
+
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val topLevelRoutes = remember { TopLevelTab.entries.map { it.route }.toSet() }
-    val showBottomBar = currentRoute in topLevelRoutes
+    val showBottomBar = shouldShowBottomNav(currentRoute, topLevelRoutes, visibleRoutes)
+
+    LaunchedEffect(currentRoute, visibleRoutes) {
+        if (shouldRedirectDisabledTopLevel(currentRoute, topLevelRoutes, visibleRoutes)) {
+            navController.navigate(TopLevelTab.HOME.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    inclusive = false
+                }
+                launchSingleTop = true
+            }
+        }
+    }
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -212,7 +238,7 @@ private fun MediarrAppContent(
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar(containerColor = SurfaceDark) {
-                    TopLevelTab.entries.forEach { tab ->
+                    visibleTabs.forEach { tab ->
                         val selected = currentRoute == tab.route
                         val tabLabel = stringResource(tab.labelRes)
                         NavigationBarItem(
@@ -271,6 +297,10 @@ private fun MediarrAppContent(
                         onNavigateToService = ::navigateToService,
                         onOpenWebUi = ::openWebUi,
                         onPlayJellyfinItem = ::openPlayer,
+                        onOpenJellyfinDetail = { itemId -> navController.navigate("jellyfin_detail/$itemId") },
+                        onOpenJellyseerrDetail = { mediaType, mediaId ->
+                            navController.navigate("jellyseerr_detail/$mediaType/$mediaId")
+                        },
                         onOpenRemote = { openRemote() },
                     )
                 }
@@ -354,6 +384,27 @@ private fun MediarrAppContent(
                         config = config,
                         onOpenSettings = { navController.navigate("settings") },
                         onOpenWebUi = { openWebUi(ServiceType.JELLYSEERR) },
+                        onOpenDetail = { mediaType, mediaId ->
+                            navController.navigate("jellyseerr_detail/$mediaType/$mediaId")
+                        },
+                    )
+                }
+
+                composable(
+                    route = "jellyseerr_detail/{mediaType}/{mediaId}",
+                    arguments = listOf(
+                        navArgument("mediaType") { type = NavType.StringType },
+                        navArgument("mediaId") { type = NavType.IntType },
+                    ),
+                ) { entry ->
+                    val mediaType = entry.arguments?.getString("mediaType") ?: "movie"
+                    val mediaId = entry.arguments?.getInt("mediaId") ?: 0
+                    JellyseerrDetailScreen(
+                        container = container,
+                        config = config,
+                        mediaType = mediaType,
+                        mediaId = mediaId,
+                        onBack = { navController.popBackStack() },
                     )
                 }
 

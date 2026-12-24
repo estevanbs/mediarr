@@ -146,4 +146,60 @@ class OfflineDownloadManagerTest {
         assertFalse(File(completed.localPosterPath!!).exists())
         assertFalse(File(completed.localSubtitlePath!!).exists())
     }
+
+    @Test
+    fun downloadsMultipleSubtitlesAndSupportsSeasonBatchDownload() {
+        val storageDir = tempFolder.newFolder("offline_batch_multi_sub")
+        val videoBytes = ByteArray(8 * 1024) { 0x2B }
+        val vttPt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nOlá\n".toByteArray()
+        val vttEn = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n".toByteArray()
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.contains("/PlaybackInfo") -> MockResponse().setBody(
+                        """{"MediaSources":[{"Id":"src1","MediaStreams":[
+                            {"Index":2,"Type":"Subtitle","Language":"por","DisplayTitle":"Portuguese","IsExternal":true,"IsTextSubtitleStream":true},
+                            {"Index":3,"Type":"Subtitle","Language":"eng","DisplayTitle":"English","IsExternal":true,"IsTextSubtitleStream":true}
+                        ]}]}"""
+                    )
+                    path.contains("/Images/Primary") -> MockResponse().setResponseCode(404)
+                    path.contains("/Subtitles/2/0/Stream.vtt") -> MockResponse().setBody(Buffer().write(vttPt))
+                    path.contains("/Subtitles/3/0/Stream.vtt") -> MockResponse().setBody(Buffer().write(vttEn))
+                    path.contains("/Videos/") -> MockResponse().setBody(Buffer().write(videoBytes))
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val api = JellyfinApiClient({ okHttp })
+        val manager = OfflineDownloadManager(storageDir, { okHttp }, api)
+        val cfg = ServiceEndpointConfig(port = 8096, accessToken = "tok", userId = "usr1")
+        val ep1 = JellyfinItem(id = "s1e1", name = "Ep 1", type = "Episode", seriesName = "Show", parentIndexNumber = 1, indexNumber = 1)
+        val ep2 = JellyfinItem(id = "s1e2", name = "Ep 2", type = "Episode", seriesName = "Show", parentIndexNumber = 1, indexNumber = 2)
+
+        val started = manager.startBatchDownload(baseUrl, cfg, listOf(ep1, ep2), preferredSubLang = "eng")
+        assertEquals(2, started)
+
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline) {
+            if (manager.completedList().size == 2) break
+            Thread.sleep(50L)
+        }
+        assertEquals(2, manager.completedList().size)
+
+        // Calling batch download again skips already-completed items
+        assertEquals(0, manager.startBatchDownload(baseUrl, cfg, listOf(ep1, ep2)))
+
+        val entry = manager.getEntry("s1e1")!!
+        val subs = entry.effectiveSubtitles()
+        assertEquals(2, subs.size)
+        assertEquals("eng", subs[0].language)
+        assertEquals("por", subs[1].language)
+        assertTrue(subs.all { File(it.path).exists() })
+
+        manager.cancelOrDelete("s1e1")
+        assertTrue(subs.none { File(it.path).exists() })
+    }
 }

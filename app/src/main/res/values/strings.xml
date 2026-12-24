@@ -45,7 +45,7 @@
     <string name="tailscale_no_host">No Tailscale server host configured yet</string>
     <string name="tailscale_connect_button">Connect</string>
     <string name="quick_setup_title">Quick Tailscale Setup</string>
-    <string name="quick_setup_desc">Enter your server\'s Tailscale IP (100.x.y.z) or MagicDNS name once to auto-configure all 7 services on their default ports.</string>
+    <string name="quick_setup_desc">Enter your server\'s Tailscale IP (100.x.y.z) or MagicDNS name once to auto-configure your enabled services on their default ports.</string>
     <string name="tailscale_host_label">Tailscale IP or MagicDNS</string>
     <string name="tailscale_host_placeholder">e.g. 100.90.12.34 or homeserver</string>
     <string name="quick_setup_save_host">Save Host</string>
@@ -56,6 +56,7 @@
     <string name="dashboard_open_jellyfin">Open Jellyfin</string>
     <string name="dashboard_server_stack">Server Stack</string>
     <string name="dashboard_not_configured">Not configured</string>
+    <string name="dashboard_no_services_enabled">All services are disabled. Enable the services you use in Settings to show them here.</string>
 
     <!-- Settings -->
     <string name="settings_title">Server &amp; Tailscale Settings</string>
@@ -139,7 +140,15 @@
     <string name="seerr_search_placeholder">Search movies &amp; TV shows to request…</string>
     <string name="seerr_request">Request</string>
     <string name="seerr_request_title">Request %1$s</string>
-    <string name="seerr_request_4k">Request 4K quality</string>
+    <string name="seerr_request_server">Server</string>
+    <string name="seerr_request_profile">Quality Profile</string>
+    <string name="seerr_request_root_folder">Root Folder</string>
+    <string name="seerr_request_seasons">Seasons</string>
+    <string name="seerr_request_all_seasons">All Seasons</string>
+    <string name="seerr_request_no_options">Using default Jellyseerr server settings.</string>
+    <string name="seerr_watch_trailer">Watch Trailer</string>
+    <string name="seerr_cast">Cast</string>
+    <string name="seerr_seasons_count">%1$d seasons</string>
     <string name="seerr_submit_request">Submit Request</string>
     <string name="seerr_approve">Approve</string>
     <string name="seerr_decline">Decline</string>
@@ -155,6 +164,7 @@
 
     <!-- *arr Stack -->
     <string name="arr_hub_title">*arr Stack • %1$s</string>
+    <string name="arr_no_services_enabled">No *arr services are enabled. Enable Sonarr, Radarr, Bazarr, Prowlarr, or Lingarr in Settings.</string>
     <string name="arr_filter_shows">Filter %1$d shows…</string>
     <string name="arr_filter_movies">Filter %1$d movies…</string>
     <string name="arr_airs_date">Airs %1$s</string>
@@ -204,6 +214,7 @@
     <string name="player_not_authenticated">Jellyfin is not authenticated</string>
     <string name="player_no_source">No playable media source returned by Jellyfin</string>
     <string name="player_speed">Playback Speed</string>
+    <string name="player_audio">Audio</string>
     <string name="player_rotate">Rotate Screen</string>
     <string name="player_pip">Picture-in-Picture</string>
     <string name="player_next_episode">Next Episode</string>
@@ -211,8 +222,10 @@
     <string name="offline_tab_label">Offline (%1$d)</string>
     <string name="offline_library_header">Offline Downloads (%1$s)</string>
     <string name="offline_download_button">Download for Offline</string>
+    <string name="offline_download_button_size">Download for Offline (%1$s)</string>
     <string name="offline_saved_size">Saved Offline (%1$s)</string>
     <string name="offline_downloading_pct">Downloading %1$d%%…</string>
+    <string name="offline_downloading_pct_size">Downloading %1$d%% • %2$s / %3$s</string>
     <string name="offline_failed">Download failed</string>
     <string name="offline_empty_hint">No offline videos yet. Open any movie or episode and tap Download to watch without Tailscale or internet.</string>
     <string name="offline_download_started">Downloading %1$s for offline viewing…</string>
@@ -224,7 +237,7 @@
     <string name="settings_download_client_type">Download Client Type</string>
     <string name="settings_sign_in_local">Sign In with Local Account</string>
     <string name="settings_or_local_login">Or sign in with local email/password:</string>
-    <string name="settings_optional_disabled">Optional — enable to show on Dashboard &amp; *arr</string>
+    <string name="settings_service_disabled_hint">Disabled — hidden from Home &amp; navigation</string>
 
     <!-- Lingarr -->
     <string name="lingarr_files_translated">Files</string>
@@ -271,6 +284,7 @@
     <string name="msg_config_copied">Config JSON copied to clipboard</string>
     <string name="msg_config_imported">Configuration imported</string>
     <string name="msg_services_online">%1$d / %2$d services online</string>
+    <string name="msg_no_services_enabled">No services enabled to test</string>
     <string name="msg_seerr_requested">Requested %1$s!</string>
     <string name="msg_seerr_approved">Request #%1$d approved</string>
     <string name="msg_seerr_declined">Request #%1$d declined</string>
@@ -280,4 +294,37 @@
     <string name="msg_downloads_added">Added to %1$s</string>
     <string name="msg_downloads_removed">Removed %1$s</string>
     <string name="msg_remote_failed">Remote command failed: %1$s</string>
+
+    <!-- v1.6.0 Features -->
+    <string name="player_sub_appearance">Subtitle Appearance</string>
+    <string name="player_sub_size_small">Small</string>
+    <string name="player_sub_size_medium">Medium</string>
+    <string name="player_sub_size_large">Large</string>
+    <string name="player_sub_style_box">Box</string>
+    <string name="player_sub_style_outline">Outline</string>
+    <string name="player_skip_intro">Skip Intro</string>
+    <string name="player_next_episode_countdown">Next episode in %1$ds</string>
+    <string name="player_play_now">Play Now</string>
+    <string name="sub_action_bazarr">Search Bazarr</string>
+    <string name="sub_action_lingarr">Translate (Lingarr)</string>
+    <string name="sub_action_searching">Working…</string>
+    <string name="sub_bazarr_triggered">Bazarr subtitle search triggered for %1$s</string>
+    <string name="sub_bazarr_wanted_fallback">Triggered Bazarr wanted subtitles scan</string>
+    <string name="sub_lingarr_not_found">Not found in Lingarr library yet</string>
+    <string name="jellyfin_mark_watched">Mark as watched</string>
+    <string name="jellyfin_mark_unwatched">Mark as unwatched</string>
+    <string name="jellyfin_marked_watched">Marked as watched</string>
+    <string name="jellyfin_marked_unwatched">Marked as unwatched</string>
+    <string name="jellyfin_cast_section">Cast</string>
+    <string name="offline_download_season">Download Season</string>
+    <string name="offline_download_season_size">Download Season (%1$s)</string>
+    <string name="offline_season_all_saved">Season saved offline</string>
+    <string name="offline_season_started">Downloading %1$d episodes for offline viewing…</string>
+    <string name="offline_wifi_only_blocked">Wi-Fi only downloads enabled. Connect to Wi-Fi or change in Settings.</string>
+    <string name="settings_wifi_only_downloads">Download on Wi-Fi only</string>
+    <string name="settings_wifi_only_downloads_desc">Prevent offline media downloads over metered cellular connections</string>
+    <string name="dashboard_search_placeholder">Search library or request…</string>
+    <string name="dashboard_search_in_library">In Your Library</string>
+    <string name="dashboard_search_on_jellyseerr">Request on Jellyseerr</string>
+    <string name="dashboard_search_no_results">No matches found across your stack.</string>
 </resources>

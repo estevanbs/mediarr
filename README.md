@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/logo.svg" width="92" height="92" alt="Mediarr Logo" />
+
 # Mediarr
 
 **One native Android app for your entire self-hosted media & `*arr` stack over Tailscale.**
@@ -24,12 +26,15 @@ Managing a self-hosted media server from a phone usually means juggling 5–8 di
 
 ## Highlights
 
+- **Fully Modular Stack** — Every service is optional. Disable any app you don't run in Settings and Mediarr automatically hides its Dashboard card, health checks, and bottom navigation tab.
+- **Unified Cross-Stack Search** — Search right from the Home screen to jump straight into movies/shows already in your Jellyfin library or open **Jellyseerr** details to request missing titles.
 - **Tailscale-First Connectivity** — Enter your Tailscale IP (`100.x.y.z`) or MagicDNS hostname once to auto-wire every service on its default port, with live VPN tunnel detection, per-service latency badges, and optional custom reverse-proxy / self-signed HTTPS support.
-- **Built-In Media3 ExoPlayer** — Direct Play with automatic HLS transcoding fallback, software decoder fallback, immersive fullscreen landscape rotation, Picture-in-Picture (PiP), vertical brightness/volume swipe gestures, playback speed selector, subtitle track picker, and Next Episode overlay.
-- **Offline Downloads** — Download movies and TV episodes (along with poster art and WebVTT subtitles) straight to your phone with live progress, instant in-flight cancellation, and full offline playback without internet or Tailscale.
+- **Built-In Media3 ExoPlayer** — Direct Play with automatic HLS transcoding fallback, software decoder fallback, immersive fullscreen landscape rotation, Picture-in-Picture (PiP), vertical brightness/volume swipe gestures, playback speed selector, remembered audio & subtitle preferences, customizable subtitle size & style (`Box` / `Outline`), **Skip Intro** detection, **Auto-Play Next Episode** countdown, and in-player **Bazarr** / **Lingarr** subtitle actions.
+- **Offline Downloads** — Download movies, episodes, or **entire TV seasons** (with poster art and multi-track WebVTT subtitles) straight to your phone with file size indicators, Wi-Fi-only guard, live progress, instant in-flight cancellation, and full offline playback without internet or Tailscale.
+- **Richer Media Details & Requests** — Jellyfin detail screens feature taglines, stream badges (`4K` / `HEVC` / `5.1` / `CC`), actor cast carousels, and one-tap **Watched / Unwatched** toggles; Jellyseerr detail screens show ratings, cast, YouTube trailers, and your real Radarr/Sonarr servers, quality profiles, root folders, and TV season selectors.
 - **Jellyfin Remote Control & Cast** — Control other Jellyfin devices (TV, web browser, Android TV) via `/Sessions`: play/pause, seek bar, volume, audio & subtitle track switching, D-Pad navigation, and one-tap **Cast** from any title or episode.
 - **Deep `*arr` Controls** — Monitored toggle, interactive release search & manual grab, queue deletion with blocklist option, Bazarr provider throttling & usage analytics (7d/30d/90d/1y) with one-tap reset, Prowlarr cross-indexer search, and opt-in **Lingarr** AI subtitle translation.
-- **Instant Load & Offline Disk Cache** — Disk-persisted UI cache hydrates Dashboard, Jellyfin libraries, Jellyseerr feeds, and `*arr` lists immediately on cold start with shimmer placeholders and directional tab transitions.
+- **Instant Load, Pull-to-Refresh & Disk Cache** — Disk-persisted UI cache hydrates Dashboard, Jellyfin libraries, Jellyseerr feeds, and `*arr` lists immediately on cold start with shimmer placeholders, directional tab transitions, and native pull-to-refresh across every screen.
 - **Multilingual UI (`en` & `pt-BR`)** — Full English and Brazilian Portuguese localization with an instant in-app language switcher (no app restart required).
 - **Backup & Restore** — Export or import your full server configuration as JSON in one tap.
 
@@ -117,7 +122,7 @@ app/src/main/java/com/mediarr/app/
 - **Networking & Serialization**: OkHttp 4, Kotlinx Serialization, Coil 2
 - **Video Playback**: AndroidX Media3 ExoPlayer (Direct Play, HLS, OkHttp DataSource)
 - **Persistence**: Jetpack DataStore Preferences + lightweight JSON disk cache
-- **Quality & CI**: Detekt, Android Lint, JUnit 4 + OkHttp `MockWebServer`, GitHub Actions
+- **Quality & CI**: Detekt, Android Lint, JUnit 4 + OkHttp `MockWebServer`, PITest mutation testing (`./gradlew pitestDebug`), GitHub Actions
 
 ---
 

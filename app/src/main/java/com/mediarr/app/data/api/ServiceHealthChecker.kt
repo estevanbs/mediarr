@@ -20,8 +20,7 @@ class ServiceHealthChecker(
 ) {
 
     suspend fun checkAll(config: ServerConfig): Map<ServiceType, ServiceHealth> = coroutineScope {
-        ServiceType.entries
-            .filter { config.serviceConfig(it).enabled || it.defaultEnabled }
+        config.enabledServices()
             .map { service ->
                 async { service to checkOne(config, service) }
             }.awaitAll().toMap()

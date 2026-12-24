@@ -1,8 +1,11 @@
 package com.mediarr.app.data.offline
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Environment
 import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.JellyfinMediaStream
 import com.mediarr.app.core.model.ServiceEndpointConfig
 import com.mediarr.app.data.api.ApiJson
 import com.mediarr.app.data.api.ApiResult
@@ -34,6 +37,13 @@ enum class OfflineDownloadStatus {
 }
 
 @Serializable
+data class OfflineSubtitleFile(
+    val path: String,
+    val label: String,
+    val language: String = "",
+)
+
+@Serializable
 data class OfflineMediaEntry(
     val itemId: String,
     val title: String,
@@ -48,6 +58,7 @@ data class OfflineMediaEntry(
     val localPosterPath: String? = null,
     val localSubtitlePath: String? = null,
     val localSubtitleLabel: String? = null,
+    val localSubtitles: List<OfflineSubtitleFile> = emptyList(),
     val totalBytes: Long = 0L,
     val downloadedBytes: Long = 0L,
     val status: OfflineDownloadStatus = OfflineDownloadStatus.DOWNLOADING,
@@ -60,6 +71,22 @@ data class OfflineMediaEntry(
             totalBytes > 0L -> (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
             else -> 0f
         }
+
+    fun effectiveSubtitles(): List<OfflineSubtitleFile> {
+        val multi = localSubtitles.filter { File(it.path).exists() }
+        if (multi.isNotEmpty()) return multi
+        val single = localSubtitlePath?.takeIf { it.isNotBlank() && File(it).exists() } ?: return emptyList()
+        return listOf(OfflineSubtitleFile(path = single, label = localSubtitleLabel ?: "Subtitle"))
+    }
+}
+
+fun isOnUnmeteredNetwork(context: Context): Boolean {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+    val network = cm.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(network) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
 }
 
 class OfflineDownloadManager internal constructor(
@@ -116,6 +143,7 @@ class OfflineDownloadManager internal constructor(
         baseUrl: String,
         svcConfig: ServiceEndpointConfig,
         item: JellyfinItem,
+        preferredSubLang: String = "",
     ) {
         if (activeJobs[item.id]?.isActive == true) return
         val token = svcConfig.accessToken.ifBlank { svcConfig.apiKey }.trim()
@@ -125,7 +153,6 @@ class OfflineDownloadManager internal constructor(
         val safeId = sanitizeItemId(item.id)
         val videoFile = File(storageDir, "$safeId.mkv")
         val posterFile = File(storageDir, "$safeId.jpg")
-        val subtitleFile = File(storageDir, "$safeId.vtt")
 
         val subtitleText = if (item.seriesName != null) {
             "S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} • ${item.name}"
@@ -144,6 +171,7 @@ class OfflineDownloadManager internal constructor(
             productionYear = item.productionYear,
             runTimeTicks = item.runTimeTicks,
             localVideoPath = videoFile.absolutePath,
+            totalBytes = item.primaryFileSizeBytes ?: 0L,
             status = OfflineDownloadStatus.DOWNLOADING,
             downloadedAtMs = System.currentTimeMillis(),
         )
@@ -164,24 +192,32 @@ class OfflineDownloadManager internal constructor(
                     target = posterFile,
                 )
 
-                // Best-effort default/Portuguese/English VTT subtitle download
-                val subStream = source.mediaStreams
-                    .filter { it.type.equals("Subtitle", ignoreCase = true) }
-                    .let { subs ->
-                        subs.firstOrNull { it.isDefault }
-                            ?: subs.firstOrNull { it.language?.startsWith("p", ignoreCase = true) == true }
-                            ?: subs.firstOrNull { it.language?.startsWith("e", ignoreCase = true) == true }
-                            ?: subs.firstOrNull()
-                    }
-                val savedSub = if (subStream != null) {
-                    downloadOptionalFile(
-                        url = jellyfinApi.buildSubtitleVttUrl(baseUrl, item.id, source.id, subStream.index, token),
+                val expectedSize = source.size?.takeIf { it > 0L } ?: item.primaryFileSizeBytes ?: 0L
+
+                // Best-effort multi-subtitle download (up to 3 text tracks, preferring external over embedded)
+                val subCandidates = selectSubtitleStreamsForOffline(
+                    streams = source.mediaStreams,
+                    preferredSubLang = preferredSubLang,
+                    maxTracks = 3,
+                )
+                val savedSubs = subCandidates.mapIndexedNotNull { idx, stream ->
+                    val target = File(storageDir, "${safeId}_sub_$idx.vtt")
+                    val path = downloadOptionalFile(
+                        url = jellyfinApi.buildSubtitleVttUrl(baseUrl, item.id, source.id, stream.index, token),
                         authHeader = authHeader,
-                        target = subtitleFile,
+                        target = target,
                     )
-                } else {
-                    null
+                    if (path != null) {
+                        OfflineSubtitleFile(
+                            path = path,
+                            label = stream.displayTitle ?: stream.title ?: stream.language ?: "Subtitle ${idx + 1}",
+                            language = stream.language.orEmpty(),
+                        )
+                    } else {
+                        null
+                    }
                 }
+                val primarySub = savedSubs.firstOrNull()
 
                 // Stream the actual media file to local app storage
                 val streamUrl = jellyfinApi.buildDirectStreamUrl(baseUrl, item.id, source.id, token)
@@ -202,7 +238,7 @@ class OfflineDownloadManager internal constructor(
                         error("HTTP ${resp.code} while downloading media")
                     }
                     val body = resp.body ?: error("Empty response body")
-                    val contentLength = body.contentLength().coerceAtLeast(0L)
+                    val contentLength = body.contentLength().takeIf { it > 0L } ?: expectedSize
                     var copied = 0L
                     var lastEmit = 0L
 
@@ -222,8 +258,9 @@ class OfflineDownloadManager internal constructor(
                                     upsertEntry(
                                         initial.copy(
                                             localPosterPath = savedPoster,
-                                            localSubtitlePath = savedSub,
-                                            localSubtitleLabel = subStream?.displayTitle ?: subStream?.language,
+                                            localSubtitlePath = primarySub?.path,
+                                            localSubtitleLabel = primarySub?.label,
+                                            localSubtitles = savedSubs,
                                             totalBytes = contentLength,
                                             downloadedBytes = copied,
                                             status = OfflineDownloadStatus.DOWNLOADING,
@@ -245,8 +282,9 @@ class OfflineDownloadManager internal constructor(
                     upsertEntry(
                         initial.copy(
                             localPosterPath = savedPoster,
-                            localSubtitlePath = savedSub,
-                            localSubtitleLabel = subStream?.displayTitle ?: subStream?.language,
+                            localSubtitlePath = primarySub?.path,
+                            localSubtitleLabel = primarySub?.label,
+                            localSubtitles = savedSubs,
                             totalBytes = finalSize,
                             downloadedBytes = finalSize,
                             status = OfflineDownloadStatus.COMPLETED,
@@ -280,6 +318,27 @@ class OfflineDownloadManager internal constructor(
         activeJobs[item.id] = job
     }
 
+    fun startBatchDownload(
+        baseUrl: String,
+        svcConfig: ServiceEndpointConfig,
+        items: List<JellyfinItem>,
+        preferredSubLang: String = "",
+    ): Int {
+        var started = 0
+        items.forEach { item ->
+            val current = _downloads.value[item.id]
+            val alreadyDone = current?.status == OfflineDownloadStatus.COMPLETED &&
+                File(current.localVideoPath).exists()
+            val alreadyRunning = current?.status == OfflineDownloadStatus.DOWNLOADING ||
+                activeJobs[item.id]?.isActive == true
+            if (!alreadyDone && !alreadyRunning) {
+                startDownload(baseUrl, svcConfig, item, preferredSubLang)
+                started++
+            }
+        }
+        return started
+    }
+
     fun cancelOrDelete(itemId: String) {
         cancelledIds.add(itemId)
         activeCalls.remove(itemId)?.cancel()
@@ -289,6 +348,7 @@ class OfflineDownloadManager internal constructor(
             runCatching { File(existing.localVideoPath).delete() }
             existing.localPosterPath?.let { runCatching { File(it).delete() } }
             existing.localSubtitlePath?.let { runCatching { File(it).delete() } }
+            existing.localSubtitles.forEach { sub -> runCatching { File(sub.path).delete() } }
         }
         cleanupFiles(sanitizeItemId(itemId))
         removeEntry(itemId)
@@ -306,6 +366,47 @@ class OfflineDownloadManager internal constructor(
         runCatching { File(storageDir, "$safeId.mkv").delete() }
         runCatching { File(storageDir, "$safeId.jpg").delete() }
         runCatching { File(storageDir, "$safeId.vtt").delete() }
+        runCatching {
+            storageDir.listFiles { _, name ->
+                name.startsWith("${safeId}_sub_") && name.endsWith(".vtt")
+            }?.forEach { it.delete() }
+        }
+    }
+
+    internal fun selectSubtitleStreamsForOffline(
+        streams: List<JellyfinMediaStream>,
+        preferredSubLang: String = "",
+        maxTracks: Int = 3,
+    ): List<JellyfinMediaStream> {
+        val textSubs = streams.filter { it.type.equals("Subtitle", ignoreCase = true) && it.isTextSubtitleStream }
+        if (textSubs.isEmpty()) return emptyList()
+        val pool = textSubs.filter { it.isExternal }.ifEmpty { textSubs }
+        val pref = preferredSubLang.trim().lowercase()
+        val ranked = pool.sortedWith(
+            compareBy<JellyfinMediaStream> { sub ->
+                val lang = sub.language?.trim()?.lowercase().orEmpty()
+                when {
+                    pref.isNotEmpty() && pref != "off" && lang.startsWith(pref.substringBefore('-')) -> 0
+                    lang.startsWith("pt") || lang.startsWith("por") || lang == "pob" -> 1
+                    lang.startsWith("en") -> 2
+                    sub.isDefault -> 3
+                    else -> 4
+                }
+            }.thenBy { it.isForced }
+                .thenBy { !it.isDefault }
+                .thenBy { it.index }
+        )
+        val picked = mutableListOf<JellyfinMediaStream>()
+        val seenKeys = mutableSetOf<String>()
+        for (sub in ranked) {
+            if (picked.size >= maxTracks) break
+            val langKey = (sub.language?.trim()?.lowercase()?.take(3) ?: "track_${sub.index}") +
+                if (sub.isForced) "_forced" else ""
+            if (seenKeys.add(langKey)) {
+                picked.add(sub)
+            }
+        }
+        return picked
     }
 
     private fun downloadOptionalFile(url: String, authHeader: String, target: File): String? {

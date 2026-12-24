@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Subtitles
@@ -38,7 +37,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -139,7 +137,6 @@ fun StatusBadge(
 fun TailscaleBanner(
     status: TailscaleStatus,
     tailscaleHost: String,
-    onRefresh: () -> Unit,
     onOpenTailscale: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -210,13 +207,6 @@ fun TailscaleBanner(
                         softWrap = false,
                     )
                 }
-            }
-            IconButton(onClick = onRefresh) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh status",
-                    tint = TextSecondary,
-                )
             }
         }
     }
