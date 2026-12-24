@@ -46,9 +46,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mediarr.app.R
 import com.mediarr.app.core.model.ServiceStatus
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.core.model.TailscaleStatus
@@ -79,13 +81,14 @@ fun ServiceStatus.color(): Color = when (this) {
     ServiceStatus.UNCONFIGURED, ServiceStatus.UNKNOWN -> TextSecondary
 }
 
-fun ServiceStatus.label(): String = when (this) {
-    ServiceStatus.ONLINE -> "Online"
-    ServiceStatus.AUTH_ERROR -> "Auth Needed"
-    ServiceStatus.UNREACHABLE -> "Offline"
-    ServiceStatus.CHECKING -> "Checking..."
-    ServiceStatus.UNCONFIGURED -> "Not Set"
-    ServiceStatus.UNKNOWN -> "Idle"
+@Composable
+fun ServiceStatus.localizedLabel(): String = when (this) {
+    ServiceStatus.ONLINE -> stringResource(R.string.status_online)
+    ServiceStatus.AUTH_ERROR -> stringResource(R.string.status_auth_needed)
+    ServiceStatus.UNREACHABLE -> stringResource(R.string.status_offline)
+    ServiceStatus.CHECKING -> stringResource(R.string.status_checking)
+    ServiceStatus.UNCONFIGURED -> stringResource(R.string.status_not_set)
+    ServiceStatus.UNKNOWN -> stringResource(R.string.status_idle)
 }
 
 @Composable
@@ -119,7 +122,7 @@ fun StatusBadge(
                 )
             }
             Text(
-                text = status.label(),
+                text = status.localizedLabel(),
                 style = MaterialTheme.typography.labelSmall,
                 color = dotColor,
                 maxLines = 1,
@@ -165,8 +168,14 @@ fun TailscaleBanner(
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
+                val statusTitle = when {
+                    status.isTailscaleIpDetected && status.tailscaleIp != null ->
+                        stringResource(R.string.tailscale_connected, status.tailscaleIp)
+                    status.isVpnActive -> stringResource(R.string.tailscale_vpn_active)
+                    else -> stringResource(R.string.tailscale_not_detected)
+                }
                 Text(
-                    text = status.label,
+                    text = statusTitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -174,9 +183,9 @@ fun TailscaleBanner(
                 )
                 Text(
                     text = if (tailscaleHost.isNotBlank()) {
-                        "Server: $tailscaleHost"
+                        stringResource(R.string.tailscale_server_label, tailscaleHost)
                     } else {
-                        "No Tailscale server host configured yet"
+                        stringResource(R.string.tailscale_no_host)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
@@ -189,7 +198,7 @@ fun TailscaleBanner(
                     onClick = onOpenTailscale,
                     modifier = Modifier.height(34.dp),
                 ) {
-                    Text("Connect", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.tailscale_connect_button), style = MaterialTheme.typography.labelMedium)
                 }
             }
             IconButton(onClick = onRefresh) {
@@ -238,7 +247,7 @@ fun ServiceNotConfiguredCard(
                 )
             }
             Text(
-                text = "Configure ${service.displayName}",
+                text = stringResource(R.string.configure_service_title, service.displayName),
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(
@@ -250,13 +259,13 @@ fun ServiceNotConfiguredCard(
                 Button(onClick = onOpenSettings) {
                     Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Open Settings")
+                    Text(stringResource(R.string.action_open_settings))
                 }
                 if (onOpenWebUi != null) {
                     OutlinedButton(onClick = onOpenWebUi) {
                         Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Web UI")
+                        Text(stringResource(R.string.action_web_ui))
                     }
                 }
             }
@@ -298,7 +307,7 @@ fun ErrorBanner(
             if (onRetry != null) {
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Retry",
+                    text = stringResource(R.string.action_retry),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = ErrorRose,
                     modifier = Modifier

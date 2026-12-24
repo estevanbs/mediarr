@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -53,6 +54,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.mediarr.app.AppContainer
+import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyfinMediaSource
 import com.mediarr.app.core.model.JellyfinMediaStream
 import com.mediarr.app.core.model.ServerConfig
@@ -264,7 +266,7 @@ fun JellyfinPlayerScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 TextButton(onClick = onBack) {
-                    Text("Go Back")
+                    Text(stringResource(R.string.jellyfin_go_back))
                 }
             }
         }
@@ -302,7 +304,11 @@ fun JellyfinPlayerScreen(
                     Icon(Icons.Rounded.Tune, contentDescription = null, tint = Color.White)
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = if (useTranscode) "HLS Transcode" else "Direct Play",
+                        text = if (useTranscode) {
+                            stringResource(R.string.jellyfin_hls_transcode)
+                        } else {
+                            stringResource(R.string.jellyfin_direct_play)
+                        },
                         color = Color.White,
                         style = MaterialTheme.typography.labelSmall,
                     )
@@ -319,7 +325,7 @@ fun JellyfinPlayerScreen(
     if (showSubtitleDialog) {
         AlertDialog(
             onDismissRequest = { showSubtitleDialog = false },
-            title = { Text("Subtitles") },
+            title = { Text(stringResource(R.string.jellyfin_subtitles)) },
             text = {
                 Column {
                     Row(
@@ -333,7 +339,7 @@ fun JellyfinPlayerScreen(
                                 showSubtitleDialog = false
                             },
                         )
-                        Text("Off")
+                        Text(stringResource(R.string.jellyfin_off))
                     }
                     subtitleStreams.forEach { sub ->
                         Row(
@@ -358,7 +364,7 @@ fun JellyfinPlayerScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showSubtitleDialog = false }) {
-                    Text("Close")
+                    Text(stringResource(R.string.action_close))
                 }
             },
         )

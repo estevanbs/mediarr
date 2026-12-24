@@ -61,11 +61,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
+import com.mediarr.app.R
 import com.mediarr.app.core.model.DownloadClientType
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceAuthKind
@@ -155,10 +157,11 @@ fun SettingsScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
-                title = { Text("Server & Tailscale Settings") },
+                title = { Text(stringResource(R.string.settings_title)) },
                 actions = {
-                    TextButton(onClick = { saveConfig(draftConfig, "Configuration saved") }) {
-                        Text("Save")
+                    val savedMsg = stringResource(R.string.settings_saved_msg)
+                    TextButton(onClick = { saveConfig(draftConfig, savedMsg) }) {
+                        Text(stringResource(R.string.action_save))
                     }
                 },
             )
@@ -183,17 +186,16 @@ fun SettingsScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("Tailscale Server Host", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.settings_tailscale_card_title), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "Set your PC's Tailscale IP (100.x.y.z) or MagicDNS hostname once. " +
-                                "Each service below appends its port unless a custom URL override is provided.",
+                            text = stringResource(R.string.settings_tailscale_card_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
                         OutlinedTextField(
                             value = draftConfig.tailscaleHost,
                             onValueChange = { draftConfig = draftConfig.copy(tailscaleHost = it) },
-                            label = { Text("Tailscale IP or MagicDNS") },
+                            label = { Text(stringResource(R.string.tailscale_host_label)) },
                             placeholder = { Text("100.90.12.34 or my-pc.tail1234.ts.net") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -204,9 +206,9 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Use HTTPS by default", style = MaterialTheme.typography.bodyMedium)
+                                Text(stringResource(R.string.settings_use_https), style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "Off = HTTP (standard over Tailscale WireGuard)",
+                                    stringResource(R.string.settings_use_https_desc),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary,
                                 )
@@ -222,9 +224,9 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Trust self-signed certificates", style = MaterialTheme.typography.bodyMedium)
+                                Text(stringResource(R.string.settings_trust_self_signed), style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "Enable only if using self-signed HTTPS certs",
+                                    stringResource(R.string.settings_trust_self_signed_desc),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary,
                                 )
@@ -238,18 +240,61 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            val savedMsg = stringResource(R.string.settings_saved_msg)
                             Button(
-                                onClick = { saveConfig(draftConfig, "Tailscale settings saved") },
+                                onClick = { saveConfig(draftConfig, savedMsg) },
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("Save All")
+                                Text(stringResource(R.string.settings_save_all))
                             }
                             OutlinedButton(
                                 onClick = { testAll() },
                                 enabled = !testingAll,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text(if (testingAll) "Testing..." else "Test All")
+                                Text(
+                                    if (testingAll) {
+                                        stringResource(R.string.settings_testing)
+                                    } else {
+                                        stringResource(R.string.settings_test_all)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(stringResource(R.string.settings_language_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = stringResource(R.string.settings_language_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val options = listOf(
+                                "system" to stringResource(R.string.settings_language_system),
+                                "en" to stringResource(R.string.settings_language_en),
+                                "pt-BR" to stringResource(R.string.settings_language_pt_br),
+                            )
+                            options.forEach { (tag, label) ->
+                                FilterChip(
+                                    selected = draftConfig.appLanguage == tag,
+                                    onClick = { saveConfig(draftConfig.copy(appLanguage = tag)) },
+                                    label = { Text(label) },
+                                )
                             }
                         }
                     }
@@ -258,7 +303,7 @@ fun SettingsScreen(
 
             item {
                 Text(
-                    text = "Services",
+                    text = stringResource(R.string.settings_services_header),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -344,9 +389,9 @@ fun SettingsScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("Backup & Restore", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.settings_backup_title), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "Copy your Mediarr config JSON to transfer settings between devices.",
+                            text = stringResource(R.string.settings_backup_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
@@ -365,7 +410,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Copy JSON")
+                                Text(stringResource(R.string.settings_copy_json))
                             }
                             OutlinedButton(
                                 onClick = {
@@ -376,7 +421,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Import JSON")
+                                Text(stringResource(R.string.settings_import_json))
                             }
                         }
                     }

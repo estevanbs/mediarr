@@ -1,4 +1,188 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mediarr</string>
+    <string name="app_tagline">Unified *arr &amp; Media Hub</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_watch">Watch</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_arr">*arr</string>
+    <string name="nav_downloads">Downloads</string>
+
+    <!-- Common -->
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_back">Back</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_search">Search</string>
+    <string name="action_go">Go</string>
+    <string name="action_add">Add</string>
+    <string name="action_find">Find</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_open_settings">Open Settings</string>
+    <string name="action_web_ui">Web UI</string>
+    <string name="action_open_web_ui">Open Web UI</string>
+    <string name="action_configure">Configure</string>
+    <string name="configure_service_title">Configure %1$s</string>
+
+    <!-- Service Status -->
+    <string name="status_online">Online</string>
+    <string name="status_auth_needed">Auth Needed</string>
+    <string name="status_offline">Offline</string>
+    <string name="status_checking">Checking…</string>
+    <string name="status_not_set">Not Set</string>
+    <string name="status_idle">Idle</string>
+
+    <!-- Tailscale & Dashboard -->
+    <string name="tailscale_connected">Tailscale Connected (%1$s)</string>
+    <string name="tailscale_vpn_active">VPN Tunnel Active</string>
+    <string name="tailscale_not_detected">Tailscale VPN Not Detected</string>
+    <string name="tailscale_server_label">Server: %1$s</string>
+    <string name="tailscale_no_host">No Tailscale server host configured yet</string>
+    <string name="tailscale_connect_button">Connect</string>
+    <string name="quick_setup_title">Quick Tailscale Setup</string>
+    <string name="quick_setup_desc">Enter your server\'s Tailscale IP (100.x.y.z) or MagicDNS name once to auto-configure all 7 services on their default ports.</string>
+    <string name="tailscale_host_label">Tailscale IP or MagicDNS</string>
+    <string name="tailscale_host_placeholder">e.g. 100.90.12.34 or homeserver</string>
+    <string name="quick_setup_save_host">Save Host</string>
+    <string name="quick_setup_api_keys">API Keys &amp; Ports →</string>
+    <string name="dashboard_client_activity">%1$s Activity</string>
+    <string name="dashboard_active_total">%1$d active • %2$d total</string>
+    <string name="dashboard_continue_watching">Continue Watching</string>
+    <string name="dashboard_open_jellyfin">Open Jellyfin</string>
+    <string name="dashboard_server_stack">Server Stack</string>
+    <string name="dashboard_not_configured">Not configured</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Server &amp; Tailscale Settings</string>
+    <string name="settings_tailscale_card_title">Tailscale Server Host</string>
+    <string name="settings_tailscale_card_desc">Set your PC\'s Tailscale IP (100.x.y.z) or MagicDNS hostname once. Each service below appends its port unless a custom URL override is provided.</string>
+    <string name="settings_use_https">Use HTTPS by default</string>
+    <string name="settings_use_https_desc">Off = HTTP (standard over Tailscale WireGuard)</string>
+    <string name="settings_trust_self_signed">Trust self-signed certificates</string>
+    <string name="settings_trust_self_signed_desc">Enable only if using self-signed HTTPS certs</string>
+    <string name="settings_save_all">Save All</string>
+    <string name="settings_test_all">Test All</string>
+    <string name="settings_testing">Testing…</string>
+    <string name="settings_services_header">Services</string>
+    <string name="settings_no_url">No URL resolved yet</string>
+    <string name="settings_enabled">Enabled</string>
+    <string name="settings_port">Port</string>
+    <string name="settings_custom_url">Custom URL Override (optional)</string>
+    <string name="settings_username">Username</string>
+    <string name="settings_password">Password</string>
+    <string name="settings_email">Email</string>
+    <string name="settings_sign_in_jellyfin">Sign In to Jellyfin</string>
+    <string name="settings_signed_in">Signed in</string>
+    <string name="settings_or_api_key">Or API Key (optional)</string>
+    <string name="settings_test_connection">Test Connection</string>
+    <string name="settings_language_title">App Language</string>
+    <string name="settings_language_desc">Choose the interface language for Mediarr.</string>
+    <string name="settings_language_system">System Default</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_pt_br">Português (Brasil)</string>
+    <string name="settings_backup_title">Backup &amp; Restore</string>
+    <string name="settings_backup_desc">Copy your Mediarr config JSON to transfer settings between devices.</string>
+    <string name="settings_copy_json">Copy JSON</string>
+    <string name="settings_import_json">Import JSON</string>
+    <string name="settings_import_dialog_title">Import Config JSON</string>
+    <string name="settings_import_dialog_label">Paste exported JSON</string>
+    <string name="settings_saved_msg">Configuration saved</string>
+
+    <!-- Jellyfin -->
+    <string name="jellyfin_sign_in_title">Sign in to Jellyfin</string>
+    <string name="jellyfin_sign_in_button">Sign In</string>
+    <string name="jellyfin_signing_in">Signing in…</string>
+    <string name="jellyfin_search_placeholder">Search movies, shows, episodes…</string>
+    <string name="jellyfin_latest">Latest</string>
+    <string name="jellyfin_search_results">Search Results</string>
+    <string name="jellyfin_recently_added">Recently Added</string>
+    <string name="jellyfin_details">Details</string>
+    <string name="jellyfin_play_now">Play Now</string>
+    <string name="jellyfin_resume">Resume (%1$s)</string>
+    <string name="jellyfin_cast">Cast</string>
+    <string name="jellyfin_cast_to_device">Cast to Device</string>
+    <string name="jellyfin_no_cast_devices">No other active Jellyfin devices found. Open Jellyfin on your TV or PC browser first.</string>
+    <string name="jellyfin_subtitles">Subtitles</string>
+    <string name="jellyfin_off">Off</string>
+    <string name="jellyfin_direct_play">Direct Play</string>
+    <string name="jellyfin_hls_transcode">HLS Transcode</string>
+    <string name="jellyfin_go_back">Go Back</string>
+
+    <!-- Jellyfin Remote -->
+    <string name="remote_title">Jellyfin Remote</string>
+    <string name="remote_target_device">Target Device</string>
+    <string name="remote_no_devices_title">No Controllable Devices Found</string>
+    <string name="remote_no_devices_desc">Open Jellyfin on your TV, PC browser, or Android TV logged into this server and tap Refresh.</string>
+    <string name="remote_scan_devices">Scan Devices</string>
+    <string name="remote_now_playing">NOW PLAYING</string>
+    <string name="remote_paused">PAUSED</string>
+    <string name="remote_idle_desc">Idle — nothing playing right now. Use Cast from any title or D-Pad below.</string>
+    <string name="remote_stop">Stop</string>
+    <string name="remote_audio">Audio</string>
+    <string name="remote_subs">Subs</string>
+    <string name="remote_audio_track">Audio Track</string>
+    <string name="remote_volume">Volume (%1$d%%)</string>
+    <string name="remote_navigation">Navigation</string>
+    <string name="remote_home">Home</string>
+
+    <!-- Jellyseerr -->
+    <string name="seerr_discover">Discover</string>
+    <string name="seerr_requests_count">Requests (%1$d)</string>
+    <string name="seerr_trending">Trending</string>
+    <string name="seerr_movies">Movies</string>
+    <string name="seerr_tv">TV Shows</string>
+    <string name="seerr_search_placeholder">Search movies &amp; TV shows to request…</string>
+    <string name="seerr_request">Request</string>
+    <string name="seerr_request_title">Request %1$s</string>
+    <string name="seerr_request_4k">Request 4K quality</string>
+    <string name="seerr_submit_request">Submit Request</string>
+    <string name="seerr_approve">Approve</string>
+    <string name="seerr_decline">Decline</string>
+    <string name="seerr_no_requests">No requests found.</string>
+
+    <!-- *arr Stack -->
+    <string name="arr_series">Series</string>
+    <string name="arr_queue">Queue</string>
+    <string name="arr_calendar">Calendar</string>
+    <string name="arr_all">All</string>
+    <string name="arr_missing">Missing</string>
+    <string name="arr_movies">Movies</string>
+    <string name="arr_episodes">Episodes</string>
+    <string name="arr_providers">Providers</string>
+    <string name="arr_history">History</string>
+    <string name="arr_search_all">Search All</string>
+    <string name="arr_reset">Reset</string>
+    <string name="arr_healthy">Healthy</string>
+    <string name="arr_downloads_timeframe">Downloads (%1$s)</string>
+    <string name="arr_mov_ep">Mov / Ep</string>
+    <string name="arr_indexers_count">Indexers (%1$d)</string>
+    <string name="arr_test_all">Test All</string>
+    <string name="arr_enabled">Enabled</string>
+    <string name="arr_disabled">Disabled</string>
+    <string name="arr_bazarr_no_missing_movies">No missing movie subtitles!</string>
+    <string name="arr_bazarr_no_missing_episodes">No missing episode subtitles!</string>
+    <string name="arr_bazarr_no_providers">No subtitle providers configured in Bazarr.</string>
+    <string name="arr_bazarr_no_history">No recent subtitle history.</string>
+    <string name="arr_prowlarr_search_placeholder">Search across all Prowlarr indexers…</string>
+
+    <!-- Downloads -->
+    <string name="downloads_download">Download</string>
+    <string name="downloads_upload">Upload</string>
+    <string name="downloads_active">Active</string>
+    <string name="downloads_pause_all">Pause All</string>
+    <string name="downloads_resume_all">Resume All</string>
+    <string name="downloads_filter_all">All</string>
+    <string name="downloads_filter_active">Active</string>
+    <string name="downloads_filter_paused">Paused</string>
+    <string name="downloads_filter_done">Done</string>
+    <string name="downloads_empty">No transfers match this filter.</string>
+    <string name="downloads_add_title">Add Magnet or URL</string>
+    <string name="downloads_add_label">Magnet link or .torrent / .nzb URL</string>
+    <string name="downloads_remove_title">Remove Download?</string>
+    <string name="downloads_delete_files">Also delete files on disk</string>
 </resources>

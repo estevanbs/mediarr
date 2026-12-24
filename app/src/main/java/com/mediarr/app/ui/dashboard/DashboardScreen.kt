@@ -56,11 +56,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.mediarr.app.AppContainer
+import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceHealth
@@ -70,6 +71,7 @@ import com.mediarr.app.core.model.TailscaleStatus
 import com.mediarr.app.core.model.TransferSummary
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.formatSpeed
+import com.mediarr.app.ui.components.MediarrAsyncImage
 import com.mediarr.app.ui.components.SectionHeader
 import com.mediarr.app.ui.components.StatusBadge
 import com.mediarr.app.ui.components.TailscaleBanner
@@ -171,11 +173,11 @@ fun DashboardScreen(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "Mediarr",
+                                text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.titleLarge,
                             )
                             Text(
-                                text = "Unified *arr & Media Hub",
+                                text = stringResource(R.string.app_tagline),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary,
                             )
@@ -259,11 +261,15 @@ fun DashboardScreen(
                         ) {
                             Column {
                                 Text(
-                                    text = "${summary.clientName} Activity",
+                                    text = stringResource(R.string.dashboard_client_activity, summary.clientName),
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Text(
-                                    text = "${summary.activeCount} active • ${summary.totalCount} total",
+                                    text = stringResource(
+                                        R.string.dashboard_active_total,
+                                        summary.activeCount,
+                                        summary.totalCount,
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary,
                                 )
@@ -308,8 +314,8 @@ fun DashboardScreen(
                     val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN).orEmpty()
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionHeader(
-                            title = "Continue Watching",
-                            actionLabel = "Open Jellyfin",
+                            title = stringResource(R.string.dashboard_continue_watching),
+                            actionLabel = stringResource(R.string.dashboard_open_jellyfin),
                             onAction = { onNavigateToService(ServiceType.JELLYFIN) },
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -327,8 +333,8 @@ fun DashboardScreen(
 
             item {
                 SectionHeader(
-                    title = "Server Stack",
-                    actionLabel = "Configure",
+                    title = stringResource(R.string.dashboard_server_stack),
+                    actionLabel = stringResource(R.string.action_configure),
                     onAction = onOpenSettings,
                 )
             }
@@ -381,11 +387,11 @@ private fun QuickTailscaleSetupCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "Quick Tailscale Setup",
+                text = stringResource(R.string.quick_setup_title),
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = "Enter your server's Tailscale IP (100.x.y.z) or MagicDNS name once to auto-configure all 7 services on their default ports.",
+                text = stringResource(R.string.quick_setup_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
             )
@@ -393,8 +399,8 @@ private fun QuickTailscaleSetupCard(
                 value = hostValue,
                 onValueChange = onHostChange,
                 singleLine = true,
-                label = { Text("Tailscale IP or MagicDNS") },
-                placeholder = { Text("e.g. 100.90.12.34 or homeserver") },
+                label = { Text(stringResource(R.string.tailscale_host_label)) },
+                placeholder = { Text(stringResource(R.string.tailscale_host_placeholder)) },
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
@@ -406,7 +412,7 @@ private fun QuickTailscaleSetupCard(
                     enabled = hostValue.isNotBlank(),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Save Host")
+                    Text(stringResource(R.string.quick_setup_save_host))
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -417,7 +423,7 @@ private fun QuickTailscaleSetupCard(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Text(
-                        text = "API Keys & Ports →",
+                        text = stringResource(R.string.quick_setup_api_keys),
                         style = MaterialTheme.typography.labelMedium,
                         color = SecondaryCyan,
                     )
@@ -493,7 +499,9 @@ private fun ServiceDashboardCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = health.version ?: resolvedUrl?.substringAfter("://") ?: "Not configured",
+                    text = health.version
+                        ?: resolvedUrl?.substringAfter("://")
+                        ?: stringResource(R.string.dashboard_not_configured),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                     maxLines = 1,
@@ -540,7 +548,7 @@ private fun ContinueWatchingCard(
                     .height(104.dp)
                     .background(Color(0xFF1F2937)),
             ) {
-                AsyncImage(
+                MediarrAsyncImage(
                     model = imageUrl,
                     contentDescription = item.name,
                     contentScale = ContentScale.Crop,

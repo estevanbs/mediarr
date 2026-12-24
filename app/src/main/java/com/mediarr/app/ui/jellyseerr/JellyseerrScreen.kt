@@ -1,5 +1,7 @@
 package com.mediarr.app.ui.jellyseerr
 
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,17 +66,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.mediarr.app.AppContainer
+import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyseerrMediaResult
 import com.mediarr.app.core.model.JellyseerrRequest
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.MediaListSkeleton
+import com.mediarr.app.ui.components.MediarrAsyncImage
 import com.mediarr.app.ui.components.ServiceNotConfiguredCard
+import com.mediarr.app.ui.components.directionalTabTransition
 import com.mediarr.app.ui.theme.ErrorRose
 import com.mediarr.app.ui.theme.ObsidianBg
 import com.mediarr.app.ui.theme.OutlineSubtle
@@ -86,10 +92,10 @@ import com.mediarr.app.ui.theme.WarningAmber
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private enum class DiscoverFeed(val label: String) {
-    TRENDING("Trending"),
-    MOVIES("Movies"),
-    TV("TV Shows"),
+private enum class DiscoverFeed(@StringRes val labelRes: Int) {
+    TRENDING(R.string.seerr_trending),
+    MOVIES(R.string.seerr_movies),
+    TV(R.string.seerr_tv),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -206,12 +212,12 @@ fun JellyseerrScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Discover") },
+                    text = { Text(stringResource(R.string.seerr_discover)) },
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Requests (${requests.size})") },
+                    text = { Text(stringResource(R.string.seerr_requests_count, requests.size)) },
                 )
             }
 
@@ -224,140 +230,156 @@ fun JellyseerrScreen(
                 }
             }
 
-            if (selectedTab == 0) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    item {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("Search movies & TV shows to request...") },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                            trailingIcon = {
-                                Row {
-                                    if (searchQuery.isNotBlank()) {
-                                        IconButton(onClick = {
-                                            searchQuery = ""
-                                            loadDiscover(selectedFeed, "")
-                                        }) {
-                                            Icon(Icons.Rounded.Clear, contentDescription = "Clear")
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = { directionalTabTransition(forward = targetState > initialState) },
+                label = "jellyseerrMainTab",
+                modifier = Modifier.weight(1f),
+            ) { tab ->
+                if (tab == 0) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text(stringResource(R.string.seerr_search_placeholder)) },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    Row {
+                                        if (searchQuery.isNotBlank()) {
+                                            IconButton(onClick = {
+                                                searchQuery = ""
+                                                loadDiscover(selectedFeed, "")
+                                            }) {
+                                                Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.action_clear))
+                                            }
+                                        }
+                                        TextButton(onClick = { loadDiscover(selectedFeed, searchQuery) }) {
+                                            Text(stringResource(R.string.action_go))
                                         }
                                     }
-                                    TextButton(onClick = { loadDiscover(selectedFeed, searchQuery) }) {
-                                        Text("Go")
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            if (searchQuery.isBlank()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    DiscoverFeed.entries.forEach { feed ->
+                                        FilterChip(
+                                            selected = selectedFeed == feed,
+                                            onClick = {
+                                                if (selectedFeed != feed) {
+                                                    mediaResults = emptyList()
+                                                    selectedFeed = feed
+                                                }
+                                            },
+                                            label = { Text(stringResource(feed.labelRes)) },
+                                        )
                                     }
                                 }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                            }
+                        }
 
-                    if (searchQuery.isBlank()) {
-                        item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                DiscoverFeed.entries.forEach { feed ->
-                                    FilterChip(
-                                        selected = selectedFeed == feed,
-                                        onClick = { selectedFeed = feed },
-                                        label = { Text(feed.label) },
+                        AnimatedContent(
+                            targetState = selectedFeed,
+                            transitionSpec = {
+                                directionalTabTransition(forward = targetState.ordinal >= initialState.ordinal)
+                            },
+                            label = "jellyseerrDiscoverFeed",
+                            modifier = Modifier.weight(1f),
+                        ) { currentFeed ->
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                if (isLoading && mediaResults.isEmpty()) {
+                                    item(key = "${currentFeed.name}_skeleton") { MediaListSkeleton(count = 5) }
+                                }
+                                items(mediaResults, key = { "${currentFeed.name}_${it.mediaType}_${it.id}" }) { media ->
+                                    JellyseerrResultCard(
+                                        media = media,
+                                        onRequest = {
+                                            request4k = false
+                                            pendingRequestTarget = media
+                                        },
                                     )
                                 }
                             }
                         }
                     }
-
-                    if (isLoading && mediaResults.isEmpty()) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 36.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator()
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (isLoading && requests.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 36.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator()
+                                }
                             }
                         }
-                    }
-
-                    items(mediaResults, key = { "${it.mediaType}_${it.id}" }) { media ->
-                        JellyseerrResultCard(
-                            media = media,
-                            onRequest = {
-                                request4k = false
-                                pendingRequestTarget = media
-                            },
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (isLoading && requests.isEmpty()) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 36.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator()
+                        if (!isLoading && requests.isEmpty()) {
+                            item {
+                                Text(
+                                    text = stringResource(R.string.seerr_no_requests),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSecondary,
+                                )
                             }
                         }
-                    }
-                    if (!isLoading && requests.isEmpty()) {
-                        item {
-                            Text(
-                                text = "No requests found.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
+                        items(requests, key = { it.id }) { req ->
+                            JellyseerrRequestCard(
+                                request = req,
+                                onApprove = {
+                                    scope.launch {
+                                        when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = true)) {
+                                            is ApiResult.Success -> {
+                                                snackbarHostState.showSnackbar("Request #${req.id} approved")
+                                                loadRequests()
+                                            }
+                                            is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
+                                        }
+                                    }
+                                },
+                                onDecline = {
+                                    scope.launch {
+                                        when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = false)) {
+                                            is ApiResult.Success -> {
+                                                snackbarHostState.showSnackbar("Request #${req.id} declined")
+                                                loadRequests()
+                                            }
+                                            is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
+                                        }
+                                    }
+                                },
+                                onDelete = {
+                                    scope.launch {
+                                        when (val r = container.jellyseerrApi.deleteRequest(baseUrl, svcConfig, req.id)) {
+                                            is ApiResult.Success -> {
+                                                snackbarHostState.showSnackbar("Request #${req.id} removed")
+                                                loadRequests()
+                                            }
+                                            is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
+                                        }
+                                    }
+                                },
                             )
                         }
-                    }
-                    items(requests, key = { it.id }) { req ->
-                        JellyseerrRequestCard(
-                            request = req,
-                            onApprove = {
-                                scope.launch {
-                                    when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = true)) {
-                                        is ApiResult.Success -> {
-                                            snackbarHostState.showSnackbar("Request #${req.id} approved")
-                                            loadRequests()
-                                        }
-                                        is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
-                                    }
-                                }
-                            },
-                            onDecline = {
-                                scope.launch {
-                                    when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = false)) {
-                                        is ApiResult.Success -> {
-                                            snackbarHostState.showSnackbar("Request #${req.id} declined")
-                                            loadRequests()
-                                        }
-                                        is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
-                                    }
-                                }
-                            },
-                            onDelete = {
-                                scope.launch {
-                                    when (val r = container.jellyseerrApi.deleteRequest(baseUrl, svcConfig, req.id)) {
-                                        is ApiResult.Success -> {
-                                            snackbarHostState.showSnackbar("Request #${req.id} removed")
-                                            loadRequests()
-                                        }
-                                        is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
-                                    }
-                                }
-                            },
-                        )
                     }
                 }
             }
@@ -367,7 +389,7 @@ fun JellyseerrScreen(
     pendingRequestTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingRequestTarget = null },
-            title = { Text("Request ${target.displayTitle}") },
+            title = { Text(stringResource(R.string.seerr_request_title, target.displayTitle)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -380,7 +402,7 @@ fun JellyseerrScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("Request 4K quality", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.seerr_request_4k), style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = request4k, onCheckedChange = { request4k = it })
                     }
                 }
@@ -402,12 +424,12 @@ fun JellyseerrScreen(
                         }
                     }
                 }) {
-                    Text("Submit Request")
+                    Text(stringResource(R.string.seerr_submit_request))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingRequestTarget = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
@@ -437,7 +459,7 @@ private fun JellyseerrResultCard(
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AsyncImage(
+            MediarrAsyncImage(
                 model = media.tmdbPosterUrl,
                 contentDescription = media.displayTitle,
                 contentScale = ContentScale.Crop,
@@ -514,7 +536,7 @@ private fun JellyseerrResultCard(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Request", style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.seerr_request), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -581,12 +603,12 @@ private fun JellyseerrRequestCard(
                     Button(onClick = onApprove, modifier = Modifier.height(34.dp)) {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Approve", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.seerr_approve), style = MaterialTheme.typography.labelMedium)
                     }
                     OutlinedButton(onClick = onDecline, modifier = Modifier.height(34.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Decline", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.seerr_decline), style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 Spacer(Modifier.weight(1f))

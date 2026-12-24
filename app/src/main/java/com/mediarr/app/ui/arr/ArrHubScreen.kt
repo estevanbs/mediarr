@@ -1,5 +1,6 @@
 package com.mediarr.app.ui.arr
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -62,10 +63,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.mediarr.app.AppContainer
+import com.mediarr.app.R
 import com.mediarr.app.core.model.ArrQueueItem
 import com.mediarr.app.core.model.BazarrHistoryItem
 import com.mediarr.app.core.model.BazarrProviderUsage
@@ -84,9 +86,11 @@ import com.mediarr.app.core.model.SonarrSeries
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.formatBytes
 import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.MediarrAsyncImage
 import com.mediarr.app.ui.components.MetricPill
 import com.mediarr.app.ui.components.ServiceNotConfiguredCard
 import com.mediarr.app.ui.components.accentColor
+import com.mediarr.app.ui.components.directionalTabTransition
 import com.mediarr.app.ui.components.icon
 import com.mediarr.app.ui.theme.ErrorRose
 import com.mediarr.app.ui.theme.ObsidianBg
@@ -159,36 +163,47 @@ fun ArrHubScreen(
                 }
             }
 
-            when (activeService) {
-                ServiceType.SONARR -> SonarrPanel(
-                    container = container,
-                    config = config,
-                    refreshKey = refreshTrigger,
-                    snackbarHostState = snackbarHostState,
-                    onOpenSettings = onOpenSettings,
-                )
-                ServiceType.RADARR -> RadarrPanel(
-                    container = container,
-                    config = config,
-                    refreshKey = refreshTrigger,
-                    snackbarHostState = snackbarHostState,
-                    onOpenSettings = onOpenSettings,
-                )
-                ServiceType.BAZARR -> BazarrPanel(
-                    container = container,
-                    config = config,
-                    refreshKey = refreshTrigger,
-                    snackbarHostState = snackbarHostState,
-                    onOpenSettings = onOpenSettings,
-                )
-                ServiceType.PROWLARR -> ProwlarrPanel(
-                    container = container,
-                    config = config,
-                    refreshKey = refreshTrigger,
-                    snackbarHostState = snackbarHostState,
-                    onOpenSettings = onOpenSettings,
-                )
-                else -> Unit
+            AnimatedContent(
+                targetState = activeService,
+                transitionSpec = {
+                    val fromIdx = ServiceType.arrServices.indexOf(initialState).coerceAtLeast(0)
+                    val toIdx = ServiceType.arrServices.indexOf(targetState).coerceAtLeast(0)
+                    directionalTabTransition(forward = toIdx >= fromIdx)
+                },
+                label = "arrServiceSwitch",
+                modifier = Modifier.weight(1f),
+            ) { currentArr ->
+                when (currentArr) {
+                    ServiceType.SONARR -> SonarrPanel(
+                        container = container,
+                        config = config,
+                        refreshKey = refreshTrigger,
+                        snackbarHostState = snackbarHostState,
+                        onOpenSettings = onOpenSettings,
+                    )
+                    ServiceType.RADARR -> RadarrPanel(
+                        container = container,
+                        config = config,
+                        refreshKey = refreshTrigger,
+                        snackbarHostState = snackbarHostState,
+                        onOpenSettings = onOpenSettings,
+                    )
+                    ServiceType.BAZARR -> BazarrPanel(
+                        container = container,
+                        config = config,
+                        refreshKey = refreshTrigger,
+                        snackbarHostState = snackbarHostState,
+                        onOpenSettings = onOpenSettings,
+                    )
+                    ServiceType.PROWLARR -> ProwlarrPanel(
+                        container = container,
+                        config = config,
+                        refreshKey = refreshTrigger,
+                        snackbarHostState = snackbarHostState,
+                        onOpenSettings = onOpenSettings,
+                    )
+                    else -> Unit
+                }
             }
         }
     }
@@ -266,9 +281,9 @@ private fun SonarrPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("Series") })
-                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Queue") })
-                FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text("Calendar") })
+                FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text(stringResource(R.string.arr_series)) })
+                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text(stringResource(R.string.arr_queue)) })
+                FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text(stringResource(R.string.arr_calendar)) })
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = {
                     scope.launch {
@@ -318,7 +333,7 @@ private fun SonarrPanel(
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AsyncImage(
+                        MediarrAsyncImage(
                             model = series.posterUrl,
                             contentDescription = series.title,
                             contentScale = ContentScale.Crop,
@@ -540,9 +555,9 @@ private fun RadarrPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("All") })
-                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Missing") })
-                FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text("Queue") })
+                FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text(stringResource(R.string.arr_all)) })
+                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text(stringResource(R.string.arr_missing)) })
+                FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text(stringResource(R.string.arr_queue)) })
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = {
                     scope.launch {
@@ -600,7 +615,7 @@ private fun RadarrPanel(
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AsyncImage(
+                        MediarrAsyncImage(
                             model = movie.posterUrl,
                             contentDescription = movie.title,
                             contentScale = ContentScale.Crop,
@@ -781,18 +796,19 @@ private fun BazarrPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 item {
-                    FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("Movies") })
+                    FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text(stringResource(R.string.arr_movies)) })
                 }
                 item {
-                    FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Episodes") })
+                    FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text(stringResource(R.string.arr_episodes)) })
                 }
                 item {
                     val throttled = providersOverview?.throttledCount ?: 0
-                    val label = if (throttled > 0) "Providers ($throttled!)" else "Providers"
+                    val baseLabel = stringResource(R.string.arr_providers)
+                    val label = if (throttled > 0) "$baseLabel ($throttled!)" else baseLabel
                     FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text(label) })
                 }
                 item {
-                    FilterChip(selected = subTab == 3, onClick = { subTab = 3 }, label = { Text("History") })
+                    FilterChip(selected = subTab == 3, onClick = { subTab = 3 }, label = { Text(stringResource(R.string.arr_history)) })
                 }
                 if (subTab == 0 || subTab == 1) {
                     item {
@@ -808,7 +824,7 @@ private fun BazarrPanel(
                             },
                             modifier = Modifier.height(34.dp),
                         ) {
-                            Text("Search All", style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.arr_search_all), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -826,7 +842,7 @@ private fun BazarrPanel(
         when (subTab) {
             0 -> {
                 if (!isLoading && wantedMovies.isEmpty()) {
-                    item { Text("No missing movie subtitles!", color = SuccessGreen) }
+                    item { Text(stringResource(R.string.arr_bazarr_no_missing_movies), color = SuccessGreen) }
                 }
                 items(wantedMovies, key = { it.radarrId }) { movie ->
                     Card(
@@ -872,7 +888,7 @@ private fun BazarrPanel(
             }
             1 -> {
                 if (!isLoading && wantedEpisodes.isEmpty()) {
-                    item { Text("No missing episode subtitles!", color = SuccessGreen) }
+                    item { Text(stringResource(R.string.arr_bazarr_no_missing_episodes), color = SuccessGreen) }
                 }
                 items(wantedEpisodes, key = { it.sonarrEpisodeId }) { ep ->
                     Card(
@@ -949,7 +965,7 @@ private fun BazarrPanel(
                             },
                             modifier = Modifier.height(34.dp),
                         ) {
-                            Text("Reset", style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.arr_reset), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -961,19 +977,19 @@ private fun BazarrPanel(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             MetricPill(
-                                label = "Healthy",
+                                label = stringResource(R.string.arr_healthy),
                                 value = "${overview.healthyCount}/${overview.providers.size}",
                                 accent = if (overview.throttledCount == 0) SuccessGreen else WarningAmber,
                                 modifier = Modifier.weight(1f),
                             )
                             MetricPill(
-                                label = "Downloads (${selectedTimeFrame.label})",
+                                label = stringResource(R.string.arr_downloads_timeframe, selectedTimeFrame.label),
                                 value = "${overview.totalDownloads}",
                                 accent = PrimaryViolet,
                                 modifier = Modifier.weight(1f),
                             )
                             MetricPill(
-                                label = "Mov / Ep",
+                                label = stringResource(R.string.arr_mov_ep),
                                 value = "${overview.totalMovies} / ${overview.totalEpisodes}",
                                 accent = SecondaryCyan,
                                 modifier = Modifier.weight(1f),
@@ -984,7 +1000,7 @@ private fun BazarrPanel(
                     if (!isLoading && overview.providers.isEmpty()) {
                         item {
                             Text(
-                                text = "No subtitle providers configured in Bazarr.",
+                                text = stringResource(R.string.arr_bazarr_no_providers),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary,
                             )
@@ -1004,7 +1020,7 @@ private fun BazarrPanel(
             }
             else -> {
                 if (!isLoading && history.isEmpty()) {
-                    item { Text("No recent subtitle history.", color = TextSecondary) }
+                    item { Text(stringResource(R.string.arr_bazarr_no_history), color = TextSecondary) }
                 }
                 items(history) { item ->
                     Card(
@@ -1105,8 +1121,12 @@ private fun ProwlarrPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("Indexers (${indexers.size})") })
-                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Search") })
+                FilterChip(
+                    selected = subTab == 0,
+                    onClick = { subTab = 0 },
+                    label = { Text(stringResource(R.string.arr_indexers_count, indexers.size)) },
+                )
+                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text(stringResource(R.string.action_search)) })
                 Spacer(Modifier.weight(1f))
                 if (subTab == 0) {
                     OutlinedButton(
@@ -1121,7 +1141,7 @@ private fun ProwlarrPanel(
                         },
                         modifier = Modifier.height(34.dp),
                     ) {
-                        Text("Test All", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.arr_test_all), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -1175,7 +1195,7 @@ private fun ProwlarrPanel(
                             color = (if (idx.enable) SuccessGreen else ErrorRose).copy(alpha = 0.15f),
                         ) {
                             Text(
-                                text = if (idx.enable) "Enabled" else "Disabled",
+                                text = if (idx.enable) stringResource(R.string.arr_enabled) else stringResource(R.string.arr_disabled),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (idx.enable) SuccessGreen else ErrorRose,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1190,13 +1210,13 @@ private fun ProwlarrPanel(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search across all Prowlarr indexers...") },
+                        placeholder = { Text(stringResource(R.string.arr_prowlarr_search_placeholder)) },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f),
                     )
                     Button(onClick = { runSearch() }, enabled = searchQuery.isNotBlank() && !isLoading) {
-                        Text("Search")
+                        Text(stringResource(R.string.action_search))
                     }
                 }
             }

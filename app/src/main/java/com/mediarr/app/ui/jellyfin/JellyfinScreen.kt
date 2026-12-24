@@ -1,5 +1,6 @@
 package com.mediarr.app.ui.jellyfin
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,19 +58,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.mediarr.app.AppContainer
+import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.MediarrAsyncImage
+import com.mediarr.app.ui.components.PosterSkeletonGrid
 import com.mediarr.app.ui.components.SectionHeader
 import com.mediarr.app.ui.components.ServiceNotConfiguredCard
+import com.mediarr.app.ui.components.directionalTabTransition
 import com.mediarr.app.ui.theme.ObsidianBg
 import com.mediarr.app.ui.theme.OutlineSubtle
 import com.mediarr.app.ui.theme.PrimaryViolet
@@ -232,7 +237,7 @@ fun JellyfinScreen(
                                 .padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text("Sign in to Jellyfin", style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.jellyfin_sign_in_title), style = MaterialTheme.typography.titleLarge)
                             Text(
                                 text = "Connected host: $baseUrl",
                                 style = MaterialTheme.typography.bodySmall,
@@ -244,14 +249,14 @@ fun JellyfinScreen(
                             OutlinedTextField(
                                 value = loginUser,
                                 onValueChange = { loginUser = it },
-                                label = { Text("Username") },
+                                label = { Text(stringResource(R.string.settings_username)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             OutlinedTextField(
                                 value = loginPass,
                                 onValueChange = { loginPass = it },
-                                label = { Text("Password") },
+                                label = { Text(stringResource(R.string.settings_password)) },
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
@@ -280,7 +285,13 @@ fun JellyfinScreen(
                                 enabled = loginUser.isNotBlank() && !isLoggingIn,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(if (isLoggingIn) "Signing in..." else "Sign In")
+                                Text(
+                                    if (isLoggingIn) {
+                                        stringResource(R.string.jellyfin_signing_in)
+                                    } else {
+                                        stringResource(R.string.jellyfin_sign_in_button)
+                                    }
+                                )
                             }
                         }
                     }
@@ -289,18 +300,21 @@ fun JellyfinScreen(
             return@Scaffold
         }
 
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search movies, shows, episodes...") },
+                    placeholder = { Text(stringResource(R.string.jellyfin_search_placeholder)) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = {
                         Row {
@@ -321,27 +335,31 @@ fun JellyfinScreen(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
 
-            if (libraries.isNotEmpty()) {
-                item {
+                if (libraries.isNotEmpty()) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
                             FilterChip(
                                 selected = selectedLibraryId == null,
                                 onClick = {
-                                    selectedLibraryId = null
-                                    loadContent(null, searchQuery)
+                                    if (selectedLibraryId != null) {
+                                        selectedLibraryId = null
+                                        items = emptyList()
+                                        loadContent(null, searchQuery)
+                                    }
                                 },
-                                label = { Text("Latest") },
+                                label = { Text(stringResource(R.string.jellyfin_latest)) },
                             )
                         }
                         items(libraries, key = { it.id }) { lib ->
                             FilterChip(
                                 selected = selectedLibraryId == lib.id,
                                 onClick = {
-                                    selectedLibraryId = lib.id
-                                    loadContent(lib.id, searchQuery)
+                                    if (selectedLibraryId != lib.id) {
+                                        selectedLibraryId = lib.id
+                                        items = emptyList()
+                                        loadContent(lib.id, searchQuery)
+                                    }
                                 },
                                 label = { Text(lib.name) },
                             )
@@ -350,72 +368,83 @@ fun JellyfinScreen(
                 }
             }
 
-            if (errorMessage != null) {
-                item {
-                    ErrorBanner(message = errorMessage!!, onRetry = { loadContent() })
-                }
-            }
+            val libraryOrder = remember(libraries) { listOf<String?>(null) + libraries.map { it.id } }
+            AnimatedContent(
+                targetState = selectedLibraryId,
+                transitionSpec = {
+                    val fromIdx = libraryOrder.indexOf(initialState).coerceAtLeast(0)
+                    val toIdx = libraryOrder.indexOf(targetState).coerceAtLeast(0)
+                    directionalTabTransition(forward = toIdx >= fromIdx)
+                },
+                label = "jellyfinLibrarySwitch",
+                modifier = Modifier.weight(1f),
+            ) { currentLibId ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (errorMessage != null) {
+                        item {
+                            ErrorBanner(message = errorMessage!!, onRetry = { loadContent(currentLibId) })
+                        }
+                    }
 
-            if (resumeItems.isNotEmpty() && selectedLibraryId == null && searchQuery.isBlank()) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionHeader(title = "Continue Watching")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(resumeItems, key = { "resume_${it.id}" }) { item ->
-                                ResumeRowItem(
-                                    item = item,
-                                    imageUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 360),
-                                    onPlay = { onPlayItem(item.id, item.name) },
-                                )
+                    if (resumeItems.isNotEmpty() && currentLibId == null && searchQuery.isBlank()) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SectionHeader(title = stringResource(R.string.dashboard_continue_watching))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    items(resumeItems, key = { "resume_${it.id}" }) { item ->
+                                        ResumeRowItem(
+                                            item = item,
+                                            imageUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 360),
+                                            onPlay = { onPlayItem(item.id, item.name) },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                }
-            }
 
-            item {
-                val sectionTitle = when {
-                    searchQuery.isNotBlank() -> "Search Results"
-                    selectedLibraryId != null -> libraries.firstOrNull { it.id == selectedLibraryId }?.name ?: "Library"
-                    else -> "Recently Added"
-                }
-                SectionHeader(title = sectionTitle)
-            }
-
-            if (isLoading && items.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 40.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-            } else {
-                val rows = items.chunked(3)
-                items(rows) { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        for (item in rowItems) {
-                            JellyfinPosterTile(
-                                item = item,
-                                posterUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 320),
-                                onClick = { onOpenItem(item.id) },
-                                modifier = Modifier.weight(1f),
-                            )
+                    item {
+                        val sectionTitle = when {
+                            searchQuery.isNotBlank() -> stringResource(R.string.jellyfin_search_results)
+                            currentLibId != null -> libraries.firstOrNull { it.id == currentLibId }?.name ?: "Library"
+                            else -> stringResource(R.string.jellyfin_recently_added)
                         }
-                        repeat(3 - rowItems.size) {
-                            Spacer(Modifier.weight(1f))
+                        SectionHeader(title = sectionTitle)
+                    }
+
+                    if (isLoading && items.isEmpty()) {
+                        item {
+                            PosterSkeletonGrid(rows = 3, columns = 3)
+                        }
+                    } else {
+                        val rows = items.chunked(3)
+                        items(rows) { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                for (item in rowItems) {
+                                    JellyfinPosterTile(
+                                        item = item,
+                                        posterUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 320),
+                                        onClick = { onOpenItem(item.id) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(3 - rowItems.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
+
+                    item { Spacer(Modifier.height(16.dp)) }
                 }
             }
-
-            item { Spacer(Modifier.height(16.dp)) }
         }
     }
 }
@@ -441,7 +470,7 @@ private fun ResumeRowItem(
                     .height(100.dp)
                     .background(Color(0xFF1F2937)),
             ) {
-                AsyncImage(
+                MediarrAsyncImage(
                     model = imageUrl,
                     contentDescription = item.name,
                     contentScale = ContentScale.Crop,
@@ -510,7 +539,7 @@ private fun JellyfinPosterTile(
                 .clip(RoundedCornerShape(12.dp))
                 .background(SurfaceElevated),
         ) {
-            AsyncImage(
+            MediarrAsyncImage(
                 model = posterUrl,
                 contentDescription = item.name,
                 contentScale = ContentScale.Crop,

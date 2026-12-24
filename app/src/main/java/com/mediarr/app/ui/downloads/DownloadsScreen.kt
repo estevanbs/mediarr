@@ -1,5 +1,6 @@
 package com.mediarr.app.ui.downloads
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,9 +56,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
+import com.mediarr.app.R
 import com.mediarr.app.core.model.DownloadItem
 import com.mediarr.app.core.model.DownloadState
 import com.mediarr.app.core.model.ServerConfig
@@ -83,11 +86,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private enum class DownloadFilter(val label: String) {
-    ALL("All"),
-    ACTIVE("Active"),
-    PAUSED("Paused"),
-    DONE("Done"),
+private enum class DownloadFilter(@StringRes val labelRes: Int) {
+    ALL(R.string.downloads_filter_all),
+    ACTIVE(R.string.downloads_filter_active),
+    PAUSED(R.string.downloads_filter_paused),
+    DONE(R.string.downloads_filter_done),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -212,19 +215,19 @@ fun DownloadsScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         MetricPill(
-                            label = "Download",
+                            label = stringResource(R.string.downloads_download),
                             value = formatSpeed(summary.downloadSpeedBps),
                             accent = SuccessGreen,
                             modifier = Modifier.weight(1f),
                         )
                         MetricPill(
-                            label = "Upload",
+                            label = stringResource(R.string.downloads_upload),
                             value = formatSpeed(summary.uploadSpeedBps),
                             accent = SecondaryCyan,
                             modifier = Modifier.weight(1f),
                         )
                         MetricPill(
-                            label = "Active",
+                            label = stringResource(R.string.downloads_active),
                             value = "${summary.activeCount}/${summary.totalCount}",
                             accent = PrimaryViolet,
                             modifier = Modifier.weight(0.85f),
@@ -252,7 +255,7 @@ fun DownloadsScreen(
                     ) {
                         Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Pause All")
+                        Text(stringResource(R.string.downloads_pause_all))
                     }
                     OutlinedButton(
                         onClick = {
@@ -268,7 +271,7 @@ fun DownloadsScreen(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Resume All")
+                        Text(stringResource(R.string.downloads_resume_all))
                     }
                 }
             }
@@ -279,7 +282,7 @@ fun DownloadsScreen(
                         FilterChip(
                             selected = filter == f,
                             onClick = { filter = f },
-                            label = { Text(f.label) },
+                            label = { Text(stringResource(f.labelRes)) },
                         )
                     }
                 }
@@ -300,7 +303,7 @@ fun DownloadsScreen(
             if (!isLoading && filtered.isEmpty()) {
                 item {
                     Text(
-                        text = "No transfers match this filter.",
+                        text = stringResource(R.string.downloads_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                     )
@@ -335,12 +338,12 @@ fun DownloadsScreen(
     if (showAddDialog) {
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("Add Magnet or URL") },
+            title = { Text(stringResource(R.string.downloads_add_title)) },
             text = {
                 OutlinedTextField(
                     value = newMagnetOrUrl,
                     onValueChange = { newMagnetOrUrl = it },
-                    label = { Text("Magnet link or .torrent / .nzb URL") },
+                    label = { Text(stringResource(R.string.downloads_add_label)) },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth(),
@@ -363,11 +366,11 @@ fun DownloadsScreen(
                     },
                     enabled = newMagnetOrUrl.isNotBlank(),
                 ) {
-                    Text("Add")
+                    Text(stringResource(R.string.action_add))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showAddDialog = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -375,13 +378,13 @@ fun DownloadsScreen(
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Remove Download?") },
+            title = { Text(stringResource(R.string.downloads_remove_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(target.name, style = MaterialTheme.typography.bodyMedium)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = deleteWithFiles, onCheckedChange = { deleteWithFiles = it })
-                        Text("Also delete files on disk", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.downloads_delete_files), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },
@@ -398,11 +401,11 @@ fun DownloadsScreen(
                         load()
                     }
                 }) {
-                    Text("Remove")
+                    Text(stringResource(R.string.action_remove))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+                TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }

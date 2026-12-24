@@ -58,10 +58,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.mediarr.app.AppContainer
+import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.JellyfinSessionInfo
 import com.mediarr.app.core.model.ServerConfig
@@ -69,6 +70,7 @@ import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.formatTicksDuration
 import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.MediarrAsyncImage
 import com.mediarr.app.ui.theme.ObsidianBg
 import com.mediarr.app.ui.theme.OutlineSubtle
 import com.mediarr.app.ui.theme.PrimaryViolet
@@ -171,7 +173,7 @@ fun JellyfinDetailScreen(
                 },
                 title = {
                     Text(
-                        text = item?.name ?: "Details",
+                        text = item?.name ?: stringResource(R.string.jellyfin_details),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -223,7 +225,7 @@ fun JellyfinDetailScreen(
                         .height(220.dp)
                         .background(SurfaceElevated),
                 ) {
-                    AsyncImage(
+                    MediarrAsyncImage(
                         model = if (media.backdropImageTags.isNotEmpty()) {
                             container.jellyfinApi.buildBackdropImageUrl(baseUrl, media.id)
                         } else {
@@ -249,7 +251,7 @@ fun JellyfinDetailScreen(
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
-                        AsyncImage(
+                        MediarrAsyncImage(
                             model = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, media.id, 300),
                             contentDescription = media.name,
                             contentScale = ContentScale.Crop,
@@ -304,9 +306,9 @@ fun JellyfinDetailScreen(
                 item {
                     val resumeTicks = media.userData?.playbackPositionTicks ?: 0L
                     val playLabel = if (resumeTicks > 300_000_000L) {
-                        "Resume (${formatTicksDuration(resumeTicks)})"
+                        stringResource(R.string.jellyfin_resume, formatTicksDuration(resumeTicks))
                     } else {
-                        "Play Now"
+                        stringResource(R.string.jellyfin_play_now)
                     }
                     Row(
                         modifier = Modifier
@@ -328,9 +330,9 @@ fun JellyfinDetailScreen(
                             onClick = { openCastPicker(media) },
                             modifier = Modifier.height(48.dp),
                         ) {
-                            Icon(Icons.Rounded.Cast, contentDescription = "Cast to device")
+                            Icon(Icons.Rounded.Cast, contentDescription = stringResource(R.string.jellyfin_cast_to_device))
                             Spacer(Modifier.width(6.dp))
-                            Text("Cast")
+                            Text(stringResource(R.string.jellyfin_cast))
                         }
                     }
                 }
@@ -393,7 +395,7 @@ fun JellyfinDetailScreen(
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color(0xFF1F2937)),
                             ) {
-                                AsyncImage(
+                                MediarrAsyncImage(
                                     model = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, ep.id, 300),
                                     contentDescription = ep.name,
                                     contentScale = ContentScale.Crop,
@@ -460,7 +462,7 @@ fun JellyfinDetailScreen(
     castTargetItem?.let { target ->
         AlertDialog(
             onDismissRequest = { castTargetItem = null },
-            title = { Text("Cast to Device") },
+            title = { Text(stringResource(R.string.jellyfin_cast_to_device)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -479,7 +481,7 @@ fun JellyfinDetailScreen(
                         }
                     } else if (castSessions.isEmpty()) {
                         Text(
-                            text = "No other active Jellyfin devices found. Open Jellyfin on your TV or PC browser first.",
+                            text = stringResource(R.string.jellyfin_no_cast_devices),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
@@ -525,7 +527,7 @@ fun JellyfinDetailScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { castTargetItem = null }) { Text("Close") }
+                TextButton(onClick = { castTargetItem = null }) { Text(stringResource(R.string.action_close)) }
             },
         )
     }

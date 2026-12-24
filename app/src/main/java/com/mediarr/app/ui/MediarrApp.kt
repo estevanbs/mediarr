@@ -1,6 +1,13 @@
 package com.mediarr.app.ui
 
+import android.content.res.Configuration
 import android.net.Uri
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -19,6 +26,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,6 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -35,6 +46,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mediarr.app.AppContainer
+import com.mediarr.app.R
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.ui.arr.ArrHubScreen
@@ -52,23 +64,61 @@ import com.mediarr.app.ui.theme.SurfaceDark
 import com.mediarr.app.ui.theme.SurfaceElevated
 import com.mediarr.app.ui.theme.TextSecondary
 import com.mediarr.app.ui.webview.ServiceWebViewScreen
+import java.util.Locale
 
 private enum class TopLevelTab(
     val route: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val icon: ImageVector,
 ) {
-    HOME("home", "Home", Icons.Rounded.Dashboard),
-    WATCH("watch", "Watch", Icons.Rounded.PlayCircle),
-    DISCOVER("discover", "Discover", Icons.Rounded.Explore),
-    ARR("arr", "*arr", Icons.Rounded.Layers),
-    DOWNLOADS("downloads", "Downloads", Icons.Rounded.Download),
+    HOME("home", R.string.nav_home, Icons.Rounded.Dashboard),
+    WATCH("watch", R.string.nav_watch, Icons.Rounded.PlayCircle),
+    DISCOVER("discover", R.string.nav_discover, Icons.Rounded.Explore),
+    ARR("arr", R.string.nav_arr, Icons.Rounded.Layers),
+    DOWNLOADS("downloads", R.string.nav_downloads, Icons.Rounded.Download),
+}
+
+@Composable
+private fun LocalizedApp(
+    languageTag: String,
+    content: @Composable () -> Unit,
+) {
+    val baseContext = LocalContext.current
+    val baseConfig = LocalConfiguration.current
+    if (languageTag == "system" || languageTag.isBlank()) {
+        content()
+        return
+    }
+    val locale = remember(languageTag) { Locale.forLanguageTag(languageTag) }
+    val localizedConfig = remember(baseConfig, locale) {
+        Configuration(baseConfig).apply { setLocale(locale) }
+    }
+    val localizedContext = remember(baseContext, localizedConfig) {
+        baseContext.createConfigurationContext(localizedConfig)
+    }
+    CompositionLocalProvider(
+        LocalContext provides localizedContext,
+        LocalConfiguration provides localizedConfig,
+    ) {
+        content()
+    }
 }
 
 @Composable
 fun MediarrApp(container: AppContainer) {
-    val navController = rememberNavController()
     val config by container.configRepository.configFlow.collectAsState(initial = ServerConfig())
+
+    LocalizedApp(languageTag = config.appLanguage) {
+        MediarrAppContent(container = container, config = config)
+    }
+}
+
+@Composable
+private fun MediarrAppContent(
+    container: AppContainer,
+    config: ServerConfig,
+) {
+    val navController = rememberNavController()
     var selectedArrService by remember { mutableStateOf(ServiceType.SONARR) }
 
     LaunchedEffect(config.trustSelfSignedCerts) {
@@ -128,11 +178,12 @@ fun MediarrApp(container: AppContainer) {
                 NavigationBar(containerColor = SurfaceDark) {
                     TopLevelTab.entries.forEach { tab ->
                         val selected = currentRoute == tab.route
+                        val tabLabel = stringResource(tab.labelRes)
                         NavigationBarItem(
                             selected = selected,
                             onClick = { navigateTopLevel(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
+                            icon = { Icon(tab.icon, contentDescription = tabLabel) },
+                            label = { Text(tabLabel) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = PrimaryViolet,
                                 selectedTextColor = PrimaryViolet,
@@ -155,6 +206,22 @@ fun MediarrApp(container: AppContainer) {
             NavHost(
                 navController = navController,
                 startDestination = TopLevelTab.HOME.route,
+                enterTransition = {
+                    fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                        scaleIn(
+                            initialScale = 0.985f,
+                            animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        )
+                },
+                exitTransition = {
+                    fadeOut(animationSpec = tween(160, easing = FastOutSlowInEasing))
+                },
+                popEnterTransition = {
+                    fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing))
+                },
+                popExitTransition = {
+                    fadeOut(animationSpec = tween(160, easing = FastOutSlowInEasing))
+                },
             ) {
                 composable(TopLevelTab.HOME.route) {
                     DashboardScreen(

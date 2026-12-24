@@ -78,17 +78,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.mediarr.app.AppContainer
+import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyfinMediaStream
 import com.mediarr.app.core.model.JellyfinSessionInfo
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.MediarrAsyncImage
 import com.mediarr.app.ui.theme.ObsidianBg
 import com.mediarr.app.ui.theme.OutlineSubtle
 import com.mediarr.app.ui.theme.PrimaryViolet
@@ -245,7 +247,7 @@ fun JellyfinRemoteScreen(
                 },
                 title = {
                     Column {
-                        Text("Jellyfin Remote", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.remote_title), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         activeSession?.let {
                             Text(
                                 text = it.displayLabel,
@@ -312,16 +314,16 @@ fun JellyfinRemoteScreen(
                                 tint = PrimaryViolet,
                                 modifier = Modifier.size(44.dp),
                             )
-                            Text("No Controllable Devices Found", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.remote_no_devices_title), style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Open Jellyfin on your TV, PC browser, or Android TV logged into this server and tap Refresh.",
+                                text = stringResource(R.string.remote_no_devices_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
                             )
                             OutlinedButton(onClick = { refreshSessions(showSpinner = true) }) {
                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Scan Devices")
+                                Text(stringResource(R.string.remote_scan_devices))
                             }
                         }
                     }
@@ -332,7 +334,7 @@ fun JellyfinRemoteScreen(
             // Device Picker Chips
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Target Device", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    Text(stringResource(R.string.remote_target_device), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(sessions, key = { it.id }) { session ->
                             val isPlayingNow = session.nowPlayingItem != null
@@ -370,7 +372,7 @@ fun JellyfinRemoteScreen(
                         ) {
                             if (nowPlaying != null) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    AsyncImage(
+                                    MediarrAsyncImage(
                                         model = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, nowPlaying.id, 240),
                                         contentDescription = nowPlaying.name,
                                         contentScale = ContentScale.Crop,
@@ -386,7 +388,11 @@ fun JellyfinRemoteScreen(
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Text(
-                                            text = if (playState?.isPaused == true) "PAUSED" else "NOW PLAYING",
+                                            text = if (playState?.isPaused == true) {
+                                                stringResource(R.string.remote_paused)
+                                            } else {
+                                                stringResource(R.string.remote_now_playing)
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (playState?.isPaused == true) TextSecondary else SuccessGreen,
                                         )
@@ -460,7 +466,7 @@ fun JellyfinRemoteScreen(
                                     Column {
                                         Text(activeSession.displayLabel, style = MaterialTheme.typography.titleMedium)
                                         Text(
-                                            text = "Idle — nothing playing right now. Use Cast from any title or D-Pad below.",
+                                            text = stringResource(R.string.remote_idle_desc),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextSecondary,
                                         )
@@ -524,7 +530,7 @@ fun JellyfinRemoteScreen(
                                 ) {
                                     Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Stop", style = MaterialTheme.typography.labelMedium)
+                                    Text(stringResource(R.string.remote_stop), style = MaterialTheme.typography.labelMedium)
                                 }
                                 if (mediaStreams.any { it.type.equals("Audio", ignoreCase = true) }) {
                                     OutlinedButton(
@@ -533,7 +539,7 @@ fun JellyfinRemoteScreen(
                                     ) {
                                         Icon(Icons.Rounded.Audiotrack, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Audio", style = MaterialTheme.typography.labelMedium)
+                                        Text(stringResource(R.string.remote_audio), style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                                 if (mediaStreams.any { it.type.equals("Subtitle", ignoreCase = true) }) {
@@ -543,7 +549,7 @@ fun JellyfinRemoteScreen(
                                     ) {
                                         Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Subs", style = MaterialTheme.typography.labelMedium)
+                                        Text(stringResource(R.string.remote_subs), style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -569,7 +575,10 @@ fun JellyfinRemoteScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text("Volume (${volumeSliderValue.toInt()}%)", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    stringResource(R.string.remote_volume, volumeSliderValue.toInt()),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     IconButton(onClick = { sendGeneral("ToggleMute") }) {
                                         Icon(
@@ -630,7 +639,7 @@ fun JellyfinRemoteScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
-                                text = "Navigation",
+                                text = stringResource(R.string.remote_navigation),
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.align(Alignment.Start),
                             )
@@ -695,7 +704,7 @@ fun JellyfinRemoteScreen(
                                 ) {
                                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Back")
+                                    Text(stringResource(R.string.action_back))
                                 }
                                 OutlinedButton(
                                     onClick = { sendGeneral("GoHome") },
@@ -703,7 +712,7 @@ fun JellyfinRemoteScreen(
                                 ) {
                                     Icon(Icons.Rounded.Home, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Home")
+                                    Text(stringResource(R.string.remote_home))
                                 }
                             }
                         }
@@ -717,7 +726,7 @@ fun JellyfinRemoteScreen(
         val audioTracks = mediaStreams.filter { it.type.equals("Audio", ignoreCase = true) }
         AlertDialog(
             onDismissRequest = { showAudioDialog = false },
-            title = { Text("Audio Track") },
+            title = { Text(stringResource(R.string.remote_audio_track)) },
             text = {
                 Column {
                     audioTracks.forEach { track ->
@@ -742,7 +751,7 @@ fun JellyfinRemoteScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAudioDialog = false }) { Text("Close") }
+                TextButton(onClick = { showAudioDialog = false }) { Text(stringResource(R.string.action_close)) }
             },
         )
     }
@@ -751,7 +760,7 @@ fun JellyfinRemoteScreen(
         val subTracks = mediaStreams.filter { it.type.equals("Subtitle", ignoreCase = true) }
         AlertDialog(
             onDismissRequest = { showSubtitleDialog = false },
-            title = { Text("Subtitles") },
+            title = { Text(stringResource(R.string.jellyfin_subtitles)) },
             text = {
                 Column {
                     Row(
@@ -765,7 +774,7 @@ fun JellyfinRemoteScreen(
                                 showSubtitleDialog = false
                             },
                         )
-                        Text("Off")
+                        Text(stringResource(R.string.jellyfin_off))
                     }
                     subTracks.forEach { track ->
                         Row(
@@ -789,7 +798,7 @@ fun JellyfinRemoteScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showSubtitleDialog = false }) { Text("Close") }
+                TextButton(onClick = { showSubtitleDialog = false }) { Text(stringResource(R.string.action_close)) }
             },
         )
     }

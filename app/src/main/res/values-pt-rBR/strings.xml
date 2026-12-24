@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mediarr</string>
+    <string name="app_tagline">Central *arr e Mídia Unificada</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Início</string>
+    <string name="nav_watch">Assistir</string>
+    <string name="nav_discover">Descobrir</string>
+    <string name="nav_arr">*arr</string>
+    <string name="nav_downloads">Downloads</string>
+
+    <!-- Common -->
+    <string name="action_save">Salvar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_close">Fechar</string>
+    <string name="action_retry">Tentar novamente</string>
+    <string name="action_refresh">Atualizar</string>
+    <string name="action_back">Voltar</string>
+    <string name="action_clear">Limpar</string>
+    <string name="action_search">Buscar</string>
+    <string name="action_go">Ir</string>
+    <string name="action_add">Adicionar</string>
+    <string name="action_find">Pesquisar</string>
+    <string name="action_remove">Remover</string>
+    <string name="action_open_settings">Abrir Configurações</string>
+    <string name="action_web_ui">Web UI</string>
+    <string name="action_open_web_ui">Abrir Web UI</string>
+    <string name="action_configure">Configurar</string>
+    <string name="configure_service_title">Configurar %1$s</string>
+
+    <!-- Service Status -->
+    <string name="status_online">Online</string>
+    <string name="status_auth_needed">Auth pendente</string>
+    <string name="status_offline">Offline</string>
+    <string name="status_checking">Verificando…</string>
+    <string name="status_not_set">Não config.</string>
+    <string name="status_idle">Inativo</string>
+
+    <!-- Tailscale & Dashboard -->
+    <string name="tailscale_connected">Tailscale conectado (%1$s)</string>
+    <string name="tailscale_vpn_active">Túnel VPN ativo</string>
+    <string name="tailscale_not_detected">VPN Tailscale não detectada</string>
+    <string name="tailscale_server_label">Servidor: %1$s</string>
+    <string name="tailscale_no_host">Nenhum servidor Tailscale configurado</string>
+    <string name="tailscale_connect_button">Conectar</string>
+    <string name="quick_setup_title">Configuração rápida Tailscale</string>
+    <string name="quick_setup_desc">Informe o IP Tailscale (100.x.y.z) ou nome MagicDNS do seu servidor uma vez para configurar todos os 7 serviços nas portas padrão.</string>
+    <string name="tailscale_host_label">IP Tailscale ou MagicDNS</string>
+    <string name="tailscale_host_placeholder">ex.: 100.90.12.34 ou servidor</string>
+    <string name="quick_setup_save_host">Salvar host</string>
+    <string name="quick_setup_api_keys">Chaves API e Portas →</string>
+    <string name="dashboard_client_activity">Atividade do %1$s</string>
+    <string name="dashboard_active_total">%1$d ativos • %2$d no total</string>
+    <string name="dashboard_continue_watching">Continuar assistindo</string>
+    <string name="dashboard_open_jellyfin">Abrir Jellyfin</string>
+    <string name="dashboard_server_stack">Serviços do servidor</string>
+    <string name="dashboard_not_configured">Não configurado</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Servidor e Tailscale</string>
+    <string name="settings_tailscale_card_title">Host do servidor Tailscale</string>
+    <string name="settings_tailscale_card_desc">Defina o IP Tailscale (100.x.y.z) ou MagicDNS do seu PC uma vez. Cada serviço abaixo usa sua porta padrão, salvo se houver URL personalizada.</string>
+    <string name="settings_use_https">Usar HTTPS por padrão</string>
+    <string name="settings_use_https_desc">Desativado = HTTP (padrão via Tailscale WireGuard)</string>
+    <string name="settings_trust_self_signed">Confiar em certificados autoassinados</string>
+    <string name="settings_trust_self_signed_desc">Ative apenas se usar HTTPS com certificado próprio</string>
+    <string name="settings_save_all">Salvar tudo</string>
+    <string name="settings_test_all">Testar todos</string>
+    <string name="settings_testing">Testando…</string>
+    <string name="settings_services_header">Serviços</string>
+    <string name="settings_no_url">Nenhuma URL definida</string>
+    <string name="settings_enabled">Ativado</string>
+    <string name="settings_port">Porta</string>
+    <string name="settings_custom_url">URL personalizada (opcional)</string>
+    <string name="settings_username">Usuário</string>
+    <string name="settings_password">Senha</string>
+    <string name="settings_email">E-mail</string>
+    <string name="settings_sign_in_jellyfin">Entrar no Jellyfin</string>
+    <string name="settings_signed_in">Conectado</string>
+    <string name="settings_or_api_key">Ou Chave API (opcional)</string>
+    <string name="settings_test_connection">Testar conexão</string>
+    <string name="settings_language_title">Idioma do app</string>
+    <string name="settings_language_desc">Escolha o idioma da interface do Mediarr.</string>
+    <string name="settings_language_system">Padrão do sistema</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_pt_br">Português (Brasil)</string>
+    <string name="settings_backup_title">Backup e restauração</string>
+    <string name="settings_backup_desc">Copie o JSON de configuração do Mediarr para transferir ajustes entre aparelhos.</string>
+    <string name="settings_copy_json">Copiar JSON</string>
+    <string name="settings_import_json">Importar JSON</string>
+    <string name="settings_import_dialog_title">Importar configuração JSON</string>
+    <string name="settings_import_dialog_label">Cole o JSON exportado</string>
+    <string name="settings_saved_msg">Configurações salvas</string>
+
+    <!-- Jellyfin -->
+    <string name="jellyfin_sign_in_title">Entrar no Jellyfin</string>
+    <string name="jellyfin_sign_in_button">Entrar</string>
+    <string name="jellyfin_signing_in">Entrando…</string>
+    <string name="jellyfin_search_placeholder">Buscar filmes, séries, episódios…</string>
+    <string name="jellyfin_latest">Recentes</string>
+    <string name="jellyfin_search_results">Resultados da busca</string>
+    <string name="jellyfin_recently_added">Adicionados recentemente</string>
+    <string name="jellyfin_details">Detalhes</string>
+    <string name="jellyfin_play_now">Assistir agora</string>
+    <string name="jellyfin_resume">Continuar (%1$s)</string>
+    <string name="jellyfin_cast">Transmitir</string>
+    <string name="jellyfin_cast_to_device">Transmitir para dispositivo</string>
+    <string name="jellyfin_no_cast_devices">Nenhum outro dispositivo Jellyfin ativo encontrado. Abra o Jellyfin na TV ou navegador primeiro.</string>
+    <string name="jellyfin_subtitles">Legendas</string>
+    <string name="jellyfin_off">Desativado</string>
+    <string name="jellyfin_direct_play">Reprodução direta</string>
+    <string name="jellyfin_hls_transcode">Transcodificar HLS</string>
+    <string name="jellyfin_go_back">Voltar</string>
+
+    <!-- Jellyfin Remote -->
+    <string name="remote_title">Controle Remoto</string>
+    <string name="remote_target_device">Dispositivo</string>
+    <string name="remote_no_devices_title">Nenhum dispositivo controlável</string>
+    <string name="remote_no_devices_desc">Abra o Jellyfin na sua TV, navegador ou Android TV conectado a este servidor e toque em Atualizar.</string>
+    <string name="remote_scan_devices">Buscar dispositivos</string>
+    <string name="remote_now_playing">REPRODUZINDO</string>
+    <string name="remote_paused">PAUSADO</string>
+    <string name="remote_idle_desc">Inativo — nada reproduzindo agora. Use Transmitir em qualquer título ou o direcional abaixo.</string>
+    <string name="remote_stop">Parar</string>
+    <string name="remote_audio">Áudio</string>
+    <string name="remote_subs">Legendas</string>
+    <string name="remote_audio_track">Faixa de áudio</string>
+    <string name="remote_volume">Volume (%1$d%%)</string>
+    <string name="remote_navigation">Navegação</string>
+    <string name="remote_home">Início</string>
+
+    <!-- Jellyseerr -->
+    <string name="seerr_discover">Descobrir</string>
+    <string name="seerr_requests_count">Pedidos (%1$d)</string>
+    <string name="seerr_trending">Em alta</string>
+    <string name="seerr_movies">Filmes</string>
+    <string name="seerr_tv">Séries</string>
+    <string name="seerr_search_placeholder">Buscar filmes e séries para pedir…</string>
+    <string name="seerr_request">Pedir</string>
+    <string name="seerr_request_title">Pedir %1$s</string>
+    <string name="seerr_request_4k">Pedir em qualidade 4K</string>
+    <string name="seerr_submit_request">Enviar pedido</string>
+    <string name="seerr_approve">Aprovar</string>
+    <string name="seerr_decline">Recusar</string>
+    <string name="seerr_no_requests">Nenhum pedido encontrado.</string>
+
+    <!-- *arr Stack -->
+    <string name="arr_series">Séries</string>
+    <string name="arr_queue">Fila</string>
+    <string name="arr_calendar">Calendário</string>
+    <string name="arr_all">Todos</string>
+    <string name="arr_missing">Faltando</string>
+    <string name="arr_movies">Filmes</string>
+    <string name="arr_episodes">Episódios</string>
+    <string name="arr_providers">Provedores</string>
+    <string name="arr_history">Histórico</string>
+    <string name="arr_search_all">Buscar tudo</string>
+    <string name="arr_reset">Resetar</string>
+    <string name="arr_healthy">Saudáveis</string>
+    <string name="arr_downloads_timeframe">Downloads (%1$s)</string>
+    <string name="arr_mov_ep">Filmes / Ep</string>
+    <string name="arr_indexers_count">Indexadores (%1$d)</string>
+    <string name="arr_test_all">Testar todos</string>
+    <string name="arr_enabled">Ativo</string>
+    <string name="arr_disabled">Inativo</string>
+    <string name="arr_bazarr_no_missing_movies">Nenhuma legenda de filme faltando!</string>
+    <string name="arr_bazarr_no_missing_episodes">Nenhuma legenda de episódio faltando!</string>
+    <string name="arr_bazarr_no_providers">Nenhum provedor de legendas configurado no Bazarr.</string>
+    <string name="arr_bazarr_no_history">Nenhum histórico recente de legendas.</string>
+    <string name="arr_prowlarr_search_placeholder">Buscar em todos os indexadores do Prowlarr…</string>
+
+    <!-- Downloads -->
+    <string name="downloads_download">Download</string>
+    <string name="downloads_upload">Upload</string>
+    <string name="downloads_active">Ativos</string>
+    <string name="downloads_pause_all">Pausar tudo</string>
+    <string name="downloads_resume_all">Retomar tudo</string>
+    <string name="downloads_filter_all">Todos</string>
+    <string name="downloads_filter_active">Ativos</string>
+    <string name="downloads_filter_paused">Pausados</string>
+    <string name="downloads_filter_done">Concluídos</string>
+    <string name="downloads_empty">Nenhuma transferência encontrada.</string>
+    <string name="downloads_add_title">Adicionar Magnet ou URL</string>
+    <string name="downloads_add_label">Link magnet ou URL .torrent / .nzb</string>
+    <string name="downloads_remove_title">Remover download?</string>
+    <string name="downloads_delete_files">Também apagar arquivos no disco</string>
+</resources>

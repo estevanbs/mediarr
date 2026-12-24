@@ -20,6 +20,7 @@ data class ServerConfig(
     val tailscaleHost: String = "",
     val useHttps: Boolean = false,
     val trustSelfSignedCerts: Boolean = false,
+    val appLanguage: String = "system",
     val services: Map<ServiceType, ServiceEndpointConfig> = defaultServices(),
 ) {
     fun serviceConfig(type: ServiceType): ServiceEndpointConfig {
