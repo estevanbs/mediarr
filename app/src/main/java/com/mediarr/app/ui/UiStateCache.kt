@@ -48,8 +48,13 @@ data class PersistedUiCacheSnapshot(
  * Process-scoped in-memory UI cache backed by lightweight JSON disk persistence so both
  * tab switches and cold launches (even offline) render cached data immediately.
  */
-class UiStateCache(context: Context? = null) {
-    private val cacheFile: File? = context?.let { File(it.filesDir, "mediarr_ui_cache.json") }
+class UiStateCache internal constructor(
+    private val cacheFile: File?,
+) {
+    constructor(context: Context? = null) : this(
+        cacheFile = context?.let { File(it.filesDir, "mediarr_ui_cache.json") },
+    )
+
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writeLock = Any()
 
@@ -117,28 +122,40 @@ class UiStateCache(context: Context? = null) {
     }
 
     fun persistAsync() {
-        val file = cacheFile ?: return
-        val snapshot = PersistedUiCacheSnapshot(
-            dashboardResumeItems = dashboardResumeItems.take(20),
-            jellyfinLibraries = jellyfinLibraries,
-            jellyfinResumeItems = jellyfinResumeItems.take(20),
-            jellyfinItemsByKey = jellyfinItemsByKey.entries.take(12).associate { (k, v) -> k to v.take(60) },
-            seerrResultsByKey = seerrResultsByKey.entries.take(8).associate { (k, v) -> k to v.take(40) },
-            seerrRequests = seerrRequests?.take(40),
-            sonarrSeries = sonarrSeries,
-            radarrMovies = radarrMovies,
-            bazarrWantedMovies = bazarrWantedMovies?.take(60),
-            bazarrWantedEpisodes = bazarrWantedEpisodes?.take(60),
-            bazarrHistory = bazarrHistory?.take(40),
-            prowlarrIndexers = prowlarrIndexers,
-        )
+        if (cacheFile == null) return
+        val snapshot = buildSnapshot()
         ioScope.launch {
-            synchronized(writeLock) {
-                runCatching {
-                    val tmp = File(file.parentFile, "${file.name}.tmp")
-                    tmp.writeText(ApiJson.instance.encodeToString(PersistedUiCacheSnapshot.serializer(), snapshot))
-                    tmp.renameTo(file)
-                }
+            writeSnapshot(snapshot)
+        }
+    }
+
+    internal fun persistNow() {
+        writeSnapshot(buildSnapshot())
+    }
+
+    private fun buildSnapshot(): PersistedUiCacheSnapshot = PersistedUiCacheSnapshot(
+        dashboardResumeItems = dashboardResumeItems.take(20),
+        jellyfinLibraries = jellyfinLibraries,
+        jellyfinResumeItems = jellyfinResumeItems.take(20),
+        jellyfinItemsByKey = jellyfinItemsByKey.entries.take(12).associate { (k, v) -> k to v.take(60) },
+        seerrResultsByKey = seerrResultsByKey.entries.take(8).associate { (k, v) -> k to v.take(40) },
+        seerrRequests = seerrRequests?.take(40),
+        sonarrSeries = sonarrSeries,
+        radarrMovies = radarrMovies,
+        bazarrWantedMovies = bazarrWantedMovies?.take(60),
+        bazarrWantedEpisodes = bazarrWantedEpisodes?.take(60),
+        bazarrHistory = bazarrHistory?.take(40),
+        prowlarrIndexers = prowlarrIndexers,
+    )
+
+    private fun writeSnapshot(snapshot: PersistedUiCacheSnapshot) {
+        val file = cacheFile ?: return
+        synchronized(writeLock) {
+            runCatching {
+                file.parentFile?.mkdirs()
+                val tmp = File(file.parentFile, "${file.name}.tmp")
+                tmp.writeText(ApiJson.instance.encodeToString(PersistedUiCacheSnapshot.serializer(), snapshot))
+                tmp.renameTo(file)
             }
         }
     }

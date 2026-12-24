@@ -81,6 +81,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -144,7 +145,10 @@ fun JellyfinPlayerScreen(
     var showSubtitleDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var offlineSubtitlesEnabled by remember { mutableStateOf(true) }
     var isLandscapeLocked by remember { mutableStateOf(false) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var nextEpisode by remember { mutableStateOf<JellyfinItem?>(null) }
     var isEnded by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(true) }
@@ -188,7 +192,9 @@ fun JellyfinPlayerScreen(
                 mapOf("Authorization" to container.jellyfinApi.buildAuthHeader(token))
             )
         val dataSourceFactory = DefaultDataSource.Factory(context, okHttpFactory)
-        ExoPlayer.Builder(context)
+        val renderersFactory = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+        ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .build()
             .apply {
@@ -365,30 +371,48 @@ fun JellyfinPlayerScreen(
             .background(Color.Black),
     ) {
         if (!isLoading && errorMessage == null) {
+            fun toggleController() {
+                val pv = playerViewRef ?: return
+                if (pv.isControllerFullyVisible) {
+                    pv.hideController()
+                } else {
+                    pv.showController()
+                }
+            }
+
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         player = exoPlayer
                         useController = true
+                        controllerShowTimeoutMs = 4000
                         keepScreenOn = true
+                        setControllerVisibilityListener(
+                            PlayerView.ControllerVisibilityListener { visibility ->
+                                controlsVisible = visibility == android.view.View.VISIBLE
+                            },
+                        )
+                        playerViewRef = this
+                        showController()
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
             )
 
-            // Subtle side gesture zones (double-tap ±10s + vertical swipe for brightness / volume)
+            // Side gesture zones (single-tap toggles controls, double-tap ±10s, vertical swipe brightness/volume)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = 72.dp, bottom = 96.dp),
+                    .padding(top = 104.dp, bottom = 108.dp),
             ) {
-                // Left zone: double-tap -10s, vertical swipe = brightness
+                // Left zone: tap toggles controls, double-tap -10s, vertical swipe = brightness
                 Box(
                     modifier = Modifier
                         .weight(0.35f)
                         .fillMaxHeight()
                         .pointerInput(exoPlayer) {
                             detectTapGestures(
+                                onTap = { toggleController() },
                                 onDoubleTap = {
                                     val target = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
                                     exoPlayer.seekTo(target)
@@ -409,13 +433,14 @@ fun JellyfinPlayerScreen(
                         },
                 )
                 Spacer(Modifier.weight(0.3f))
-                // Right zone: double-tap +10s, vertical swipe = volume
+                // Right zone: tap toggles controls, double-tap +10s, vertical swipe = volume
                 Box(
                     modifier = Modifier
                         .weight(0.35f)
                         .fillMaxHeight()
                         .pointerInput(exoPlayer) {
                             detectTapGestures(
+                                onTap = { toggleController() },
                                 onDoubleTap = {
                                     val dur = exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
                                     val target = (exoPlayer.currentPosition + 10_000L).coerceAtMost(dur)
@@ -517,115 +542,197 @@ fun JellyfinPlayerScreen(
             }
         }
 
-        // Top overlay toolbar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .background(Color.Black.copy(alpha = 0.55f))
-                .statusBarsPadding()
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // Top overlay toolbar (2-row layout so the title is always readable in portrait & landscape)
+        AnimatedVisibility(
+            visible = controlsVisible || errorMessage != null || isLoading,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)
-            }
-            Text(
-                text = title,
-                color = Color.White,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (isOfflinePlayback) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = SuccessGreen.copy(alpha = 0.25f),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .statusBarsPadding()
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.OfflinePin, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.offline_badge), color = SuccessGreen, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color.White.copy(alpha = 0.16f),
-                    onClick = { useTranscode = !useTranscode },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = if (useTranscode) {
-                                stringResource(R.string.jellyfin_hls_transcode)
-                            } else {
-                                stringResource(R.string.jellyfin_direct_play)
-                            },
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                            tint = Color.White,
                         )
                     }
-                }
-            }
-            IconButton(onClick = { showSpeedDialog = true }) {
-                Icon(Icons.Rounded.Speed, contentDescription = stringResource(R.string.player_speed), tint = Color.White)
-            }
-            if (!isOfflinePlayback && subtitleStreams.isNotEmpty()) {
-                IconButton(onClick = { showSubtitleDialog = true }) {
-                    Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.jellyfin_subtitles), tint = Color.White)
-                }
-            }
-            IconButton(
-                onClick = {
-                    isLandscapeLocked = !isLandscapeLocked
-                    activity?.requestedOrientation = if (isLandscapeLocked) {
-                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                    } else {
-                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    }
-                },
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ScreenRotation,
-                    contentDescription = stringResource(R.string.player_rotate),
-                    tint = if (isLandscapeLocked) PrimaryViolet else Color.White,
-                )
-            }
-            if (activity != null) {
-                IconButton(
-                    onClick = {
-                        runCatching {
-                            val params = PictureInPictureParams.Builder()
-                                .setAspectRatio(Rational(16, 9))
-                                .build()
-                            activity.enterPictureInPictureMode(params)
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PictureInPictureAlt,
-                        contentDescription = stringResource(R.string.player_pip),
-                        tint = Color.White,
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    IconButton(
+                        onClick = {
+                            isLandscapeLocked = !isLandscapeLocked
+                            activity?.requestedOrientation = if (isLandscapeLocked) {
+                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            } else {
+                                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            }
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ScreenRotation,
+                            contentDescription = stringResource(R.string.player_rotate),
+                            tint = if (isLandscapeLocked) PrimaryViolet else Color.White,
+                        )
+                    }
+                    if (activity != null) {
+                        IconButton(
+                            onClick = {
+                                runCatching {
+                                    val params = PictureInPictureParams.Builder()
+                                        .setAspectRatio(Rational(16, 9))
+                                        .build()
+                                    activity.enterPictureInPictureMode(params)
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PictureInPictureAlt,
+                                contentDescription = stringResource(R.string.player_pip),
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                    if (upNext != null && onOpenNextEpisode != null) {
+                        IconButton(
+                            onClick = {
+                                val nextTitle = "${upNext.seriesName ?: ""} • S${upNext.parentIndexNumber ?: 0}E${upNext.indexNumber ?: 0} ${upNext.name}"
+                                onOpenNextEpisode(upNext.id, nextTitle)
+                            },
+                        ) {
+                            Icon(
+                                Icons.Rounded.SkipNext,
+                                contentDescription = stringResource(R.string.player_next_episode),
+                                tint = Color.White,
+                            )
+                        }
+                    }
                 }
-            }
-            if (upNext != null && onOpenNextEpisode != null) {
-                IconButton(
-                    onClick = {
-                        val nextTitle = "${upNext.seriesName ?: ""} • S${upNext.parentIndexNumber ?: 0}E${upNext.indexNumber ?: 0} ${upNext.name}"
-                        onOpenNextEpisode(upNext.id, nextTitle)
-                    },
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.player_next_episode), tint = Color.White)
+                    if (isOfflinePlayback) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = SuccessGreen.copy(alpha = 0.25f),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.OfflinePin, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.offline_badge), color = SuccessGreen, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.White.copy(alpha = 0.16f),
+                            onClick = { useTranscode = !useTranscode },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (useTranscode) {
+                                        stringResource(R.string.jellyfin_hls_transcode)
+                                    } else {
+                                        stringResource(R.string.jellyfin_direct_play)
+                                    },
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.White.copy(alpha = 0.16f),
+                        onClick = { showSpeedDialog = true },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Speed,
+                                contentDescription = stringResource(R.string.player_speed),
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("${playbackSpeed}x", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+
+                    val hasOfflineSub = isOfflinePlayback && !offlineEntry?.localSubtitlePath.isNullOrBlank()
+                    if ((!isOfflinePlayback && subtitleStreams.isNotEmpty()) || hasOfflineSub) {
+                        val subActive = if (isOfflinePlayback) offlineSubtitlesEnabled else selectedSubtitleIndex != null
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (subActive) PrimaryViolet.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
+                            onClick = {
+                                if (isOfflinePlayback) {
+                                    offlineSubtitlesEnabled = !offlineSubtitlesEnabled
+                                    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                                        .buildUpon()
+                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !offlineSubtitlesEnabled)
+                                        .build()
+                                } else {
+                                    showSubtitleDialog = true
+                                }
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Subtitles,
+                                    contentDescription = stringResource(R.string.jellyfin_subtitles),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.jellyfin_subtitles),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -87,7 +89,7 @@ import com.mediarr.app.ui.theme.SurfaceElevated
 import com.mediarr.app.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     container: AppContainer,
@@ -285,7 +287,10 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             val options = listOf(
                                 "system" to stringResource(R.string.settings_language_system),
                                 "en" to stringResource(R.string.settings_language_en),
@@ -295,7 +300,7 @@ fun SettingsScreen(
                                 FilterChip(
                                     selected = draftConfig.appLanguage == tag,
                                     onClick = { saveConfig(draftConfig.copy(appLanguage = tag)) },
-                                    label = { Text(label) },
+                                    label = { Text(label, maxLines = 1, softWrap = false) },
                                 )
                             }
                         }
@@ -408,22 +413,34 @@ fun SettingsScreen(
                                         snackbarHostState.showSnackbar(context.getString(R.string.msg_config_copied))
                                     }
                                 },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.settings_copy_json))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = stringResource(R.string.settings_copy_json),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                             OutlinedButton(
                                 onClick = {
                                     importText = ""
                                     showImportDialog = true
                                 },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.settings_import_json))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = stringResource(R.string.settings_import_json),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }

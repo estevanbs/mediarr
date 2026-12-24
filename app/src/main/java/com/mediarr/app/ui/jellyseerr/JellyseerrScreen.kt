@@ -258,7 +258,13 @@ fun JellyseerrScreen(
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
-                                placeholder = { Text(stringResource(R.string.seerr_search_placeholder)) },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(R.string.seerr_search_placeholder),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                                 trailingIcon = {
                                     Row {
@@ -489,7 +495,11 @@ private fun JellyseerrResultCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (media.mediaType == "tv") "TV" else "Movie",
+                        text = if (media.mediaType == "tv") {
+                            stringResource(R.string.seerr_type_tv)
+                        } else {
+                            stringResource(R.string.seerr_type_movie)
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = PrimaryViolet,
                     )
@@ -558,9 +568,17 @@ private fun JellyseerrRequestCard(
 ) {
     val badgeColor = when (request.status) {
         1 -> WarningAmber
-        2 -> SuccessGreen
-        3 -> ErrorRose
+        2, 5 -> SuccessGreen
+        3, 4 -> ErrorRose
         else -> TextSecondary
+    }
+    val localizedStatus = when (request.status) {
+        1 -> stringResource(R.string.seerr_status_pending)
+        2 -> stringResource(R.string.seerr_status_approved)
+        3 -> stringResource(R.string.seerr_status_declined)
+        4 -> stringResource(R.string.seerr_status_failed)
+        5 -> stringResource(R.string.seerr_status_completed)
+        else -> request.statusLabel
     }
     Card(
         shape = RoundedCornerShape(14.dp),
@@ -579,12 +597,17 @@ private fun JellyseerrRequestCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    val typeLabel = if (request.type.equals("tv", ignoreCase = true)) {
+                        stringResource(R.string.seerr_type_tv)
+                    } else {
+                        stringResource(R.string.seerr_type_movie)
+                    }
                     Text(
-                        text = "${request.type.uppercase()} • TMDB #${request.media?.tmdbId ?: request.id}",
+                        text = "${typeLabel.uppercase()} • TMDB #${request.media?.tmdbId ?: request.id}",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        text = "Requested by ${request.requestedBy?.label ?: "User"}" +
+                        text = stringResource(R.string.seerr_requested_by, request.requestedBy?.label ?: "User") +
                             if (request.is4k) " • 4K" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
@@ -595,7 +618,7 @@ private fun JellyseerrRequestCard(
                     color = badgeColor.copy(alpha = 0.16f),
                 ) {
                     Text(
-                        text = request.statusLabel,
+                        text = localizedStatus,
                         style = MaterialTheme.typography.labelSmall,
                         color = badgeColor,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),

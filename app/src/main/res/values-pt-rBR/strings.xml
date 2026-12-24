@@ -144,8 +144,22 @@
     <string name="seerr_approve">Aprovar</string>
     <string name="seerr_decline">Recusar</string>
     <string name="seerr_no_requests">Nenhum pedido encontrado.</string>
+    <string name="seerr_type_movie">Filme</string>
+    <string name="seerr_type_tv">Série</string>
+    <string name="seerr_requested_by">Pedido por %1$s</string>
+    <string name="seerr_status_pending">Aguardando aprovação</string>
+    <string name="seerr_status_approved">Aprovado</string>
+    <string name="seerr_status_declined">Recusado</string>
+    <string name="seerr_status_failed">Falhou</string>
+    <string name="seerr_status_completed">Concluído</string>
 
     <!-- *arr Stack -->
+    <string name="arr_hub_title">Stack *arr • %1$s</string>
+    <string name="arr_filter_shows">Filtrar %1$d séries…</string>
+    <string name="arr_filter_movies">Filtrar %1$d filmes…</string>
+    <string name="arr_airs_date">Estreia em %1$s</string>
+    <string name="arr_bazarr_retry">Nova tentativa: %1$s</string>
+    <string name="arr_bazarr_good">Saudável</string>
     <string name="arr_series">Séries</string>
     <string name="arr_queue">Fila</string>
     <string name="arr_calendar">Calendário</string>

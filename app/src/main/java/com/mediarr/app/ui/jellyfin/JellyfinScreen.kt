@@ -341,7 +341,13 @@ fun JellyfinScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.jellyfin_search_placeholder)) },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.jellyfin_search_placeholder),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = {
                         Row {
@@ -679,15 +685,18 @@ private fun ResumeRowItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (item.seriesName != null) {
-                    Text(
-                        text = "S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} ${item.name}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                val subtitle = if (item.seriesName != null) {
+                    "S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} ${item.name}"
+                } else {
+                    item.productionYear?.toString().orEmpty()
                 }
+                Text(
+                    text = subtitle.ifBlank { " " },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -702,7 +711,6 @@ private fun JellyfinPosterTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {

@@ -1,0 +1,150 @@
+package com.mediarr.app
+
+import com.mediarr.app.core.model.ArrImage
+import com.mediarr.app.core.model.BazarrProviderStatus
+import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.JellyseerrMediaInfo
+import com.mediarr.app.core.model.JellyseerrRequest
+import com.mediarr.app.core.model.RadarrMovie
+import com.mediarr.app.core.model.ServerConfig
+import com.mediarr.app.core.model.SonarrSeries
+import com.mediarr.app.data.api.ApiJson
+import com.mediarr.app.ui.UiStateCache
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class FixesRegressionTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun sonarrSeriesUsesAuthenticatedApiV3MediaCoverEndpoint() {
+        val series = SonarrSeries(
+            id = 42,
+            title = "Attack on Titan",
+            images = listOf(
+                ArrImage(
+                    coverType = "poster",
+                    url = "/MediaCover/42/poster.jpg?lastWrite=123",
+                    remoteUrl = "https://artworks.thetvdb.com/banners/posters/123.jpg",
+                ),
+            ),
+        )
+
+        val resolved = series.resolvePosterUrl("http://100.94.220.96:8989/", "secret-key")
+        assertEquals(
+            "http://100.94.220.96:8989/api/v3/mediacover/42/poster-250.jpg?apikey=secret-key",
+            resolved,
+        )
+    }
+
+    @Test
+    fun radarrMovieUsesApiV3MediaCoverAndFallsBackToW342ForLookupResults() {
+        val savedMovie = RadarrMovie(
+            id = 7,
+            title = "Anora",
+            images = listOf(
+                ArrImage(
+                    coverType = "poster",
+                    url = "/MediaCover/7/poster.jpg?h=abc",
+                    remoteUrl = "https://image.tmdb.org/t/p/original/poster.jpg",
+                ),
+            ),
+        )
+        assertEquals(
+            "http://100.94.220.96:7878/api/v3/mediacover/7/poster-250.jpg?apikey=rk",
+            savedMovie.resolvePosterUrl("http://100.94.220.96:7878", "rk"),
+        )
+
+        // Lookup results before adding to Radarr have id=0 and should downscale TMDB original -> w342
+        val lookupMovie = savedMovie.copy(id = 0)
+        assertEquals(
+            "https://image.tmdb.org/t/p/w342/poster.jpg",
+            lookupMovie.resolvePosterUrl("http://100.94.220.96:7878", "rk"),
+        )
+
+        val noImages = RadarrMovie(id = 9, title = "No Poster", images = emptyList())
+        assertNull(noImages.resolvePosterUrl("http://100.94.220.96:7878", "rk"))
+    }
+
+    @Test
+    fun jellyseerrRequestMapsAllKnownStatusesIncludingFailedAndCompleted() {
+        assertEquals("Pending Approval", JellyseerrRequest(status = 1).statusLabel)
+        assertEquals("Approved", JellyseerrRequest(status = 2).statusLabel)
+        assertEquals("Declined", JellyseerrRequest(status = 3).statusLabel)
+        assertEquals("Failed", JellyseerrRequest(status = 4).statusLabel)
+        assertEquals("Completed", JellyseerrRequest(status = 5).statusLabel)
+        assertEquals("Status 99", JellyseerrRequest(status = 99).statusLabel)
+    }
+
+    @Test
+    fun jellyseerrMediaInfoMapsAvailabilityStatuses() {
+        assertEquals("Not Requested", JellyseerrMediaInfo(status = 1).statusLabel)
+        assertEquals("Pending", JellyseerrMediaInfo(status = 2).statusLabel)
+        assertEquals("Processing", JellyseerrMediaInfo(status = 3).statusLabel)
+        assertEquals("Partial", JellyseerrMediaInfo(status = 4).statusLabel)
+        assertEquals("Available", JellyseerrMediaInfo(status = 5).statusLabel)
+    }
+
+    @Test
+    fun serverConfigPreservesAppLanguageAcrossJsonSerialization() {
+        val original = ServerConfig(
+            tailscaleHost = "100.94.220.96",
+            appLanguage = "pt-BR",
+        )
+        val encoded = ApiJson.instance.encodeToString(ServerConfig.serializer(), original)
+        val decoded = ApiJson.instance.decodeFromString(ServerConfig.serializer(), encoded)
+        assertEquals("pt-BR", decoded.appLanguage)
+        assertEquals("100.94.220.96", decoded.tailscaleHost)
+    }
+
+    @Test
+    fun uiStateCachePersistsToDiskAndHydratesOnColdRestart() {
+        val cacheFile = tempFolder.newFile("ui_cache_test.json")
+        cacheFile.delete()
+
+        val writer = UiStateCache(cacheFile)
+        writer.dashboardResumeItems = listOf(JellyfinItem(id = "mov1", name = "Tampopo", type = "Movie"))
+        writer.sonarrSeries = listOf(SonarrSeries(id = 1, title = "Severance", year = 2022))
+        writer.radarrMovies = listOf(RadarrMovie(id = 2, title = "Anora", year = 2024))
+        writer.seerrRequests = listOf(JellyseerrRequest(id = 10, status = 5, type = "movie"))
+        writer.persistNow()
+
+        val coldStartCache = UiStateCache(cacheFile)
+        assertEquals(listOf("Tampopo"), coldStartCache.dashboardResumeItems.map { it.name })
+        assertEquals(listOf("Severance"), coldStartCache.sonarrSeries?.map { it.title })
+        assertEquals(listOf("Anora"), coldStartCache.radarrMovies?.map { it.title })
+        assertEquals(5, coldStartCache.seerrRequests?.single()?.status)
+    }
+
+    @Test
+    fun uiStateCacheRecoversGracefullyFromCorruptDiskFile() {
+        val corruptFile = tempFolder.newFile("corrupt_cache.json")
+        corruptFile.writeText("{not valid json")
+
+        val cache = UiStateCache(corruptFile)
+        assertTrue(cache.dashboardResumeItems.isEmpty())
+        assertNull(cache.sonarrSeries)
+        assertNull(cache.radarrMovies)
+    }
+
+    @Test
+    fun bazarrProviderStatusDetectsHealthyVsThrottled() {
+        val healthy = BazarrProviderStatus(name = "legendasnet", status = "Good", retry = "-")
+        val throttled = BazarrProviderStatus(
+            name = "opensubtitlescom",
+            status = "DownloadLimitExceeded",
+            retry = "in 6 hours",
+        )
+        assertTrue(healthy.isGood)
+        assertFalse(healthy.hasRetryWindow)
+        assertFalse(throttled.isGood)
+        assertTrue(throttled.hasRetryWindow)
+    }
+}

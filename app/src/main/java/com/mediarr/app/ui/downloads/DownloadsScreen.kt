@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -283,12 +284,12 @@ fun DownloadsScreen(
             }
 
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DownloadFilter.entries.forEach { f ->
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(DownloadFilter.entries) { f ->
                         FilterChip(
                             selected = filter == f,
                             onClick = { filter = f },
-                            label = { Text(stringResource(f.labelRes)) },
+                            label = { Text(stringResource(f.labelRes), maxLines = 1, softWrap = false) },
                         )
                     }
                 }
@@ -298,11 +299,11 @@ fun DownloadsScreen(
                 item { ErrorBanner(message = errorMessage!!, onRetry = { load(showSpinner = true) }) }
             }
 
-            if (snapshot == null) {
+            if (snapshot == null && isLoading) {
                 item {
                     MediaListSkeleton(count = 4)
                 }
-            } else if (filtered.isEmpty()) {
+            } else if (snapshot != null && filtered.isEmpty()) {
                 item {
                     Text(
                         text = stringResource(R.string.downloads_empty),

@@ -1,7 +1,11 @@
 package com.mediarr.app.ui
 
+import android.content.ContextWrapper
+import android.content.res.AssetManager
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.net.Uri
+import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -20,6 +24,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -38,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -85,20 +91,41 @@ private fun LocalizedApp(
 ) {
     val baseContext = LocalContext.current
     val baseConfig = LocalConfiguration.current
-    if (languageTag == "system" || languageTag.isBlank()) {
-        content()
-        return
+    val useCustomLocale = languageTag != "system" && languageTag.isNotBlank()
+
+    val effectiveLocale = remember(languageTag) {
+        if (useCustomLocale) {
+            Locale.forLanguageTag(languageTag)
+        } else {
+            Resources.getSystem().configuration.locales[0] ?: Locale.getDefault()
+        }
     }
-    val locale = remember(languageTag) { Locale.forLanguageTag(languageTag) }
-    val localizedConfig = remember(baseConfig, locale) {
-        Configuration(baseConfig).apply { setLocale(locale) }
+    val effectiveConfig = remember(baseConfig, effectiveLocale, useCustomLocale) {
+        Configuration(baseConfig).apply {
+            setLocale(effectiveLocale)
+            setLocales(LocaleList(effectiveLocale))
+        }
     }
-    val localizedContext = remember(baseContext, localizedConfig) {
-        baseContext.createConfigurationContext(localizedConfig)
+    val effectiveContext = remember(baseContext, effectiveConfig, useCustomLocale) {
+        Locale.setDefault(effectiveLocale)
+        @Suppress("DEPRECATION")
+        baseContext.resources.updateConfiguration(effectiveConfig, baseContext.resources.displayMetrics)
+        if (!useCustomLocale) {
+            baseContext
+        } else {
+            val localized = baseContext.createConfigurationContext(effectiveConfig)
+            // Preserve baseContext chain so Activity lookup (immersive mode, rotate, PiP) keeps working
+            object : ContextWrapper(baseContext) {
+                override fun getResources(): Resources = localized.resources
+                override fun getAssets(): AssetManager = localized.assets
+            }
+        }
     }
+
+    // Single CompositionLocalProvider call site so changing language never resets NavHost back stack
     CompositionLocalProvider(
-        LocalContext provides localizedContext,
-        LocalConfiguration provides localizedConfig,
+        LocalContext provides effectiveContext,
+        LocalConfiguration provides effectiveConfig,
     ) {
         content()
     }
@@ -192,7 +219,15 @@ private fun MediarrAppContent(
                             selected = selected,
                             onClick = { navigateTopLevel(tab.route) },
                             icon = { Icon(tab.icon, contentDescription = tabLabel) },
-                            label = { Text(tabLabel) },
+                            label = {
+                                Text(
+                                    text = tabLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = PrimaryViolet,
                                 selectedTextColor = PrimaryViolet,

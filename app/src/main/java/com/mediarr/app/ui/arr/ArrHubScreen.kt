@@ -7,9 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -127,7 +129,7 @@ fun ArrHubScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
-                title = { Text("*arr Stack • ${activeService.displayName}") },
+                title = { Text(stringResource(R.string.arr_hub_title, activeService.displayName)) },
                 actions = {
                     IconButton(onClick = { refreshTrigger++ }) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
@@ -304,26 +306,44 @@ private fun SonarrPanel(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text(stringResource(R.string.arr_series)) })
-                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text(stringResource(R.string.arr_queue)) })
-                FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text(stringResource(R.string.arr_calendar)) })
+                FilterChip(
+                    selected = subTab == 0,
+                    onClick = { subTab = 0 },
+                    label = { Text(stringResource(R.string.arr_series), maxLines = 1, softWrap = false) },
+                )
+                FilterChip(
+                    selected = subTab == 1,
+                    onClick = { subTab = 1 },
+                    label = { Text(stringResource(R.string.arr_queue), maxLines = 1, softWrap = false) },
+                )
+                FilterChip(
+                    selected = subTab == 2,
+                    onClick = { subTab = 2 },
+                    label = { Text(stringResource(R.string.arr_calendar), maxLines = 1, softWrap = false) },
+                )
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = {
-                    scope.launch {
-                        val r = container.sonarrApi.triggerRssSync(baseUrl, svcConfig)
-                        snackbarHostState.showSnackbar(
-                            if (r is ApiResult.Success) context.getString(R.string.arr_rss_triggered, "Sonarr")
-                            else (r as ApiResult.Error).message
-                        )
-                    }
-                }) {
-                    Icon(Icons.Rounded.Sync, contentDescription = "RSS Sync")
+                IconButton(
+                    onClick = {
+                        scope.launch {
+                            val r = container.sonarrApi.triggerRssSync(baseUrl, svcConfig)
+                            snackbarHostState.showSnackbar(
+                                if (r is ApiResult.Success) context.getString(R.string.arr_rss_triggered, "Sonarr")
+                                else (r as ApiResult.Error).message
+                            )
+                        }
+                    },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(Icons.Rounded.Sync, contentDescription = "RSS Sync", modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = { showLookupDialog = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Add series")
+                IconButton(
+                    onClick = { showLookupDialog = true },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add series", modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -337,7 +357,13 @@ private fun SonarrPanel(
                 OutlinedTextField(
                     value = filterQuery,
                     onValueChange = { filterQuery = it },
-                    placeholder = { Text("Filter ${seriesList.size} shows...") },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.arr_filter_shows, seriesList.size),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -369,7 +395,7 @@ private fun SonarrPanel(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         MediarrAsyncImage(
-                            model = series.posterUrl,
+                            model = series.resolvePosterUrl(baseUrl, svcConfig.apiKey),
                             contentDescription = series.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -447,7 +473,7 @@ private fun SonarrPanel(
                                 color = TextSecondary,
                             )
                             ep.airDateUtc?.take(10)?.let { date ->
-                                Text("Airs $date", style = MaterialTheme.typography.labelSmall, color = SecondaryCyan)
+                                Text(stringResource(R.string.arr_airs_date, date), style = MaterialTheme.typography.labelSmall, color = SecondaryCyan)
                             }
                         }
                         if (ep.hasFile) {
@@ -682,26 +708,44 @@ private fun RadarrPanel(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text(stringResource(R.string.arr_all)) })
-                FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text(stringResource(R.string.arr_missing)) })
-                FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text(stringResource(R.string.arr_queue)) })
+                FilterChip(
+                    selected = subTab == 0,
+                    onClick = { subTab = 0 },
+                    label = { Text(stringResource(R.string.arr_all), maxLines = 1, softWrap = false) },
+                )
+                FilterChip(
+                    selected = subTab == 1,
+                    onClick = { subTab = 1 },
+                    label = { Text(stringResource(R.string.arr_missing), maxLines = 1, softWrap = false) },
+                )
+                FilterChip(
+                    selected = subTab == 2,
+                    onClick = { subTab = 2 },
+                    label = { Text(stringResource(R.string.arr_queue), maxLines = 1, softWrap = false) },
+                )
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = {
-                    scope.launch {
-                        val r = container.radarrApi.triggerRssSync(baseUrl, svcConfig)
-                        snackbarHostState.showSnackbar(
-                            if (r is ApiResult.Success) context.getString(R.string.arr_rss_triggered, "Radarr")
-                            else (r as ApiResult.Error).message
-                        )
-                    }
-                }) {
-                    Icon(Icons.Rounded.Sync, contentDescription = "RSS Sync")
+                IconButton(
+                    onClick = {
+                        scope.launch {
+                            val r = container.radarrApi.triggerRssSync(baseUrl, svcConfig)
+                            snackbarHostState.showSnackbar(
+                                if (r is ApiResult.Success) context.getString(R.string.arr_rss_triggered, "Radarr")
+                                else (r as ApiResult.Error).message
+                            )
+                        }
+                    },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(Icons.Rounded.Sync, contentDescription = "RSS Sync", modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = { showLookupDialog = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Add movie")
+                IconButton(
+                    onClick = { showLookupDialog = true },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add movie", modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -722,7 +766,13 @@ private fun RadarrPanel(
                 OutlinedTextField(
                     value = filterQuery,
                     onValueChange = { filterQuery = it },
-                    placeholder = { Text("Filter ${movies.size} movies...") },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.arr_filter_movies, movies.size),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -757,7 +807,7 @@ private fun RadarrPanel(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         MediarrAsyncImage(
-                            model = movie.posterUrl,
+                            model = movie.resolvePosterUrl(baseUrl, svcConfig.apiKey),
                             contentDescription = movie.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -770,7 +820,7 @@ private fun RadarrPanel(
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(movie.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                text = "${movie.year} • ${if (movie.hasFile) formatBytes(movie.sizeOnDisk) else "Missing"}",
+                                text = "${movie.year} • ${if (movie.hasFile) formatBytes(movie.sizeOnDisk) else stringResource(R.string.arr_missing)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (movie.hasFile) SuccessGreen else WarningAmber,
                             )
@@ -1202,9 +1252,15 @@ private fun BazarrPanel(
                                     load()
                                 }
                             },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp),
                         ) {
-                            Text(stringResource(R.string.arr_reset), style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                text = stringResource(R.string.arr_reset),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
                 }
@@ -1212,26 +1268,28 @@ private fun BazarrPanel(
                 providersOverview?.let { overview ->
                     item {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             MetricPill(
                                 label = stringResource(R.string.arr_healthy),
                                 value = "${overview.healthyCount}/${overview.providers.size}",
                                 accent = if (overview.throttledCount == 0) SuccessGreen else WarningAmber,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                             MetricPill(
                                 label = stringResource(R.string.arr_downloads_timeframe, selectedTimeFrame.label),
                                 value = "${overview.totalDownloads}",
                                 accent = PrimaryViolet,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                             MetricPill(
                                 label = stringResource(R.string.arr_mov_ep),
                                 value = "${overview.totalMovies} / ${overview.totalEpisodes}",
                                 accent = SecondaryCyan,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }
                     }
@@ -1388,9 +1446,15 @@ private fun ProwlarrPanel(
                                 )
                             }
                         },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         modifier = Modifier.height(34.dp),
                     ) {
-                        Text(stringResource(R.string.arr_test_all), style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            text = stringResource(R.string.arr_test_all),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                 }
             }
@@ -1459,7 +1523,13 @@ private fun ProwlarrPanel(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text(stringResource(R.string.arr_prowlarr_search_placeholder)) },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.arr_prowlarr_search_placeholder),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f),
@@ -1562,7 +1632,7 @@ private fun BazarrProviderCard(
                     color = statusColor.copy(alpha = 0.16f),
                 ) {
                     Text(
-                        text = provider.status.ifBlank { "Unknown" },
+                        text = if (provider.isGood) stringResource(R.string.arr_bazarr_good) else provider.status.ifBlank { "Unknown" },
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
@@ -1582,7 +1652,7 @@ private fun BazarrProviderCard(
                         modifier = Modifier.size(15.dp),
                     )
                     Text(
-                        text = "Retry: ${provider.retry}",
+                        text = stringResource(R.string.arr_bazarr_retry, provider.retry.orEmpty()),
                         style = MaterialTheme.typography.bodySmall,
                         color = statusColor,
                     )

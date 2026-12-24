@@ -232,6 +232,8 @@ data class JellyseerrRequest(
             1 -> "Pending Approval"
             2 -> "Approved"
             3 -> "Declined"
+            4 -> "Failed"
+            5 -> "Completed"
             else -> "Status $status"
         }
 }
@@ -330,6 +332,16 @@ data class SonarrSeries(
 ) {
     val posterUrl: String?
         get() = images.firstOrNull { it.coverType.equals("poster", ignoreCase = true) }?.remoteUrl
+
+    fun resolvePosterUrl(baseUrl: String, apiKey: String): String? {
+        val poster = images.firstOrNull { it.coverType.equals("poster", ignoreCase = true) }
+        val base = baseUrl.trim().trimEnd('/')
+        if (id > 0 && base.isNotEmpty() && poster != null) {
+            val keyPart = apiKey.trim().takeIf { it.isNotEmpty() }?.let { "?apikey=$it" }.orEmpty()
+            return "$base/api/v3/mediacover/$id/poster-250.jpg$keyPart"
+        }
+        return poster?.remoteUrl?.replace("/t/p/original/", "/t/p/w342/")
+    }
 }
 
 @Serializable
@@ -388,6 +400,16 @@ data class RadarrMovie(
 ) {
     val posterUrl: String?
         get() = images.firstOrNull { it.coverType.equals("poster", ignoreCase = true) }?.remoteUrl
+
+    fun resolvePosterUrl(baseUrl: String, apiKey: String): String? {
+        val poster = images.firstOrNull { it.coverType.equals("poster", ignoreCase = true) }
+        val base = baseUrl.trim().trimEnd('/')
+        if (id > 0 && base.isNotEmpty() && poster != null) {
+            val keyPart = apiKey.trim().takeIf { it.isNotEmpty() }?.let { "?apikey=$it" }.orEmpty()
+            return "$base/api/v3/mediacover/$id/poster-250.jpg$keyPart"
+        }
+        return poster?.remoteUrl?.replace("/t/p/original/", "/t/p/w342/")
+    }
 }
 
 // ==================== BAZARR ====================

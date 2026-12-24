@@ -6,8 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -196,9 +198,15 @@ fun TailscaleBanner(
             if (!status.isVpnActive && status.isTailscaleAppInstalled && onOpenTailscale != null) {
                 OutlinedButton(
                     onClick = onOpenTailscale,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     modifier = Modifier.height(34.dp),
                 ) {
-                    Text(stringResource(R.string.tailscale_connect_button), style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        text = stringResource(R.string.tailscale_connect_button),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
             IconButton(onClick = onRefresh) {
@@ -365,10 +373,19 @@ fun MetricPill(
     ) {
         Column(
             modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
                 .border(1.dp, OutlineSubtle, RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = value,
@@ -388,11 +405,12 @@ fun WebUiActionButton(
 ) {
     OutlinedButton(
         onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         modifier = modifier.height(34.dp),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
         Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(5.dp))
-        Text("Web UI", style = MaterialTheme.typography.labelMedium)
+        Text("Web UI", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
     }
 }
