@@ -40,6 +40,7 @@ import com.mediarr.app.ui.dashboard.DashboardScreen
 import com.mediarr.app.ui.downloads.DownloadsScreen
 import com.mediarr.app.ui.jellyfin.JellyfinDetailScreen
 import com.mediarr.app.ui.jellyfin.JellyfinPlayerScreen
+import com.mediarr.app.ui.jellyfin.JellyfinRemoteScreen
 import com.mediarr.app.ui.jellyfin.JellyfinScreen
 import com.mediarr.app.ui.jellyseerr.JellyseerrScreen
 import com.mediarr.app.ui.settings.SettingsScreen
@@ -108,6 +109,15 @@ fun MediarrApp(container: AppContainer) {
         navController.navigate("jellyfin_player/$itemId?title=$encodedTitle")
     }
 
+    fun openRemote(sessionId: String? = null) {
+        val route = if (!sessionId.isNullOrBlank()) {
+            "jellyfin_remote?sessionId=${Uri.encode(sessionId)}"
+        } else {
+            "jellyfin_remote"
+        }
+        navController.navigate(route)
+    }
+
     Scaffold(
         containerColor = ObsidianBg,
         bottomBar = {
@@ -150,6 +160,7 @@ fun MediarrApp(container: AppContainer) {
                         onNavigateToService = ::navigateToService,
                         onOpenWebUi = ::openWebUi,
                         onPlayJellyfinItem = ::openPlayer,
+                        onOpenRemote = { openRemote() },
                     )
                 }
 
@@ -159,6 +170,7 @@ fun MediarrApp(container: AppContainer) {
                         config = config,
                         onOpenSettings = { navController.navigate("settings") },
                         onOpenWebUi = { openWebUi(ServiceType.JELLYFIN) },
+                        onOpenRemote = { openRemote() },
                         onOpenItem = { itemId -> navController.navigate("jellyfin_detail/$itemId") },
                         onPlayItem = ::openPlayer,
                     )
@@ -175,6 +187,26 @@ fun MediarrApp(container: AppContainer) {
                         itemId = itemId,
                         onBack = { navController.popBackStack() },
                         onPlayItem = ::openPlayer,
+                        onOpenRemote = { sessionId -> openRemote(sessionId) },
+                    )
+                }
+
+                composable(
+                    route = "jellyfin_remote?sessionId={sessionId}",
+                    arguments = listOf(
+                        navArgument("sessionId") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                    ),
+                ) { entry ->
+                    val sessionId = entry.arguments?.getString("sessionId")
+                    JellyfinRemoteScreen(
+                        container = container,
+                        config = config,
+                        initialSessionId = sessionId,
+                        onBack = { navController.popBackStack() },
                     )
                 }
 

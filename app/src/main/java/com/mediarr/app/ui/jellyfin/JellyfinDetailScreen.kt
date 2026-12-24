@@ -21,9 +21,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,8 +37,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -56,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.mediarr.app.AppContainer
 import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.JellyfinSessionInfo
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
@@ -79,8 +87,10 @@ fun JellyfinDetailScreen(
     itemId: String,
     onBack: () -> Unit,
     onPlayItem: (itemId: String, title: String) -> Unit,
+    onOpenRemote: (sessionId: String?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
     val svcConfig = config.serviceConfig(ServiceType.JELLYFIN)
 
@@ -90,6 +100,27 @@ fun JellyfinDetailScreen(
     var episodes by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // Cast-to-device picker state
+    var castTargetItem by remember { mutableStateOf<JellyfinItem?>(null) }
+    var castSessions by remember { mutableStateOf<List<JellyfinSessionInfo>>(emptyList()) }
+    var isLoadingCastSessions by remember { mutableStateOf(false) }
+
+    fun openCastPicker(target: JellyfinItem) {
+        if (baseUrl == null) return
+        castTargetItem = target
+        isLoadingCastSessions = true
+        scope.launch {
+            when (val res = container.jellyfinApi.getControllableSessions(baseUrl, svcConfig, svcConfig.userId)) {
+                is ApiResult.Success -> castSessions = res.data
+                is ApiResult.Error -> {
+                    castSessions = emptyList()
+                    snackbarHostState.showSnackbar("Unable to fetch devices: ${res.message}")
+                }
+            }
+            isLoadingCastSessions = false
+        }
+    }
 
     fun loadEpisodes(seriesId: String, seasonId: String?) {
         if (baseUrl == null) return
@@ -129,6 +160,7 @@ fun JellyfinDetailScreen(
 
     Scaffold(
         containerColor = ObsidianBg,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
@@ -143,6 +175,11 @@ fun JellyfinDetailScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                },
+                actions = {
+                    IconButton(onClick = { onOpenRemote(null) }) {
+                        Icon(Icons.Rounded.Cast, contentDescription = "Remote Control")
+                    }
                 },
             )
         },
@@ -271,16 +308,30 @@ fun JellyfinDetailScreen(
                     } else {
                         "Play Now"
                     }
-                    Button(
-                        onClick = { onPlayItem(media.id, media.name) },
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .height(48.dp),
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(playLabel)
+                        Button(
+                            onClick = { onPlayItem(media.id, media.name) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(playLabel)
+                        }
+                        OutlinedButton(
+                            onClick = { openCastPicker(media) },
+                            modifier = Modifier.height(48.dp),
+                        ) {
+                            Icon(Icons.Rounded.Cast, contentDescription = "Cast to device")
+                            Spacer(Modifier.width(6.dp))
+                            Text("Cast")
+                        }
                     }
                 }
             }
@@ -388,10 +439,94 @@ fun JellyfinDetailScreen(
                                     )
                                 }
                             }
+                            IconButton(
+                                onClick = { openCastPicker(ep) },
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Cast,
+                                    contentDescription = "Cast episode",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    castTargetItem?.let { target ->
+        AlertDialog(
+            onDismissRequest = { castTargetItem = null },
+            title = { Text("Cast to Device") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = target.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary,
+                    )
+                    if (isLoadingCastSessions) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    } else if (castSessions.isEmpty()) {
+                        Text(
+                            text = "No other active Jellyfin devices found. Open Jellyfin on your TV or PC browser first.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                    } else {
+                        castSessions.forEach { session ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val url = baseUrl ?: return@clickable
+                                        val resumeTicks = target.userData?.playbackPositionTicks?.takeIf { it > 0L }
+                                        castTargetItem = null
+                                        scope.launch {
+                                            when (val res = container.jellyfinApi.playOnSession(url, svcConfig, session.id, target.id, resumeTicks)) {
+                                                is ApiResult.Success -> onOpenRemote(session.id)
+                                                is ApiResult.Error -> snackbarHostState.showSnackbar("Cast failed: ${res.message}")
+                                            }
+                                        }
+                                    },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, OutlineSubtle, RoundedCornerShape(12.dp))
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Tv, contentDescription = null, tint = PrimaryViolet)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(session.displayLabel, style = MaterialTheme.typography.titleMedium)
+                                        session.userName?.let {
+                                            Text(it, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { castTargetItem = null }) { Text("Close") }
+            },
+        )
     }
 }

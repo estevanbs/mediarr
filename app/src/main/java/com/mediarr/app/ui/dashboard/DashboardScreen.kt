@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -92,6 +93,7 @@ fun DashboardScreen(
     onNavigateToService: (ServiceType) -> Unit,
     onOpenWebUi: (ServiceType) -> Unit,
     onPlayJellyfinItem: (itemId: String, title: String) -> Unit,
+    onOpenRemote: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -181,6 +183,14 @@ fun DashboardScreen(
                     }
                 },
                 actions = {
+                    val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
+                    if (config.resolveBaseUrl(ServiceType.JELLYFIN) != null &&
+                        (jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank())
+                    ) {
+                        IconButton(onClick = onOpenRemote) {
+                            Icon(Icons.Rounded.Cast, contentDescription = "Jellyfin Remote Control")
+                        }
+                    }
                     IconButton(onClick = { refreshAll() }, enabled = !isRefreshing) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "Refresh dashboard")
                     }

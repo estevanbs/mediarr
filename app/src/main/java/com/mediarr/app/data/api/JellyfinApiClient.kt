@@ -6,6 +6,7 @@ import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.JellyfinItemsResponse
 import com.mediarr.app.core.model.JellyfinPlaybackInfoResponse
 import com.mediarr.app.core.model.JellyfinPublicInfo
+import com.mediarr.app.core.model.JellyfinSessionInfo
 import com.mediarr.app.core.model.JellyfinUser
 import com.mediarr.app.core.model.ServiceEndpointConfig
 import kotlinx.serialization.builtins.ListSerializer
@@ -290,5 +291,92 @@ class JellyfinApiClient(
         token: String,
     ): String {
         return "$baseUrl/Videos/$itemId/$mediaSourceId/Subtitles/$streamIndex/0/Stream.vtt?api_key=${urlEncode(token)}"
+    }
+
+    // ==================== Remote Control / Sessions ====================
+
+    suspend fun getControllableSessions(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        userId: String,
+        activeWithinSeconds: Int = 900,
+    ): ApiResult<List<JellyfinSessionInfo>> {
+        val userParam = if (userId.isNotBlank()) "controllableByUserId=${urlEncode(userId)}&" else ""
+        val request = Request.Builder()
+            .url("$baseUrl/Sessions?${userParam}activeWithinSeconds=$activeWithinSeconds")
+            .withJellyfinAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString(ListSerializer(JellyfinSessionInfo.serializer()), body)
+                .filter { it.isControllable && it.deviceId != deviceId }
+        }
+    }
+
+    suspend fun playOnSession(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        sessionId: String,
+        itemId: String,
+        startPositionTicks: Long? = null,
+    ): ApiResult<Unit> {
+        val posParam = if (startPositionTicks != null && startPositionTicks > 0L) {
+            "&startPositionTicks=$startPositionTicks"
+        } else {
+            ""
+        }
+        val url = "$baseUrl/Sessions/${urlEncode(sessionId)}/Playing?playCommand=PlayNow&itemIds=${urlEncode(itemId)}$posParam"
+        val request = Request.Builder()
+            .url(url)
+            .withJellyfinAuth(config)
+            .post("".toRequestBody(null))
+            .build()
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
+    }
+
+    suspend fun sendPlaystateCommand(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        sessionId: String,
+        command: String,
+        seekPositionTicks: Long? = null,
+    ): ApiResult<Unit> {
+        val seekParam = if (seekPositionTicks != null) "?seekPositionTicks=$seekPositionTicks" else ""
+        val url = "$baseUrl/Sessions/${urlEncode(sessionId)}/Playing/${urlEncode(command)}$seekParam"
+        val request = Request.Builder()
+            .url(url)
+            .withJellyfinAuth(config)
+            .post("".toRequestBody(null))
+            .build()
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
+    }
+
+    suspend fun sendGeneralCommand(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        sessionId: String,
+        command: String,
+        arguments: Map<String, String> = emptyMap(),
+    ): ApiResult<Unit> {
+        val request = if (arguments.isEmpty()) {
+            Request.Builder()
+                .url("$baseUrl/Sessions/${urlEncode(sessionId)}/Command/${urlEncode(command)}")
+                .withJellyfinAuth(config)
+                .post("".toRequestBody(null))
+                .build()
+        } else {
+            val payload = buildJsonObject {
+                put("Name", command)
+                put("Arguments", buildJsonObject {
+                    arguments.forEach { (k, v) -> put(k, v) }
+                })
+            }.toString()
+            Request.Builder()
+                .url("$baseUrl/Sessions/${urlEncode(sessionId)}/Command")
+                .withJellyfinAuth(config)
+                .post(payload.toRequestBody(ApiJson.JSON_MEDIA_TYPE))
+                .build()
+        }
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
     }
 }

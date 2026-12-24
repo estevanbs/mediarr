@@ -13,7 +13,7 @@ A unified native Android app (Kotlin + Jetpack Compose + Media3 ExoPlayer) for a
 
 | Service | Default Port | Native Features |
 | --- | --- | --- |
-| **Jellyfin** | `8096` | Sign-in, library browsing, search, Continue Watching, Seasons/Episodes, built-in **Media3 ExoPlayer** with Direct Play / HLS transcode toggle, VTT subtitles & resume sync |
+| **Jellyfin** | `8096` | Sign-in, library browsing, search, Continue Watching, Seasons/Episodes, built-in **Media3 ExoPlayer** (Direct Play / HLS transcode, VTT subtitles, resume sync), plus **Remote Control & Cast to other Jellyfin devices** (playback, seek, volume, audio/subs, TV D-Pad) |
 | **Jellyseerr** | `5055` | Discover (Trending / Movies / TV), Search, one-tap 4K/standard media requests, Approve / Decline / Remove requests |
 | **Sonarr** | `8989` | Series library, episode progress, download queue, 14-day calendar, series lookup & add, series search & RSS sync |
 | **Radarr** | `7878` | Movie library (All / Missing), download queue, movie lookup & add, movie search & RSS sync |

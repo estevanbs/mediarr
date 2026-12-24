@@ -115,6 +115,50 @@ data class JellyfinMediaStream(
     @SerialName("DeliveryUrl") val deliveryUrl: String? = null,
 )
 
+@Serializable
+data class JellyfinSessionInfo(
+    @SerialName("Id") val id: String = "",
+    @SerialName("UserId") val userId: String? = null,
+    @SerialName("UserName") val userName: String? = null,
+    @SerialName("Client") val client: String = "",
+    @SerialName("DeviceName") val deviceName: String = "",
+    @SerialName("DeviceId") val deviceId: String = "",
+    @SerialName("SupportsRemoteControl") val supportsRemoteControl: Boolean = false,
+    @SerialName("SupportsMediaControl") val supportsMediaControl: Boolean = false,
+    @SerialName("PlayState") val playState: JellyfinPlayState? = null,
+    @SerialName("NowPlayingItem") val nowPlayingItem: JellyfinItem? = null,
+    @SerialName("Capabilities") val capabilities: JellyfinClientCapabilities? = null,
+) {
+    val displayLabel: String
+        get() = listOf(deviceName, client)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" • ")
+            .ifBlank { "Jellyfin Device" }
+
+    val isControllable: Boolean
+        get() = supportsRemoteControl || supportsMediaControl || capabilities?.supportsMediaControl == true
+}
+
+@Serializable
+data class JellyfinPlayState(
+    @SerialName("PositionTicks") val positionTicks: Long? = null,
+    @SerialName("CanSeek") val canSeek: Boolean = false,
+    @SerialName("IsPaused") val isPaused: Boolean = false,
+    @SerialName("IsMuted") val isMuted: Boolean = false,
+    @SerialName("VolumeLevel") val volumeLevel: Int? = null,
+    @SerialName("AudioStreamIndex") val audioStreamIndex: Int? = null,
+    @SerialName("SubtitleStreamIndex") val subtitleStreamIndex: Int? = null,
+    @SerialName("MediaSourceId") val mediaSourceId: String? = null,
+)
+
+@Serializable
+data class JellyfinClientCapabilities(
+    @SerialName("PlayableMediaTypes") val playableMediaTypes: List<String> = emptyList(),
+    @SerialName("SupportedCommands") val supportedCommands: List<String> = emptyList(),
+    @SerialName("SupportsMediaControl") val supportsMediaControl: Boolean = false,
+)
+
 // ==================== JELLYSEERR ====================
 
 @Serializable

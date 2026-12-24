@@ -216,4 +216,47 @@ class ServiceClientsTest {
         val resetRes = bazarr.resetProviders(baseUrl, cfg)
         assertTrue(resetRes is ApiResult.Success)
     }
+
+    @Test
+    fun jellyfinRemoteControlSessionsAndCommands() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """[
+                  {"Id":"sess_self","DeviceId":"mediarr-android-device","DeviceName":"Phone","Client":"Mediarr","SupportsRemoteControl":true},
+                  {"Id":"sess_tv","DeviceId":"tv-1","DeviceName":"Living Room TV","Client":"Jellyfin Android TV","UserName":"estevan","SupportsRemoteControl":true,"PlayState":{"PositionTicks":1200000000,"IsPaused":false,"VolumeLevel":70},"NowPlayingItem":{"Id":"mov1","Name":"Dune","Type":"Movie","RunTimeTicks":90000000000}}
+                ]"""
+            )
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        val client = JellyfinApiClient({ okHttp })
+        val cfg = ServiceEndpointConfig(port = 8096, accessToken = "tok_123", userId = "usr_9")
+
+        val sessionsRes = client.getControllableSessions(baseUrl, cfg, "usr_9")
+        assertTrue(sessionsRes is ApiResult.Success)
+        val sessions = (sessionsRes as ApiResult.Success).data
+        assertEquals(1, sessions.size)
+        assertEquals("sess_tv", sessions.single().id)
+        assertEquals("Dune", sessions.single().nowPlayingItem?.name)
+        val sessionsReq = server.takeRequest()
+        assertTrue(sessionsReq.getHeader("Authorization").orEmpty().contains("Token=\"tok_123\""))
+
+        val seekRes = client.sendPlaystateCommand(baseUrl, cfg, "sess_tv", "Seek", seekPositionTicks = 600_000_000L)
+        assertTrue(seekRes is ApiResult.Success)
+        val seekReq = server.takeRequest()
+        assertEquals("/Sessions/sess_tv/Playing/Seek?seekPositionTicks=600000000", seekReq.path)
+
+        val volRes = client.sendGeneralCommand(baseUrl, cfg, "sess_tv", "SetVolume", mapOf("Volume" to "55"))
+        assertTrue(volRes is ApiResult.Success)
+        val volReq = server.takeRequest()
+        assertEquals("/Sessions/sess_tv/Command", volReq.path)
+        assertTrue(volReq.body.readUtf8().contains("\"Volume\":\"55\""))
+
+        val castRes = client.playOnSession(baseUrl, cfg, "sess_tv", "mov1", startPositionTicks = 300_000_000L)
+        assertTrue(castRes is ApiResult.Success)
+        val castReq = server.takeRequest()
+        assertEquals("/Sessions/sess_tv/Playing?playCommand=PlayNow&itemIds=mov1&startPositionTicks=300000000", castReq.path)
+    }
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -85,6 +86,7 @@ fun JellyfinScreen(
     config: ServerConfig,
     onOpenSettings: () -> Unit,
     onOpenWebUi: () -> Unit,
+    onOpenRemote: () -> Unit,
     onOpenItem: (itemId: String) -> Unit,
     onPlayItem: (itemId: String, title: String) -> Unit,
 ) {
@@ -177,6 +179,11 @@ fun JellyfinScreen(
                 title = { Text("Jellyfin") },
                 actions = {
                     if (baseUrl != null) {
+                        if (hasAuth) {
+                            IconButton(onClick = onOpenRemote) {
+                                Icon(Icons.Rounded.Cast, contentDescription = "Remote control devices")
+                            }
+                        }
                         IconButton(onClick = { loadContent() }) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
                         }
