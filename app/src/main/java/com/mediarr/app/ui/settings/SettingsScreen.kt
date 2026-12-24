@@ -490,6 +490,7 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ServiceConfigAccordionCard(
     service: ServiceType,
@@ -539,7 +540,7 @@ private fun ServiceConfigAccordionCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(service.displayName, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = resolvedUrl ?: "No URL resolved yet",
+                        text = resolvedUrl ?: stringResource(R.string.settings_no_url),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                         maxLines = 1,
@@ -569,7 +570,7 @@ private fun ServiceConfigAccordionCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("Enabled", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.settings_enabled), style = MaterialTheme.typography.bodyMedium)
                         Switch(
                             checked = svcConfig.enabled,
                             onCheckedChange = { onUpdate(svcConfig.copy(enabled = it)) },
@@ -577,8 +578,15 @@ private fun ServiceConfigAccordionCard(
                     }
 
                     if (service == ServiceType.DOWNLOADER) {
-                        Text("Download Client Type", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_download_client_type),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             DownloadClientType.entries.forEach { clientType ->
                                 FilterChip(
                                     selected = svcConfig.downloadClientType == clientType,
@@ -590,7 +598,7 @@ private fun ServiceConfigAccordionCard(
                                         }
                                         onUpdate(svcConfig.copy(downloadClientType = clientType, port = nextPort))
                                     },
-                                    label = { Text(clientType.displayName) },
+                                    label = { Text(clientType.displayName, maxLines = 1, softWrap = false) },
                                 )
                             }
                         }
@@ -603,7 +611,7 @@ private fun ServiceConfigAccordionCard(
                                 val parsed = raw.filter { it.isDigit() }.toIntOrNull() ?: 0
                                 onUpdate(svcConfig.copy(port = parsed))
                             },
-                            label = { Text("Port") },
+                            label = { Text(stringResource(R.string.settings_port)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.width(105.dp),
@@ -611,8 +619,14 @@ private fun ServiceConfigAccordionCard(
                         OutlinedTextField(
                             value = svcConfig.customBaseUrl,
                             onValueChange = { onUpdate(svcConfig.copy(customBaseUrl = it)) },
-                            label = { Text("Custom URL Override (optional)") },
-                            placeholder = { Text("https://sub.host.ts.net") },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.settings_custom_url),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            placeholder = { Text("https://sub.host.ts.net", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -623,14 +637,14 @@ private fun ServiceConfigAccordionCard(
                             OutlinedTextField(
                                 value = svcConfig.username,
                                 onValueChange = { onUpdate(svcConfig.copy(username = it)) },
-                                label = { Text("Username") },
+                                label = { Text(stringResource(R.string.settings_username)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             OutlinedTextField(
                                 value = svcConfig.password,
                                 onValueChange = { onUpdate(svcConfig.copy(password = it)) },
-                                label = { Text("Password") },
+                                label = { Text(stringResource(R.string.settings_password)) },
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
@@ -641,7 +655,7 @@ private fun ServiceConfigAccordionCard(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Button(onClick = onJellyfinSignIn) {
-                                    Text("Sign In to Jellyfin")
+                                    Text(stringResource(R.string.settings_sign_in_jellyfin), maxLines = 1, softWrap = false)
                                 }
                                 if (svcConfig.accessToken.isNotBlank() && svcConfig.userId.isNotBlank()) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -652,14 +666,18 @@ private fun ServiceConfigAccordionCard(
                                             modifier = Modifier.size(16.dp),
                                         )
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Signed in", style = MaterialTheme.typography.labelMedium, color = SuccessGreen)
+                                        Text(
+                                            text = stringResource(R.string.settings_signed_in),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = SuccessGreen,
+                                        )
                                     }
                                 }
                             }
                             OutlinedTextField(
                                 value = svcConfig.apiKey,
                                 onValueChange = { onUpdate(svcConfig.copy(apiKey = it)) },
-                                label = { Text("Or API Key (optional)") },
+                                label = { Text(stringResource(R.string.settings_or_api_key)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -673,26 +691,30 @@ private fun ServiceConfigAccordionCard(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            Text("Or sign in with local email/password:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(
+                                text = stringResource(R.string.settings_or_local_login),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
                                     value = svcConfig.username,
                                     onValueChange = { onUpdate(svcConfig.copy(username = it)) },
-                                    label = { Text("Email") },
+                                    label = { Text(stringResource(R.string.settings_email)) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
                                 OutlinedTextField(
                                     value = svcConfig.password,
                                     onValueChange = { onUpdate(svcConfig.copy(password = it)) },
-                                    label = { Text("Password") },
+                                    label = { Text(stringResource(R.string.settings_password)) },
                                     visualTransformation = PasswordVisualTransformation(),
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                             OutlinedButton(onClick = onJellyseerrSignIn) {
-                                Text("Sign In with Local Account")
+                                Text(stringResource(R.string.settings_sign_in_local))
                             }
                         }
 
@@ -720,14 +742,14 @@ private fun ServiceConfigAccordionCard(
                                     OutlinedTextField(
                                         value = svcConfig.username,
                                         onValueChange = { onUpdate(svcConfig.copy(username = it)) },
-                                        label = { Text("Username") },
+                                        label = { Text(stringResource(R.string.settings_username)) },
                                         singleLine = true,
                                         modifier = Modifier.weight(1f),
                                     )
                                     OutlinedTextField(
                                         value = svcConfig.password,
                                         onValueChange = { onUpdate(svcConfig.copy(password = it)) },
-                                        label = { Text("Password") },
+                                        label = { Text(stringResource(R.string.settings_password)) },
                                         visualTransformation = PasswordVisualTransformation(),
                                         singleLine = true,
                                         modifier = Modifier.weight(1f),
@@ -741,14 +763,33 @@ private fun ServiceConfigAccordionCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        OutlinedButton(onClick = onTest, modifier = Modifier.weight(1f)) {
-                            Text("Test Connection")
+                        OutlinedButton(
+                            onClick = onTest,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_test_connection),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         if (resolvedUrl != null) {
-                            OutlinedButton(onClick = onOpenWebUi, modifier = Modifier.weight(1f)) {
+                            OutlinedButton(
+                                onClick = onOpenWebUi,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
                                 Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Open Web UI", color = SecondaryCyan)
+                                Text(
+                                    text = stringResource(R.string.action_open_web_ui),
+                                    color = SecondaryCyan,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }

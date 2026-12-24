@@ -273,6 +273,7 @@ fun DashboardScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable { onNavigateToService(ServiceType.DOWNLOADER) },
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
@@ -426,7 +427,13 @@ private fun QuickTailscaleSetupCard(
                 onValueChange = onHostChange,
                 singleLine = true,
                 label = { Text(stringResource(R.string.tailscale_host_label)) },
-                placeholder = { Text(stringResource(R.string.tailscale_host_placeholder)) },
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.tailscale_host_placeholder),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
@@ -618,15 +625,13 @@ private fun ContinueWatchingCard(
                 } else {
                     item.productionYear?.toString().orEmpty()
                 }
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = subtitle.ifBlank { " " },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

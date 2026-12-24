@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OfflinePin
@@ -623,7 +624,14 @@ private fun OfflineMediaRowCard(
                 }
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_remove), tint = TextSecondary)
+                val isDownloading = entry.status == OfflineDownloadStatus.DOWNLOADING
+                Icon(
+                    imageVector = if (isDownloading) Icons.Rounded.Close else Icons.Rounded.Delete,
+                    contentDescription = stringResource(
+                        if (isDownloading) R.string.action_cancel else R.string.action_remove
+                    ),
+                    tint = TextSecondary,
+                )
             }
         }
     }

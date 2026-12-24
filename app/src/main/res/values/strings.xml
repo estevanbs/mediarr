@@ -216,7 +216,14 @@
     <string name="offline_failed">Download failed</string>
     <string name="offline_empty_hint">No offline videos yet. Open any movie or episode and tap Download to watch without Tailscale or internet.</string>
     <string name="offline_download_started">Downloading %1$s for offline viewing…</string>
+    <string name="offline_download_cancelled">Cancelled download of %1$s</string>
     <string name="offline_download_removed">Removed offline copy of %1$s</string>
+    <string name="jellyfin_not_configured">Jellyfin is not configured</string>
+    <string name="jellyfin_unable_to_load">Unable to load item</string>
+    <string name="jellyfin_cast_failed">Cast failed: %1$s</string>
+    <string name="settings_download_client_type">Download Client Type</string>
+    <string name="settings_sign_in_local">Sign In with Local Account</string>
+    <string name="settings_or_local_login">Or sign in with local email/password:</string>
 
     <!-- Richer *arr Controls & Snackbars -->
     <string name="arr_monitored">Monitored</string>

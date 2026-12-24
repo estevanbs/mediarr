@@ -12,12 +12,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -59,20 +62,34 @@ data class OfflineMediaEntry(
         }
 }
 
-class OfflineDownloadManager(
-    context: Context,
+class OfflineDownloadManager internal constructor(
+    private val storageDir: File,
     private val clientProvider: () -> OkHttpClient,
     private val jellyfinApi: JellyfinApiClient,
 ) {
-    private val appContext = context.applicationContext
+    constructor(
+        context: Context,
+        clientProvider: () -> OkHttpClient,
+        jellyfinApi: JellyfinApiClient,
+    ) : this(
+        storageDir = File(
+            context.applicationContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                ?: context.applicationContext.filesDir,
+            "mediarr_offline",
+        ).apply { mkdirs() },
+        clientProvider = clientProvider,
+        jellyfinApi = jellyfinApi,
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val activeCalls = ConcurrentHashMap<String, Call>()
+    private val cancelledIds = ConcurrentHashMap.newKeySet<String>()
     private val indexLock = Any()
 
-    private val storageDir: File = File(
-        appContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: appContext.filesDir,
-        "mediarr_offline",
-    ).apply { mkdirs() }
+    init {
+        storageDir.mkdirs()
+    }
 
     private val indexFile: File = File(storageDir, "offline_index.json")
 
@@ -104,7 +121,8 @@ class OfflineDownloadManager(
         val token = svcConfig.accessToken.ifBlank { svcConfig.apiKey }.trim()
         if (token.isBlank() || svcConfig.userId.isBlank()) return
 
-        val safeId = item.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        cancelledIds.remove(item.id)
+        val safeId = sanitizeItemId(item.id)
         val videoFile = File(storageDir, "$safeId.mkv")
         val posterFile = File(storageDir, "$safeId.jpg")
         val subtitleFile = File(storageDir, "$safeId.vtt")
@@ -174,7 +192,12 @@ class OfflineDownloadManager(
                     .build()
 
                 val tmpFile = File(storageDir, "$safeId.part")
-                clientProvider().newCall(req).execute().use { resp ->
+                ensureActive()
+                checkNotCancelled(item.id)
+
+                val call = clientProvider().newCall(req)
+                activeCalls[item.id] = call
+                call.execute().use { resp ->
                     if (!resp.isSuccessful) {
                         error("HTTP ${resp.code} while downloading media")
                     }
@@ -187,6 +210,8 @@ class OfflineDownloadManager(
                         tmpFile.outputStream().buffered(64 * 1024).use { output ->
                             val buffer = ByteArray(64 * 1024)
                             while (true) {
+                                ensureActive()
+                                checkNotCancelled(item.id)
                                 val read = input.read(buffer)
                                 if (read == -1) break
                                 output.write(buffer, 0, read)
@@ -210,6 +235,9 @@ class OfflineDownloadManager(
                         }
                     }
 
+                    ensureActive()
+                    checkNotCancelled(item.id)
+
                     if (videoFile.exists()) videoFile.delete()
                     check(tmpFile.renameTo(videoFile)) { "Failed to finalize offline video file" }
 
@@ -228,18 +256,24 @@ class OfflineDownloadManager(
                     )
                 }
             } catch (_: CancellationException) {
-                File(storageDir, "$safeId.part").delete()
+                cleanupFiles(safeId)
                 removeEntry(item.id)
             } catch (e: Exception) {
-                File(storageDir, "$safeId.part").delete()
-                upsertEntry(
-                    initial.copy(
-                        status = OfflineDownloadStatus.FAILED,
-                        errorMessage = e.message ?: "Download failed",
-                    ),
-                    persist = true,
-                )
+                if (!isActive || item.id in cancelledIds) {
+                    cleanupFiles(safeId)
+                    removeEntry(item.id)
+                } else {
+                    File(storageDir, "$safeId.part").delete()
+                    upsertEntry(
+                        initial.copy(
+                            status = OfflineDownloadStatus.FAILED,
+                            errorMessage = e.message ?: "Download failed",
+                        ),
+                        persist = true,
+                    )
+                }
             } finally {
+                activeCalls.remove(item.id)
                 activeJobs.remove(item.id)
             }
         }
@@ -247,6 +281,8 @@ class OfflineDownloadManager(
     }
 
     fun cancelOrDelete(itemId: String) {
+        cancelledIds.add(itemId)
+        activeCalls.remove(itemId)?.cancel()
         activeJobs.remove(itemId)?.cancel()
         val existing = _downloads.value[itemId]
         if (existing != null) {
@@ -254,7 +290,22 @@ class OfflineDownloadManager(
             existing.localPosterPath?.let { runCatching { File(it).delete() } }
             existing.localSubtitlePath?.let { runCatching { File(it).delete() } }
         }
+        cleanupFiles(sanitizeItemId(itemId))
         removeEntry(itemId)
+    }
+
+    private fun checkNotCancelled(itemId: String) {
+        if (itemId in cancelledIds) throw CancellationException("Download cancelled")
+    }
+
+    private fun sanitizeItemId(itemId: String): String =
+        itemId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+
+    private fun cleanupFiles(safeId: String) {
+        runCatching { File(storageDir, "$safeId.part").delete() }
+        runCatching { File(storageDir, "$safeId.mkv").delete() }
+        runCatching { File(storageDir, "$safeId.jpg").delete() }
+        runCatching { File(storageDir, "$safeId.vtt").delete() }
     }
 
     private fun downloadOptionalFile(url: String, authHeader: String, target: File): String? {
@@ -271,6 +322,7 @@ class OfflineDownloadManager(
     }
 
     private fun upsertEntry(entry: OfflineMediaEntry, persist: Boolean = true) {
+        if (entry.itemId in cancelledIds) return
         _downloads.value = _downloads.value + (entry.itemId to entry)
         if (persist) saveIndex()
     }

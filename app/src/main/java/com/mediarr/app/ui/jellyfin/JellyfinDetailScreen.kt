@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.OfflinePin
@@ -62,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -97,6 +99,7 @@ fun JellyfinDetailScreen(
     onPlayItem: (itemId: String, title: String) -> Unit,
     onOpenRemote: (sessionId: String?) -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
@@ -143,7 +146,7 @@ fun JellyfinDetailScreen(
 
     LaunchedEffect(itemId, baseUrl) {
         if (baseUrl == null || svcConfig.userId.isBlank()) {
-            errorMessage = "Jellyfin is not configured"
+            errorMessage = context.getString(R.string.jellyfin_not_configured)
             isLoading = false
             return@LaunchedEffect
         }
@@ -212,7 +215,7 @@ fun JellyfinDetailScreen(
                     .padding(padding)
                     .padding(16.dp),
             ) {
-                ErrorBanner(message = errorMessage ?: "Unable to load item")
+                ErrorBanner(message = errorMessage ?: stringResource(R.string.jellyfin_unable_to_load))
             }
             return@Scaffold
         }
@@ -325,21 +328,32 @@ fun JellyfinDetailScreen(
                     ) {
                         Button(
                             onClick = { onPlayItem(media.id, media.name) },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp),
                         ) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text(playLabel)
+                            Text(
+                                text = playLabel,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         OutlinedButton(
                             onClick = { openCastPicker(media) },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             modifier = Modifier.height(48.dp),
                         ) {
                             Icon(Icons.Rounded.Cast, contentDescription = stringResource(R.string.jellyfin_cast_to_device))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.jellyfin_cast))
+                            Text(
+                                text = stringResource(R.string.jellyfin_cast),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
 
@@ -347,6 +361,7 @@ fun JellyfinDetailScreen(
 
                     val offlineEntry = offlineMap[media.id]
                     val startedMsg = stringResource(R.string.offline_download_started, media.name)
+                    val cancelledMsg = stringResource(R.string.offline_download_cancelled, media.name)
                     val deletedMsg = stringResource(R.string.offline_download_removed, media.name)
                     Row(
                         modifier = Modifier
@@ -388,8 +403,13 @@ fun JellyfinDetailScreen(
                                         color = PrimaryViolet,
                                     )
                                 }
-                                TextButton(onClick = { container.offlineDownloads.cancelOrDelete(media.id) }) {
-                                    Text(stringResource(R.string.action_cancel))
+                                TextButton(
+                                    onClick = {
+                                        container.offlineDownloads.cancelOrDelete(media.id)
+                                        scope.launch { snackbarHostState.showSnackbar(cancelledMsg) }
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.action_cancel), maxLines = 1, softWrap = false)
                                 }
                             }
                             else -> {
@@ -515,11 +535,16 @@ fun JellyfinDetailScreen(
                             }
                             val epOffline = offlineMap[ep.id]
                             val epStartedMsg = stringResource(R.string.offline_download_started, ep.name)
+                            val epCancelledMsg = stringResource(R.string.offline_download_cancelled, ep.name)
                             val epRemovedMsg = stringResource(R.string.offline_download_removed, ep.name)
                             IconButton(
                                 onClick = {
                                     when (epOffline?.status) {
-                                        OfflineDownloadStatus.COMPLETED, OfflineDownloadStatus.DOWNLOADING -> {
+                                        OfflineDownloadStatus.DOWNLOADING -> {
+                                            container.offlineDownloads.cancelOrDelete(ep.id)
+                                            scope.launch { snackbarHostState.showSnackbar(epCancelledMsg) }
+                                        }
+                                        OfflineDownloadStatus.COMPLETED -> {
                                             container.offlineDownloads.cancelOrDelete(ep.id)
                                             scope.launch { snackbarHostState.showSnackbar(epRemovedMsg) }
                                         }
@@ -542,11 +567,22 @@ fun JellyfinDetailScreen(
                                         tint = SuccessGreen,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    OfflineDownloadStatus.DOWNLOADING -> CircularProgressIndicator(
-                                        progress = { epOffline.progress },
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                    )
+                                    OfflineDownloadStatus.DOWNLOADING -> Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.size(22.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            progress = { epOffline.progress },
+                                            modifier = Modifier.size(22.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.action_cancel),
+                                            tint = TextSecondary,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                    }
                                     else -> Icon(
                                         imageVector = Icons.Rounded.Download,
                                         contentDescription = stringResource(R.string.offline_download_button),
@@ -612,7 +648,9 @@ fun JellyfinDetailScreen(
                                         scope.launch {
                                             when (val res = container.jellyfinApi.playOnSession(url, svcConfig, session.id, target.id, resumeTicks)) {
                                                 is ApiResult.Success -> onOpenRemote(session.id)
-                                                is ApiResult.Error -> snackbarHostState.showSnackbar("Cast failed: ${res.message}")
+                                                is ApiResult.Error -> snackbarHostState.showSnackbar(
+                                                    context.getString(R.string.jellyfin_cast_failed, res.message)
+                                                )
                                             }
                                         }
                                     },

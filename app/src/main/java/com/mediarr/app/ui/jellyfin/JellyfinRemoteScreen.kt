@@ -11,14 +11,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -528,30 +531,51 @@ fun JellyfinRemoteScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = { sendPlaystate("Stop") },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.remote_stop), style = MaterialTheme.typography.labelMedium)
+                                    Text(
+                                        text = stringResource(R.string.remote_stop),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                                 if (mediaStreams.any { it.type.equals("Audio", ignoreCase = true) }) {
                                     OutlinedButton(
                                         onClick = { showAudioDialog = true },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                         modifier = Modifier.weight(1f),
                                     ) {
                                         Icon(Icons.Rounded.Audiotrack, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(stringResource(R.string.remote_audio), style = MaterialTheme.typography.labelMedium)
+                                        Text(
+                                            text = stringResource(R.string.remote_audio),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
                                 if (mediaStreams.any { it.type.equals("Subtitle", ignoreCase = true) }) {
                                     OutlinedButton(
                                         onClick = { showSubtitleDialog = true },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                         modifier = Modifier.weight(1f),
                                     ) {
                                         Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(stringResource(R.string.remote_subs), style = MaterialTheme.typography.labelMedium)
+                                        Text(
+                                            text = stringResource(R.string.remote_subs),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
                             }
@@ -602,7 +626,11 @@ fun JellyfinRemoteScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                TextButton(onClick = { sendGeneral("VolumeDown") }) { Text("−") }
+                                TextButton(
+                                    onClick = { sendGeneral("VolumeDown") },
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    modifier = Modifier.size(40.dp),
+                                ) { Text("−") }
                                 Slider(
                                     value = volumeSliderValue,
                                     onValueChange = {
@@ -620,7 +648,11 @@ fun JellyfinRemoteScreen(
                                         activeTrackColor = SecondaryCyan,
                                     ),
                                 )
-                                TextButton(onClick = { sendGeneral("VolumeUp") }) { Text("+") }
+                                TextButton(
+                                    onClick = { sendGeneral("VolumeUp") },
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    modifier = Modifier.size(40.dp),
+                                ) { Text("+") }
                             }
                         }
                     }
@@ -730,7 +762,11 @@ fun JellyfinRemoteScreen(
             onDismissRequest = { showAudioDialog = false },
             title = { Text(stringResource(R.string.remote_audio_track)) },
             text = {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     audioTracks.forEach { track ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -764,7 +800,11 @@ fun JellyfinRemoteScreen(
             onDismissRequest = { showSubtitleDialog = false },
             title = { Text(stringResource(R.string.jellyfin_subtitles)) },
             text = {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
