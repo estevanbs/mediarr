@@ -35,10 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Brightness6
-import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
@@ -402,26 +400,19 @@ fun JellyfinPlayerScreen(
                 modifier = Modifier.fillMaxSize(),
             )
 
-            // Side gesture zones (single-tap toggles controls, double-tap ±10s, vertical swipe brightness/volume)
+            // Side gesture zones (single-tap toggles controls, vertical swipe brightness/volume)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = 104.dp, bottom = 108.dp),
             ) {
-                // Left zone: tap toggles controls, double-tap -10s, vertical swipe = brightness
+                // Left zone: tap toggles controls, vertical swipe = brightness
                 Box(
                     modifier = Modifier
                         .weight(0.35f)
                         .fillMaxHeight()
-                        .pointerInput(exoPlayer) {
-                            detectTapGestures(
-                                onTap = { toggleController() },
-                                onDoubleTap = {
-                                    val target = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
-                                    exoPlayer.seekTo(target)
-                                    showHud("rewind", "-10s")
-                                },
-                            )
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = { toggleController() })
                         }
                         .pointerInput(activity) {
                             detectVerticalDragGestures { _, dragAmount ->
@@ -436,21 +427,13 @@ fun JellyfinPlayerScreen(
                         },
                 )
                 Spacer(Modifier.weight(0.3f))
-                // Right zone: tap toggles controls, double-tap +10s, vertical swipe = volume
+                // Right zone: tap toggles controls, vertical swipe = volume
                 Box(
                     modifier = Modifier
                         .weight(0.35f)
                         .fillMaxHeight()
-                        .pointerInput(exoPlayer) {
-                            detectTapGestures(
-                                onTap = { toggleController() },
-                                onDoubleTap = {
-                                    val dur = exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
-                                    val target = (exoPlayer.currentPosition + 10_000L).coerceAtMost(dur)
-                                    exoPlayer.seekTo(target)
-                                    showHud("forward", "+10s")
-                                },
-                            )
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = { toggleController() })
                         }
                         .pointerInput(audioManager) {
                             var accumulated = 0f
@@ -489,8 +472,6 @@ fun JellyfinPlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val icon = when (hudKind) {
-                        "rewind" -> Icons.Rounded.Replay10
-                        "forward" -> Icons.Rounded.Forward10
                         "brightness" -> Icons.Rounded.Brightness6
                         else -> Icons.AutoMirrored.Rounded.VolumeUp
                     }
