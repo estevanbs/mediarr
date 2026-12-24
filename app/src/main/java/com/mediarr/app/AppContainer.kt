@@ -8,6 +8,7 @@ import com.mediarr.app.data.api.BazarrApiClient
 import com.mediarr.app.data.api.DownloadClientApi
 import com.mediarr.app.data.api.JellyfinApiClient
 import com.mediarr.app.data.api.JellyseerrApiClient
+import com.mediarr.app.data.api.LingarrApiClient
 import com.mediarr.app.data.api.ProwlarrApiClient
 import com.mediarr.app.data.api.RadarrApiClient
 import com.mediarr.app.data.api.ServiceHealthChecker
@@ -49,6 +50,7 @@ class AppContainer(context: Context) {
     val radarrApi = RadarrApiClient(::currentHttpClient)
     val bazarrApi = BazarrApiClient(::currentHttpClient)
     val prowlarrApi = ProwlarrApiClient(::currentHttpClient)
+    val lingarrApi = LingarrApiClient(::currentHttpClient)
     val downloadApi = DownloadClientApi(::currentHttpClient)
 
     val healthChecker = ServiceHealthChecker(
@@ -58,6 +60,7 @@ class AppContainer(context: Context) {
         radarrApi = radarrApi,
         bazarrApi = bazarrApi,
         prowlarrApi = prowlarrApi,
+        lingarrApi = lingarrApi,
         downloadApi = downloadApi,
     )
 }

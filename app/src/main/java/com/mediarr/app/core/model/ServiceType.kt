@@ -10,6 +10,7 @@ enum class ServiceType(
     val description: String,
     val authKind: ServiceAuthKind,
     val accentHex: Long,
+    val defaultEnabled: Boolean = true,
 ) {
     JELLYFIN(
         displayName = "Jellyfin",
@@ -59,6 +60,15 @@ enum class ServiceType(
         authKind = ServiceAuthKind.API_KEY,
         accentHex = 0xFFF97316,
     ),
+    LINGARR(
+        displayName = "Lingarr",
+        shortName = "Lingarr",
+        defaultPort = 9876,
+        description = "AI subtitle translation for Sonarr & Radarr",
+        authKind = ServiceAuthKind.API_KEY,
+        accentHex = 0xFFEC4899,
+        defaultEnabled = false,
+    ),
     DOWNLOADER(
         displayName = "Downloads",
         shortName = "Downloads",
@@ -69,7 +79,7 @@ enum class ServiceType(
     );
 
     companion object {
-        val arrServices: List<ServiceType> = listOf(SONARR, RADARR, BAZARR, PROWLARR)
+        val arrServices: List<ServiceType> = listOf(SONARR, RADARR, BAZARR, PROWLARR, LINGARR)
     }
 }
 

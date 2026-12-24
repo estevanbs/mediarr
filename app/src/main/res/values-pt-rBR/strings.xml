@@ -224,6 +224,25 @@
     <string name="settings_download_client_type">Tipo de cliente de download</string>
     <string name="settings_sign_in_local">Entrar com conta local</string>
     <string name="settings_or_local_login">Ou entre com e-mail e senha locais:</string>
+    <string name="settings_optional_disabled">Opcional — ative para exibir no Início e *arr</string>
+
+    <!-- Lingarr -->
+    <string name="lingarr_files_translated">Arquivos</string>
+    <string name="lingarr_lines_translated">Linhas</string>
+    <string name="lingarr_library_count">Filmes / Ep</string>
+    <string name="lingarr_translate">Traduzir</string>
+    <string name="lingarr_target_lang">Idioma:</string>
+    <string name="lingarr_no_requests">Nenhuma tradução solicitada ainda.</string>
+    <string name="lingarr_no_movies">Nenhum filme sincronizado no Lingarr.</string>
+    <string name="lingarr_no_shows">Nenhuma série sincronizada no Lingarr.</string>
+    <string name="lingarr_filter_movies">Buscar filmes no Lingarr…</string>
+    <string name="lingarr_filter_shows">Buscar séries no Lingarr…</string>
+    <string name="lingarr_translate_queued">Tradução de %1$s enfileirada (%2$s)</string>
+    <string name="lingarr_sync_started">Sincronização do Lingarr iniciada</string>
+    <string name="lingarr_request_cancelled">Tradução cancelada</string>
+    <string name="lingarr_request_retried">Tradução reenviada</string>
+    <string name="lingarr_request_removed">Solicitação removida</string>
+    <string name="lingarr_configure_hint">Ative o Lingarr e informe seu host Tailscale e chave API (Configurações → API Key no Lingarr).</string>
 
     <!-- Richer *arr Controls & Snackbars -->
     <string name="arr_monitored">Monitorado</string>

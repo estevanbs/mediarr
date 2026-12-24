@@ -180,7 +180,7 @@ private fun MediarrAppContent(
         when (service) {
             ServiceType.JELLYFIN -> navigateTopLevel(TopLevelTab.WATCH.route)
             ServiceType.JELLYSEERR -> navigateTopLevel(TopLevelTab.DISCOVER.route)
-            ServiceType.SONARR, ServiceType.RADARR, ServiceType.BAZARR, ServiceType.PROWLARR -> {
+            ServiceType.SONARR, ServiceType.RADARR, ServiceType.BAZARR, ServiceType.PROWLARR, ServiceType.LINGARR -> {
                 selectedArrService = service
                 navigateTopLevel(TopLevelTab.ARR.route)
             }

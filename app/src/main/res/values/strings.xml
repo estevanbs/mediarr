@@ -224,6 +224,25 @@
     <string name="settings_download_client_type">Download Client Type</string>
     <string name="settings_sign_in_local">Sign In with Local Account</string>
     <string name="settings_or_local_login">Or sign in with local email/password:</string>
+    <string name="settings_optional_disabled">Optional — enable to show on Dashboard &amp; *arr</string>
+
+    <!-- Lingarr -->
+    <string name="lingarr_files_translated">Files</string>
+    <string name="lingarr_lines_translated">Lines</string>
+    <string name="lingarr_library_count">Movies / Ep</string>
+    <string name="lingarr_translate">Translate</string>
+    <string name="lingarr_target_lang">Target:</string>
+    <string name="lingarr_no_requests">No translation requests yet.</string>
+    <string name="lingarr_no_movies">No movies synced in Lingarr.</string>
+    <string name="lingarr_no_shows">No shows synced in Lingarr.</string>
+    <string name="lingarr_filter_movies">Search Lingarr movies…</string>
+    <string name="lingarr_filter_shows">Search Lingarr shows…</string>
+    <string name="lingarr_translate_queued">Queued %1$s translation (%2$s)</string>
+    <string name="lingarr_sync_started">Lingarr library sync started</string>
+    <string name="lingarr_request_cancelled">Translation cancelled</string>
+    <string name="lingarr_request_retried">Translation retried</string>
+    <string name="lingarr_request_removed">Request removed</string>
+    <string name="lingarr_configure_hint">Enable Lingarr and set your Tailscale host and API key (Lingarr Settings → API Key) in Settings.</string>
 
     <!-- Richer *arr Controls & Snackbars -->
     <string name="arr_monitored">Monitored</string>

@@ -9,6 +9,10 @@ import com.mediarr.app.core.model.BazarrWantedMovie
 import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.JellyseerrMediaResult
 import com.mediarr.app.core.model.JellyseerrRequest
+import com.mediarr.app.core.model.LingarrMovie
+import com.mediarr.app.core.model.LingarrShow
+import com.mediarr.app.core.model.LingarrStatistics
+import com.mediarr.app.core.model.LingarrTranslationRequest
 import com.mediarr.app.core.model.ProwlarrHealthIssue
 import com.mediarr.app.core.model.ProwlarrIndexer
 import com.mediarr.app.core.model.RadarrMovie
@@ -42,6 +46,9 @@ data class PersistedUiCacheSnapshot(
     val bazarrWantedEpisodes: List<BazarrWantedEpisode>? = null,
     val bazarrHistory: List<BazarrHistoryItem>? = null,
     val prowlarrIndexers: List<ProwlarrIndexer>? = null,
+    val lingarrMovies: List<LingarrMovie>? = null,
+    val lingarrShows: List<LingarrShow>? = null,
+    val lingarrRequests: List<LingarrTranslationRequest>? = null,
 )
 
 /**
@@ -92,6 +99,12 @@ class UiStateCache internal constructor(
     @Volatile var prowlarrIndexers: List<ProwlarrIndexer>? = null
     @Volatile var prowlarrHealth: List<ProwlarrHealthIssue> = emptyList()
 
+    // Lingarr
+    @Volatile var lingarrMovies: List<LingarrMovie>? = null
+    @Volatile var lingarrShows: List<LingarrShow>? = null
+    @Volatile var lingarrRequests: List<LingarrTranslationRequest>? = null
+    @Volatile var lingarrStats: LingarrStatistics? = null
+
     // Downloads
     @Volatile var downloadsSnapshot: DownloadsSnapshot? = null
 
@@ -118,6 +131,9 @@ class UiStateCache internal constructor(
             bazarrWantedEpisodes = snap.bazarrWantedEpisodes
             bazarrHistory = snap.bazarrHistory
             prowlarrIndexers = snap.prowlarrIndexers
+            lingarrMovies = snap.lingarrMovies
+            lingarrShows = snap.lingarrShows
+            lingarrRequests = snap.lingarrRequests
         }
     }
 
@@ -146,6 +162,9 @@ class UiStateCache internal constructor(
         bazarrWantedEpisodes = bazarrWantedEpisodes?.take(60),
         bazarrHistory = bazarrHistory?.take(40),
         prowlarrIndexers = prowlarrIndexers,
+        lingarrMovies = lingarrMovies?.take(60),
+        lingarrShows = lingarrShows?.take(60),
+        lingarrRequests = lingarrRequests?.take(40),
     )
 
     private fun writeSnapshot(snapshot: PersistedUiCacheSnapshot) {

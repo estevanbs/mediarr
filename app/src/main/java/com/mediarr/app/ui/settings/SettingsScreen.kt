@@ -139,13 +139,16 @@ fun SettingsScreen(
             testingAll = true
             container.updateTlsPolicy(draftConfig.trustSelfSignedCerts)
             container.configRepository.save(draftConfig)
-            healthMap = ServiceType.entries.associateWith { ServiceHealth(it, ServiceStatus.CHECKING) }
+            val targets = ServiceType.entries.filter {
+                draftConfig.serviceConfig(it).enabled || it.defaultEnabled
+            }
+            healthMap = targets.associateWith { ServiceHealth(it, ServiceStatus.CHECKING) }
             val results = container.healthChecker.checkAll(draftConfig)
             healthMap = results
             testingAll = false
             val onlineCount = results.values.count { it.status == ServiceStatus.ONLINE }
             snackbarHostState.showSnackbar(
-                context.getString(R.string.msg_services_online, onlineCount, ServiceType.entries.size)
+                context.getString(R.string.msg_services_online, onlineCount, targets.size)
             )
         }
     }
@@ -540,7 +543,11 @@ private fun ServiceConfigAccordionCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(service.displayName, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = resolvedUrl ?: stringResource(R.string.settings_no_url),
+                        text = when {
+                            !svcConfig.enabled && !service.defaultEnabled ->
+                                stringResource(R.string.settings_optional_disabled)
+                            else -> resolvedUrl ?: stringResource(R.string.settings_no_url)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                         maxLines = 1,

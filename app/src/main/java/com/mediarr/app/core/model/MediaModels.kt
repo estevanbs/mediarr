@@ -583,6 +583,89 @@ data class ProwlarrHealthIssue(
     val message: String = "",
 )
 
+// ==================== LINGARR ====================
+
+@Serializable
+data class LingarrVersionInfo(
+    val currentVersion: String = "",
+    val latestVersion: String = "",
+    val newVersion: Boolean = false,
+)
+
+@Serializable
+data class LingarrSubtitleInfo(
+    val language: String = "",
+    val path: String = "",
+    val format: String = "",
+    val isEmbedded: Boolean = false,
+)
+
+@Serializable
+data class LingarrMovie(
+    val id: Int = 0,
+    val radarrId: Int = 0,
+    val title: String = "",
+    val fileName: String? = null,
+    val includeInTranslation: Boolean = true,
+    val subtitles: List<LingarrSubtitleInfo> = emptyList(),
+)
+
+@Serializable
+data class LingarrShow(
+    val id: Int = 0,
+    val sonarrId: Int = 0,
+    val title: String = "",
+    val includeInTranslation: Boolean = true,
+)
+
+@Serializable
+data class LingarrTranslationRequest(
+    val id: Int = 0,
+    val jobId: String? = null,
+    val mediaId: Int = 0,
+    val title: String = "",
+    val sourceLanguage: String = "",
+    val targetLanguage: String = "",
+    val subtitleToTranslate: String? = null,
+    val translatedSubtitle: String? = null,
+    val mediaType: String = "Movie",
+    val status: String = "Pending",
+    val progress: Float? = null,
+    val completedAt: String? = null,
+    val createdAt: String? = null,
+    val errorMessage: String? = null,
+) {
+    val isActive: Boolean
+        get() = status.equals("Pending", ignoreCase = true) ||
+            status.equals("InProgress", ignoreCase = true)
+
+    val isCompleted: Boolean
+        get() = status.equals("Completed", ignoreCase = true)
+
+    val isFailed: Boolean
+        get() = status.equals("Failed", ignoreCase = true) ||
+            status.equals("Interrupted", ignoreCase = true) ||
+            status.equals("Cancelled", ignoreCase = true)
+}
+
+@Serializable
+data class LingarrPagedResponse<T>(
+    val items: List<T> = emptyList(),
+    val totalCount: Int = 0,
+    val pageNumber: Int = 1,
+    val pageSize: Int = 25,
+)
+
+@Serializable
+data class LingarrStatistics(
+    val totalLinesTranslated: Long = 0L,
+    val totalFilesTranslated: Long = 0L,
+    val totalCharactersTranslated: Long = 0L,
+    val totalMovies: Int = 0,
+    val totalEpisodes: Int = 0,
+    val totalSubtitles: Int = 0,
+)
+
 // ==================== DOWNLOAD CLIENTS ====================
 
 enum class DownloadState {

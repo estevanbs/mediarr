@@ -119,7 +119,14 @@ fun ArrHubScreen(
     onOpenSettings: () -> Unit,
     onOpenWebUi: (ServiceType) -> Unit,
 ) {
-    val activeService = if (selectedService in ServiceType.arrServices) selectedService else ServiceType.SONARR
+    val visibleArrServices = remember(config.services) {
+        ServiceType.arrServices.filter { config.serviceConfig(it).enabled || it.defaultEnabled }
+    }
+    val activeService = if (selectedService in visibleArrServices) {
+        selectedService
+    } else {
+        visibleArrServices.firstOrNull() ?: ServiceType.SONARR
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
@@ -152,7 +159,7 @@ fun ArrHubScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(ServiceType.arrServices) { svc ->
+                items(visibleArrServices) { svc ->
                     FilterChip(
                         selected = activeService == svc,
                         onClick = { onSelectService(svc) },
@@ -172,8 +179,8 @@ fun ArrHubScreen(
             AnimatedContent(
                 targetState = activeService,
                 transitionSpec = {
-                    val fromIdx = ServiceType.arrServices.indexOf(initialState).coerceAtLeast(0)
-                    val toIdx = ServiceType.arrServices.indexOf(targetState).coerceAtLeast(0)
+                    val fromIdx = visibleArrServices.indexOf(initialState).coerceAtLeast(0)
+                    val toIdx = visibleArrServices.indexOf(targetState).coerceAtLeast(0)
                     directionalTabTransition(forward = toIdx >= fromIdx)
                 },
                 label = "arrServiceSwitch",
@@ -202,6 +209,13 @@ fun ArrHubScreen(
                         onOpenSettings = onOpenSettings,
                     )
                     ServiceType.PROWLARR -> ProwlarrPanel(
+                        container = container,
+                        config = config,
+                        refreshKey = refreshTrigger,
+                        snackbarHostState = snackbarHostState,
+                        onOpenSettings = onOpenSettings,
+                    )
+                    ServiceType.LINGARR -> LingarrPanel(
                         container = container,
                         config = config,
                         refreshKey = refreshTrigger,

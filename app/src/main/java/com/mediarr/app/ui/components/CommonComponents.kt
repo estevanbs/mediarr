@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.VpnLock
@@ -70,6 +71,7 @@ fun ServiceType.icon(): ImageVector = when (this) {
     ServiceType.RADARR -> Icons.Rounded.Movie
     ServiceType.BAZARR -> Icons.Rounded.Subtitles
     ServiceType.PROWLARR -> Icons.Rounded.Search
+    ServiceType.LINGARR -> Icons.Rounded.Translate
     ServiceType.DOWNLOADER -> Icons.Rounded.Download
 }
 

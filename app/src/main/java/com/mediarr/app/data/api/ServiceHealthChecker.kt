@@ -15,13 +15,16 @@ class ServiceHealthChecker(
     private val radarrApi: RadarrApiClient,
     private val bazarrApi: BazarrApiClient,
     private val prowlarrApi: ProwlarrApiClient,
+    private val lingarrApi: LingarrApiClient,
     private val downloadApi: DownloadClientApi,
 ) {
 
     suspend fun checkAll(config: ServerConfig): Map<ServiceType, ServiceHealth> = coroutineScope {
-        ServiceType.entries.map { service ->
-            async { service to checkOne(config, service) }
-        }.awaitAll().toMap()
+        ServiceType.entries
+            .filter { config.serviceConfig(it).enabled || it.defaultEnabled }
+            .map { service ->
+                async { service to checkOne(config, service) }
+            }.awaitAll().toMap()
     }
 
     suspend fun checkOne(config: ServerConfig, service: ServiceType): ServiceHealth {
@@ -80,6 +83,20 @@ class ServiceHealthChecker(
             }
             ServiceType.PROWLARR -> when (val r = prowlarrApi.getSystemStatus(baseUrl, svcConfig)) {
                 is ApiResult.Success -> ApiResult.Success("v${r.data.version}", r.latencyMs)
+                is ApiResult.Error -> r
+            }
+            ServiceType.LINGARR -> when (val r = lingarrApi.getVersion(baseUrl)) {
+                is ApiResult.Success -> {
+                    val authCheck = lingarrApi.getActiveTranslations(baseUrl, svcConfig)
+                    if (authCheck is ApiResult.Error && authCheck.isAuthError) {
+                        authCheck
+                    } else {
+                        ApiResult.Success(
+                            r.data.currentVersion.takeIf { it.isNotBlank() }?.let { "v$it" } ?: "Online",
+                            r.latencyMs,
+                        )
+                    }
+                }
                 is ApiResult.Error -> r
             }
             ServiceType.DOWNLOADER -> downloadApi.getVersion(baseUrl, svcConfig)

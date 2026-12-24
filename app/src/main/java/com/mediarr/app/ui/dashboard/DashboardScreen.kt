@@ -120,9 +120,9 @@ fun DashboardScreen(
             cache.tailscaleStatus = tsStatus
 
             if (showCheckingBadges || healthMap.isEmpty()) {
-                healthMap = ServiceType.entries.associateWith {
-                    ServiceHealth(it, ServiceStatus.CHECKING)
-                }
+                healthMap = ServiceType.entries
+                    .filter { config.serviceConfig(it).enabled || it.defaultEnabled }
+                    .associateWith { ServiceHealth(it, ServiceStatus.CHECKING) }
             }
 
             val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
@@ -366,7 +366,10 @@ fun DashboardScreen(
                 )
             }
 
-            val serviceRows = ServiceType.entries.chunked(2)
+            val visibleServices = ServiceType.entries.filter {
+                config.serviceConfig(it).enabled || it.defaultEnabled
+            }
+            val serviceRows = visibleServices.chunked(2)
             items(serviceRows) { rowServices ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),

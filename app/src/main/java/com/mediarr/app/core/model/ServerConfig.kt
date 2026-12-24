@@ -24,7 +24,10 @@ data class ServerConfig(
     val services: Map<ServiceType, ServiceEndpointConfig> = defaultServices(),
 ) {
     fun serviceConfig(type: ServiceType): ServiceEndpointConfig {
-        return services[type] ?: ServiceEndpointConfig(port = type.defaultPort)
+        return services[type] ?: ServiceEndpointConfig(
+            enabled = type.defaultEnabled,
+            port = type.defaultPort,
+        )
     }
 
     /**
@@ -88,7 +91,7 @@ data class ServerConfig(
         fun defaultServices(): Map<ServiceType, ServiceEndpointConfig> =
             ServiceType.entries.associateWith { type ->
                 ServiceEndpointConfig(
-                    enabled = true,
+                    enabled = type.defaultEnabled,
                     port = type.defaultPort,
                     downloadClientType = DownloadClientType.QBITTORRENT,
                 )
