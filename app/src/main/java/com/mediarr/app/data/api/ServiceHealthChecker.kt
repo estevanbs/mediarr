@@ -39,11 +39,27 @@ class ServiceHealthChecker(
 
         val result: ApiResult<String> = when (service) {
             ServiceType.JELLYFIN -> when (val r = jellyfinApi.getPublicInfo(baseUrl)) {
-                is ApiResult.Success -> ApiResult.Success(
-                    listOfNotNull(r.data.serverName.takeIf { it.isNotBlank() }, r.data.version.takeIf { it.isNotBlank() })
-                        .joinToString(" • ").ifBlank { "Online" },
-                    r.latencyMs,
-                )
+                is ApiResult.Success -> {
+                    val hasToken = svcConfig.accessToken.isNotBlank() || svcConfig.apiKey.isNotBlank()
+                    val authCheck = if (hasToken && svcConfig.userId.isNotBlank()) {
+                        jellyfinApi.getLibraries(baseUrl, svcConfig, svcConfig.userId)
+                    } else if (hasToken) {
+                        jellyfinApi.getUsers(baseUrl, svcConfig)
+                    } else {
+                        null
+                    }
+                    if (authCheck is ApiResult.Error && authCheck.isAuthError) {
+                        authCheck
+                    } else {
+                        ApiResult.Success(
+                            listOfNotNull(
+                                r.data.serverName.takeIf { it.isNotBlank() },
+                                r.data.version.takeIf { it.isNotBlank() },
+                            ).joinToString(" • ").ifBlank { "Online" },
+                            r.latencyMs,
+                        )
+                    }
+                }
                 is ApiResult.Error -> r
             }
             ServiceType.JELLYSEERR -> when (val r = jellyseerrApi.getStatus(baseUrl, svcConfig)) {

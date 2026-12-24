@@ -50,12 +50,30 @@ class ServiceClientsTest {
                 """{"AccessToken":"tok_123","ServerId":"srv1","User":{"Id":"usr_9","Name":"Estevan"}}"""
             )
         )
+        server.enqueue(
+            MockResponse().setBody(
+                """{"Items":[{"Id":"lib1","Name":"Movies","Type":"CollectionFolder"}],"TotalRecordCount":1}"""
+            )
+        )
         val client = JellyfinApiClient({ okHttp })
         val result = client.authenticateByName(baseUrl, "estevan", "secret")
         assertTrue(result is ApiResult.Success)
         val auth = (result as ApiResult.Success).data
         assertEquals("tok_123", auth.accessToken)
         assertEquals("usr_9", auth.user?.id)
+
+        val authReq = server.takeRequest()
+        val authHeader = authReq.getHeader("Authorization").orEmpty()
+        assertTrue(authHeader.startsWith("MediaBrowser Client=\"Mediarr\""))
+
+        val libsRes = client.getLibraries(
+            baseUrl,
+            ServiceEndpointConfig(port = 8096, accessToken = "tok_123", userId = "usr_9"),
+            "usr_9",
+        )
+        assertTrue(libsRes is ApiResult.Success)
+        val libsReq = server.takeRequest()
+        assertTrue(libsReq.getHeader("Authorization").orEmpty().contains("Token=\"tok_123\""))
 
         val streamUrl = client.buildDirectStreamUrl(baseUrl, "item1", "src1", "tok_123")
         assertTrue(streamUrl.contains("/Videos/item1/stream?static=true&MediaSourceId=src1&api_key=tok_123"))

@@ -86,8 +86,11 @@ fun JellyfinPlayerScreen(
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val exoPlayer = remember(context) {
+    val exoPlayer = remember(context, token) {
         val dataSourceFactory = OkHttpDataSource.Factory(container.currentHttpClient())
+            .setDefaultRequestProperties(
+                mapOf("Authorization" to container.jellyfinApi.buildAuthHeader(token))
+            )
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .build()

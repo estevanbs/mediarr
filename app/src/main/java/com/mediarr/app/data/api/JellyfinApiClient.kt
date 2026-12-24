@@ -20,21 +20,18 @@ class JellyfinApiClient(
     private val deviceId: String = "mediarr-android-device",
 ) {
 
-    private fun authHeader(token: String? = null): String {
-        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.0.0\""
+    fun buildAuthHeader(token: String? = null): String {
+        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.1.2\""
         return if (!token.isNullOrBlank()) "$base, Token=\"$token\"" else base
     }
 
     private fun effectiveToken(config: ServiceEndpointConfig): String {
-        return config.accessToken.ifBlank { config.apiKey }
+        return config.accessToken.ifBlank { config.apiKey }.trim()
     }
 
     private fun Request.Builder.withJellyfinAuth(config: ServiceEndpointConfig): Request.Builder {
         val token = effectiveToken(config)
-        header("X-Emby-Authorization", authHeader(token))
-        if (token.isNotBlank()) {
-            header("X-MediaBrowser-Token", token)
-        }
+        header("Authorization", buildAuthHeader(token))
         return this
     }
 
@@ -59,7 +56,7 @@ class JellyfinApiClient(
         )
         val request = Request.Builder()
             .url("$baseUrl/Users/AuthenticateByName")
-            .header("X-Emby-Authorization", authHeader())
+            .header("Authorization", buildAuthHeader())
             .post(payload.toRequestBody(ApiJson.JSON_MEDIA_TYPE))
             .build()
         return clientProvider().executeApiCall(request) { _, body ->

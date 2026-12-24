@@ -148,8 +148,24 @@ fun JellyfinScreen(
     }
 
     LaunchedEffect(baseUrl, svcConfig.userId, svcConfig.accessToken, svcConfig.apiKey) {
-        if (baseUrl != null && hasAuth) {
+        if (baseUrl == null) return@LaunchedEffect
+        if (hasAuth) {
             loadContent()
+        } else if (svcConfig.userId.isBlank() && (svcConfig.apiKey.isNotBlank() || svcConfig.accessToken.isNotBlank())) {
+            // Auto-resolve userId if the user entered a Jellyfin API key without signing in via password
+            when (val usersRes = container.jellyfinApi.getUsers(baseUrl, svcConfig)) {
+                is ApiResult.Success -> {
+                    val matched = usersRes.data.firstOrNull {
+                        svcConfig.username.isNotBlank() && it.name.equals(svcConfig.username, ignoreCase = true)
+                    } ?: usersRes.data.firstOrNull()
+                    if (matched != null) {
+                        container.configRepository.updateService(ServiceType.JELLYFIN) {
+                            it.copy(userId = matched.id)
+                        }
+                    }
+                }
+                is ApiResult.Error -> errorMessage = usersRes.message
+            }
         }
     }
 
