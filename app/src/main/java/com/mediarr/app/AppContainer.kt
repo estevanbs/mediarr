@@ -4,6 +4,7 @@ import android.content.Context
 import android.provider.Settings
 import com.mediarr.app.core.network.HttpClientFactory
 import com.mediarr.app.core.network.TailscaleMonitor
+import com.mediarr.app.data.api.AppUpdateChecker
 import com.mediarr.app.data.api.BazarrApiClient
 import com.mediarr.app.data.api.DownloadClientApi
 import com.mediarr.app.data.api.JellyfinApiClient
@@ -52,6 +53,7 @@ class AppContainer(context: Context) {
     val prowlarrApi = ProwlarrApiClient(::currentHttpClient)
     val lingarrApi = LingarrApiClient(::currentHttpClient)
     val downloadApi = DownloadClientApi(::currentHttpClient)
+    val updateChecker = AppUpdateChecker(::currentHttpClient)
 
     val healthChecker = ServiceHealthChecker(
         jellyfinApi = jellyfinApi,

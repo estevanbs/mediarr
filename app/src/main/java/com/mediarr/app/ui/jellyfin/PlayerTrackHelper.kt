@@ -149,3 +149,28 @@ fun activeIntroSegment(
             positionMs in seg.startMs until seg.endMs
     }
 }
+
+fun activeMediaSegment(
+    segments: List<JellyfinMediaSegment>,
+    positionMs: Long,
+): JellyfinMediaSegment? {
+    if (positionMs < 0L) return null
+    return segments.firstOrNull { seg ->
+        val supported = seg.type.equals("Intro", ignoreCase = true) || seg.type.equals("Outro", ignoreCase = true)
+        supported && seg.endMs > seg.startMs && positionMs in seg.startMs until seg.endMs
+    }
+}
+
+val STREAMING_BITRATE_OPTIONS: List<Int> = listOf(
+    0,
+    12_000_000,
+    8_000_000,
+    4_000_000,
+    2_000_000,
+)
+
+fun formatBitrateLabel(bps: Int): String = when {
+    bps <= 0 -> "Original"
+    bps >= 1_000_000 -> "${bps / 1_000_000} Mbps"
+    else -> "${bps / 1_000} kbps"
+}

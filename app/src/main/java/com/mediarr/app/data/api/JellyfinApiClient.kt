@@ -24,7 +24,7 @@ class JellyfinApiClient(
 ) {
 
     fun buildAuthHeader(token: String? = null): String {
-        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.6.1\""
+        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.7.0\""
         return if (!token.isNullOrBlank()) "$base, Token=\"$token\"" else base
     }
 
@@ -103,6 +103,79 @@ class JellyfinApiClient(
         limit: Int = 12,
     ): ApiResult<List<JellyfinItem>> {
         val url = "$baseUrl/Users/$userId/Items/Resume?Limit=$limit&Recursive=true&Fields=PrimaryImageAspectRatio,Overview,MediaSources&MediaTypes=Video"
+        val request = Request.Builder()
+            .url(url)
+            .withJellyfinAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<JellyfinItemsResponse>(body).items
+        }
+    }
+
+    suspend fun getNextUpItems(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        userId: String,
+        limit: Int = 12,
+    ): ApiResult<List<JellyfinItem>> {
+        val url = "$baseUrl/Shows/NextUp?UserId=$userId&Limit=$limit&Fields=PrimaryImageAspectRatio,Overview,MediaSources"
+        val request = Request.Builder()
+            .url(url)
+            .withJellyfinAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<JellyfinItemsResponse>(body).items
+        }
+    }
+
+    suspend fun getFavoriteItems(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        userId: String,
+        limit: Int = 60,
+    ): ApiResult<List<JellyfinItem>> {
+        val url = "$baseUrl/Users/$userId/Items?Recursive=true&Filters=IsFavorite" +
+            "&IncludeItemTypes=Movie,Series&Fields=Overview,PrimaryImageAspectRatio,Genres&SortBy=SortName&Limit=$limit"
+        val request = Request.Builder()
+            .url(url)
+            .withJellyfinAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<JellyfinItemsResponse>(body).items
+        }
+    }
+
+    suspend fun getCollections(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        userId: String,
+        limit: Int = 60,
+    ): ApiResult<List<JellyfinItem>> {
+        val url = "$baseUrl/Users/$userId/Items?Recursive=true&IncludeItemTypes=BoxSet" +
+            "&Fields=Overview,PrimaryImageAspectRatio&SortBy=SortName&Limit=$limit"
+        val request = Request.Builder()
+            .url(url)
+            .withJellyfinAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<JellyfinItemsResponse>(body).items
+        }
+    }
+
+    suspend fun getItemsByPerson(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        userId: String,
+        personId: String,
+        limit: Int = 30,
+    ): ApiResult<List<JellyfinItem>> {
+        val url = "$baseUrl/Users/$userId/Items?Recursive=true&PersonIds=${urlEncode(personId)}" +
+            "&IncludeItemTypes=Movie,Series&Fields=Overview,PrimaryImageAspectRatio" +
+            "&SortBy=ProductionYear&SortOrder=Descending&Limit=$limit"
         val request = Request.Builder()
             .url(url)
             .withJellyfinAuth(config)
@@ -270,6 +343,44 @@ class JellyfinApiClient(
             builder.delete().build()
         }
         return clientProvider().executeApiCall(request) { _, _ -> Unit }
+    }
+
+    suspend fun setFavoriteStatus(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        userId: String,
+        itemId: String,
+        favorite: Boolean,
+    ): ApiResult<Unit> {
+        val builder = Request.Builder()
+            .url("$baseUrl/Users/$userId/FavoriteItems/$itemId")
+            .withJellyfinAuth(config)
+        val request = if (favorite) {
+            builder.post("".toRequestBody(null)).build()
+        } else {
+            builder.delete().build()
+        }
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
+    }
+
+    suspend fun getMediaSegments(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        itemId: String,
+    ): ApiResult<List<JellyfinMediaSegment>> {
+        val request = Request.Builder()
+            .url("$baseUrl/MediaSegments/$itemId?includeSegmentTypes=Intro,Outro")
+            .withJellyfinAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<JellyfinMediaSegmentsResponse>(body)
+                .items
+                .filter {
+                    (it.type.equals("Intro", ignoreCase = true) || it.type.equals("Outro", ignoreCase = true)) &&
+                        it.endTicks > it.startTicks
+                }
+        }
     }
 
     suspend fun getIntroSegments(

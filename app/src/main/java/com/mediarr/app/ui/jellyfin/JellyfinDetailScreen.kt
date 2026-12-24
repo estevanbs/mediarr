@@ -14,13 +14,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Cast
@@ -29,12 +32,16 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.AlertDialog
@@ -91,6 +98,7 @@ import com.mediarr.app.data.offline.OfflineDownloadStatus
 import com.mediarr.app.data.offline.isOnUnmeteredNetwork
 import com.mediarr.app.ui.components.ErrorBanner
 import com.mediarr.app.ui.components.MediarrAsyncImage
+import com.mediarr.app.ui.theme.ErrorRose
 import com.mediarr.app.ui.theme.ObsidianBg
 import com.mediarr.app.ui.theme.OutlineSubtle
 import com.mediarr.app.ui.theme.PrimaryViolet
@@ -110,6 +118,7 @@ fun JellyfinDetailScreen(
     onBack: () -> Unit,
     onPlayItem: (itemId: String, title: String) -> Unit,
     onOpenRemote: (sessionId: String?) -> Unit,
+    onOpenItem: (itemId: String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -125,7 +134,47 @@ fun JellyfinDetailScreen(
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var togglingPlayed by remember { mutableStateOf(false) }
+    var togglingFavorite by remember { mutableStateOf(false) }
     var subActionBusy by remember { mutableStateOf(false) }
+    var showManualSubDialog by remember { mutableStateOf(false) }
+    var selectedActor by remember { mutableStateOf<JellyfinPerson?>(null) }
+    var actorItems by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var loadingActorItems by remember { mutableStateOf(false) }
+
+    fun openActorCredits(person: JellyfinPerson) {
+        val url = baseUrl ?: return
+        if (person.id.isBlank()) return
+        selectedActor = person
+        loadingActorItems = true
+        actorItems = emptyList()
+        scope.launch {
+            when (val res = container.jellyfinApi.getItemsByPerson(url, svcConfig, svcConfig.userId, person.id)) {
+                is ApiResult.Success -> actorItems = res.data
+                is ApiResult.Error -> snackbarHostState.showSnackbar(res.message)
+            }
+            loadingActorItems = false
+        }
+    }
+
+    fun toggleFavorite() {
+        val current = item ?: return
+        val url = baseUrl ?: return
+        if (togglingFavorite) return
+        val targetFav = !(current.userData?.isFavorite ?: false)
+        togglingFavorite = true
+        scope.launch {
+            when (val res = container.jellyfinApi.setFavoriteStatus(url, svcConfig, svcConfig.userId, current.id, targetFav)) {
+                is ApiResult.Success -> {
+                    val prev = current.userData ?: JellyfinUserData()
+                    item = current.copy(userData = prev.copy(isFavorite = targetFav))
+                    val msgRes = if (targetFav) R.string.jellyfin_favorited_msg else R.string.jellyfin_unfavorited_msg
+                    snackbarHostState.showSnackbar(context.getString(msgRes))
+                }
+                is ApiResult.Error -> snackbarHostState.showSnackbar(res.message)
+            }
+            togglingFavorite = false
+        }
+    }
 
     fun canStartOfflineDownload(): Boolean {
         if (config.wifiOnlyDownloads && !isOnUnmeteredNetwork(context)) {
@@ -235,6 +284,16 @@ fun JellyfinDetailScreen(
                 actions = {
                     val currentMedia = item
                     if (currentMedia != null) {
+                        val isFav = currentMedia.userData?.isFavorite == true
+                        IconButton(onClick = ::toggleFavorite, enabled = !togglingFavorite) {
+                            Icon(
+                                imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = stringResource(
+                                    if (isFav) R.string.jellyfin_remove_favorite else R.string.jellyfin_add_favorite
+                                ),
+                                tint = if (isFav) ErrorRose else Color.White,
+                            )
+                        }
                         val isWatched = currentMedia.userData?.played == true
                         IconButton(onClick = ::toggleWatched, enabled = !togglingPlayed) {
                             Icon(
@@ -590,6 +649,41 @@ fun JellyfinDetailScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.sub_action_bazarr))
                             }
+                            OutlinedButton(
+                                enabled = !subActionBusy,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                onClick = {
+                                    subActionBusy = true
+                                    scope.launch {
+                                        val msg = triggerBazarrSubtitleSync(
+                                            context = context,
+                                            container = container,
+                                            config = config,
+                                            title = media.name,
+                                            isSeriesOrEpisode = media.isSeries || media.type.equals("Episode", ignoreCase = true),
+                                            seriesName = media.seriesName,
+                                            seasonNumber = media.parentIndexNumber,
+                                            episodeNumber = media.indexNumber,
+                                            preferredLanguage = config.preferredSubtitleLanguage,
+                                        )
+                                        subActionBusy = false
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.sub_action_sync_bazarr))
+                            }
+                            OutlinedButton(
+                                enabled = !subActionBusy,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                onClick = { showManualSubDialog = true },
+                            ) {
+                                Icon(Icons.Rounded.List, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.sub_action_pick_bazarr))
+                            }
                         }
                         if (lingarrReady) {
                             OutlinedButton(
@@ -655,6 +749,7 @@ fun JellyfinDetailScreen(
                                     } else {
                                         null
                                     },
+                                    onClick = { openActorCredits(person) },
                                 )
                             }
                         }
@@ -988,15 +1083,105 @@ fun JellyfinDetailScreen(
             },
         )
     }
+
+    val currentMedia = item
+    if (showManualSubDialog && currentMedia != null) {
+        BazarrManualSubtitleDialog(
+            container = container,
+            config = config,
+            title = currentMedia.name,
+            isSeriesOrEpisode = currentMedia.isSeries || currentMedia.type.equals("Episode", ignoreCase = true),
+            seriesName = currentMedia.seriesName,
+            seasonNumber = currentMedia.parentIndexNumber,
+            episodeNumber = currentMedia.indexNumber,
+            onDismiss = { showManualSubDialog = false },
+            onResultMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+        )
+    }
+
+    selectedActor?.let { actor ->
+        AlertDialog(
+            onDismissRequest = { selectedActor = null },
+            title = { Text(actor.name) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (loadingActorItems) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    } else if (actorItems.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.actor_credits_empty, actor.name),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                    } else {
+                        actorItems.forEach { credit ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        selectedActor = null
+                                        if (credit.id != itemId) onOpenItem(credit.id)
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                if (baseUrl != null) {
+                                    MediarrAsyncImage(
+                                        model = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, credit.id, 160),
+                                        contentDescription = credit.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .width(40.dp)
+                                            .height(58.dp)
+                                            .clip(RoundedCornerShape(6.dp)),
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(credit.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = listOfNotNull(credit.productionYear?.toString(), credit.type).joinToString(" • "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedActor = null }) { Text(stringResource(R.string.action_close)) }
+            },
+        )
+    }
 }
 
 @Composable
 private fun JellyfinCastCard(
     person: JellyfinPerson,
     imageUrl: String?,
+    onClick: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.width(84.dp),
+        modifier = Modifier
+            .width(84.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(

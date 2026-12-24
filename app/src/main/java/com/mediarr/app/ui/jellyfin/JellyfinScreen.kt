@@ -25,13 +25,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,6 +48,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -93,6 +97,8 @@ import java.io.File
 import java.util.Locale
 
 private const val OFFLINE_TAB_ID = "__offline__"
+private const val FAVORITES_TAB_ID = "__favorites__"
+private const val COLLECTIONS_TAB_ID = "__collections__"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,6 +123,8 @@ fun JellyfinScreen(
     var libraries by remember { mutableStateOf(cache.jellyfinLibraries) }
     var selectedLibraryId by remember { mutableStateOf<String?>(null) }
     var resumeItems by remember { mutableStateOf(cache.jellyfinResumeItems) }
+    var nextUpItems by remember { mutableStateOf(cache.jellyfinNextUpItems) }
+    var showClearOfflineDialog by remember { mutableStateOf(false) }
     var itemsByKey by remember {
         mutableStateOf<Map<String, List<JellyfinItem>>>(cache.jellyfinItemsByKey.toMap())
     }
@@ -161,6 +169,11 @@ fun JellyfinScreen(
                     resumeItems = resumeRes.data
                     cache.jellyfinResumeItems = resumeRes.data
                 }
+                val nextUpRes = container.jellyfinApi.getNextUpItems(baseUrl, svcConfig, svcConfig.userId)
+                if (nextUpRes is ApiResult.Success) {
+                    nextUpItems = nextUpRes.data
+                    cache.jellyfinNextUpItems = nextUpRes.data
+                }
                 val latestRes = container.jellyfinApi.getLatestItems(baseUrl, svcConfig, svcConfig.userId, limit = 30)
                 when (latestRes) {
                     is ApiResult.Success -> {
@@ -169,6 +182,23 @@ fun JellyfinScreen(
                         cache.persistAsync()
                     }
                     is ApiResult.Error -> errorMessage = latestRes.message
+                }
+                container.offlineDownloads.syncPendingProgress(config)
+            } else if (libraryId == FAVORITES_TAB_ID) {
+                when (val favRes = container.jellyfinApi.getFavoriteItems(baseUrl, svcConfig, svcConfig.userId)) {
+                    is ApiResult.Success -> {
+                        cache.jellyfinItemsByKey[key] = favRes.data
+                        itemsByKey = itemsByKey + (key to favRes.data)
+                    }
+                    is ApiResult.Error -> errorMessage = favRes.message
+                }
+            } else if (libraryId == COLLECTIONS_TAB_ID) {
+                when (val colRes = container.jellyfinApi.getCollections(baseUrl, svcConfig, svcConfig.userId)) {
+                    is ApiResult.Success -> {
+                        cache.jellyfinItemsByKey[key] = colRes.data
+                        itemsByKey = itemsByKey + (key to colRes.data)
+                    }
+                    is ApiResult.Error -> errorMessage = colRes.message
                 }
             } else {
                 val listRes = container.jellyfinApi.getLibraryItems(
@@ -410,6 +440,36 @@ fun JellyfinScreen(
                             label = { Text(stringResource(R.string.offline_tab_label, offlineCount)) },
                         )
                     }
+                    item {
+                        FilterChip(
+                            selected = selectedLibraryId == FAVORITES_TAB_ID,
+                            onClick = {
+                                if (selectedLibraryId != FAVORITES_TAB_ID) {
+                                    selectedLibraryId = FAVORITES_TAB_ID
+                                    loadContent(FAVORITES_TAB_ID, "")
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(15.dp))
+                            },
+                            label = { Text(stringResource(R.string.jellyfin_favorites_tab)) },
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = selectedLibraryId == COLLECTIONS_TAB_ID,
+                            onClick = {
+                                if (selectedLibraryId != COLLECTIONS_TAB_ID) {
+                                    selectedLibraryId = COLLECTIONS_TAB_ID
+                                    loadContent(COLLECTIONS_TAB_ID, "")
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.CollectionsBookmark, contentDescription = null, modifier = Modifier.size(15.dp))
+                            },
+                            label = { Text(stringResource(R.string.jellyfin_collections_tab)) },
+                        )
+                    }
                     items(libraries, key = { it.id }) { lib ->
                         FilterChip(
                             selected = selectedLibraryId == lib.id,
@@ -426,7 +486,7 @@ fun JellyfinScreen(
             }
 
             val libraryOrder = remember(libraries) {
-                listOf<String?>(null, OFFLINE_TAB_ID) + libraries.map { it.id }
+                listOf<String?>(null, OFFLINE_TAB_ID, FAVORITES_TAB_ID, COLLECTIONS_TAB_ID) + libraries.map { it.id }
             }
             PullToRefreshBox(
                 isRefreshing = isPullRefreshing,
@@ -451,9 +511,36 @@ fun JellyfinScreen(
                     ) {
                         item {
                             val totalBytes = container.offlineDownloads.totalOfflineBytes()
-                            SectionHeader(
-                                title = stringResource(R.string.offline_library_header, formatBytes(totalBytes)),
-                            )
+                            val freeBytes = container.offlineDownloads.availableStorageBytes()
+                            val hasDeletable = offlineEntries.any { it.status != OfflineDownloadStatus.DOWNLOADING }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SectionHeader(
+                                    title = stringResource(R.string.offline_library_header, formatBytes(totalBytes)),
+                                    actionLabel = if (hasDeletable) stringResource(R.string.offline_clear_all) else null,
+                                    onAction = if (hasDeletable) ({ showClearOfflineDialog = true }) else null,
+                                )
+                                if (freeBytes > 0L) {
+                                    val totalSpace = (totalBytes + freeBytes).coerceAtLeast(1L)
+                                    val usedFrac = (totalBytes.toFloat() / totalSpace.toFloat()).coerceIn(0f, 1f)
+                                    Text(
+                                        text = stringResource(
+                                            R.string.offline_storage_summary,
+                                            formatBytes(totalBytes),
+                                            formatBytes(freeBytes),
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                    )
+                                    LinearProgressIndicator(
+                                        progress = { usedFrac },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(3.dp)),
+                                        color = PrimaryViolet,
+                                    )
+                                }
+                            }
                         }
                         if (offlineEntries.isEmpty()) {
                             item {
@@ -504,9 +591,28 @@ fun JellyfinScreen(
                             }
                         }
 
+                        if (nextUpItems.isNotEmpty() && currentLibId == null && activeQuery.isBlank()) {
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SectionHeader(title = stringResource(R.string.jellyfin_next_up))
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        items(nextUpItems, key = { "nextup_${it.id}" }) { item ->
+                                            ResumeRowItem(
+                                                item = item,
+                                                imageUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 360),
+                                                onPlay = { onPlayItem(item.id, item.name) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         item {
                             val sectionTitle = when {
                                 activeQuery.isNotBlank() -> stringResource(R.string.jellyfin_search_results)
+                                currentLibId == FAVORITES_TAB_ID -> stringResource(R.string.jellyfin_favorites_tab)
+                                currentLibId == COLLECTIONS_TAB_ID -> stringResource(R.string.jellyfin_collections_tab)
                                 currentLibId != null -> libraries.firstOrNull { it.id == currentLibId }?.name ?: "Library"
                                 else -> stringResource(R.string.jellyfin_recently_added)
                             }
@@ -545,6 +651,29 @@ fun JellyfinScreen(
             }
             }
         }
+    }
+
+    if (showClearOfflineDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearOfflineDialog = false },
+            title = { Text(stringResource(R.string.offline_clear_all)) },
+            text = { Text(stringResource(R.string.offline_clear_all_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        container.offlineDownloads.clearAllCompleted()
+                        showClearOfflineDialog = false
+                    },
+                ) {
+                    Text(stringResource(R.string.action_remove))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearOfflineDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 

@@ -1,28 +1,40 @@
 package com.mediarr.app.ui
 
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.net.Uri
 import android.os.LocaleList
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -38,12 +50,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -71,6 +87,7 @@ import com.mediarr.app.ui.theme.SurfaceDark
 import com.mediarr.app.ui.theme.SurfaceElevated
 import com.mediarr.app.ui.theme.TextSecondary
 import com.mediarr.app.ui.webview.ServiceWebViewScreen
+import com.mediarr.app.worker.StackMonitorWorker
 import java.util.Locale
 
 private enum class TopLevelTab(
@@ -146,7 +163,73 @@ fun MediarrApp(container: AppContainer) {
     }
 
     LocalizedApp(languageTag = loadedConfig.appLanguage) {
-        MediarrAppContent(container = container, config = loadedConfig)
+        val context = LocalContext.current
+        LaunchedEffect(loadedConfig.enableNotifications) {
+            StackMonitorWorker.syncSchedule(context, loadedConfig.enableNotifications)
+        }
+        var isUnlocked by remember { mutableStateOf(!loadedConfig.requireAppLock) }
+        val unlockLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                isUnlocked = true
+            }
+        }
+        val promptUnlock: () -> Unit = {
+            val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            @Suppress("DEPRECATION")
+            val intent = km?.createConfirmDeviceCredentialIntent(
+                context.getString(R.string.app_lock_title),
+                null,
+            )
+            if (intent == null) {
+                isUnlocked = true
+            } else {
+                unlockLauncher.launch(intent)
+            }
+        }
+        LaunchedEffect(loadedConfig.requireAppLock) {
+            if (!loadedConfig.requireAppLock) {
+                isUnlocked = true
+            } else if (!isUnlocked) {
+                promptUnlock()
+            }
+        }
+
+        if (loadedConfig.requireAppLock && !isUnlocked) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ObsidianBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_mediarr_logo),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(16.dp)),
+                    )
+                    Text(
+                        text = stringResource(R.string.app_lock_title),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Button(onClick = promptUnlock) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null)
+                        Text(
+                            text = stringResource(R.string.app_lock_unlock),
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+            }
+        } else {
+            MediarrAppContent(container = container, config = loadedConfig)
+        }
     }
 }
 
@@ -329,6 +412,7 @@ private fun MediarrAppContent(
                         onBack = { navController.popBackStack() },
                         onPlayItem = ::openPlayer,
                         onOpenRemote = { sessionId -> openRemote(sessionId) },
+                        onOpenItem = { nextItemId -> navController.navigate("jellyfin_detail/$nextItemId") },
                     )
                 }
 
@@ -405,6 +489,9 @@ private fun MediarrAppContent(
                         mediaType = mediaType,
                         mediaId = mediaId,
                         onBack = { navController.popBackStack() },
+                        onOpenDetail = { nextType, nextId ->
+                            navController.navigate("jellyseerr_detail/$nextType/$nextId")
+                        },
                     )
                 }
 

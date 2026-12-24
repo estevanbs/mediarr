@@ -1,12 +1,20 @@
 package com.mediarr.app.data.api
 
+import com.mediarr.app.core.model.BazarrEpisodeRecord
+import com.mediarr.app.core.model.BazarrEpisodesResponse
 import com.mediarr.app.core.model.BazarrHistoryItem
 import com.mediarr.app.core.model.BazarrHistoryResponse
 import com.mediarr.app.core.model.BazarrHistoryStatsResponse
+import com.mediarr.app.core.model.BazarrManualCandidate
+import com.mediarr.app.core.model.BazarrManualSearchResponse
+import com.mediarr.app.core.model.BazarrMovieRecord
+import com.mediarr.app.core.model.BazarrMoviesResponse
 import com.mediarr.app.core.model.BazarrProviderStatus
 import com.mediarr.app.core.model.BazarrProviderUsage
 import com.mediarr.app.core.model.BazarrProvidersOverview
 import com.mediarr.app.core.model.BazarrProvidersResponse
+import com.mediarr.app.core.model.BazarrSeriesRecord
+import com.mediarr.app.core.model.BazarrSeriesResponse
 import com.mediarr.app.core.model.BazarrStatusData
 import com.mediarr.app.core.model.BazarrStatusWrapper
 import com.mediarr.app.core.model.BazarrTimeFrame
@@ -139,6 +147,122 @@ class BazarrApiClient(
             .url(url)
             .withApiKey(config)
             .patch("".toRequestBody(null))
+            .build()
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
+    }
+
+    suspend fun getMovies(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+    ): ApiResult<List<BazarrMovieRecord>> {
+        val request = Request.Builder()
+            .url("$baseUrl/api/movies?start=0&length=-1")
+            .withApiKey(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<BazarrMoviesResponse>(body).data
+        }
+    }
+
+    suspend fun getSeries(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+    ): ApiResult<List<BazarrSeriesRecord>> {
+        val request = Request.Builder()
+            .url("$baseUrl/api/series?start=0&length=-1")
+            .withApiKey(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<BazarrSeriesResponse>(body).data
+        }
+    }
+
+    suspend fun getEpisodesForSeries(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        seriesId: Int,
+    ): ApiResult<List<BazarrEpisodeRecord>> {
+        val request = Request.Builder()
+            .url("$baseUrl/api/episodes?seriesid[]=$seriesId")
+            .withApiKey(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<BazarrEpisodesResponse>(body).data
+        }
+    }
+
+    suspend fun syncSubtitle(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        mediaType: String,
+        id: Int,
+        language: String,
+        path: String,
+        forced: Boolean = false,
+        hi: Boolean = false,
+        maxOffsetSeconds: Int = 60,
+    ): ApiResult<Unit> {
+        val forcedFlag = if (forced) "True" else "False"
+        val hiFlag = if (hi) "True" else "False"
+        val url = "$baseUrl/api/subtitles?action=sync&type=${urlEncode(mediaType)}&id=$id" +
+            "&language=${urlEncode(language)}&path=${urlEncode(path)}" +
+            "&forced=$forcedFlag&hi=$hiFlag&gss=True&max_offset_seconds=$maxOffsetSeconds"
+        val request = Request.Builder()
+            .url(url)
+            .withApiKey(config)
+            .patch("".toRequestBody(null))
+            .build()
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
+    }
+
+    suspend fun searchManualSubtitles(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        isEpisode: Boolean,
+        id: Int,
+    ): ApiResult<List<BazarrManualCandidate>> {
+        val url = if (isEpisode) {
+            "$baseUrl/api/providers/episodes?episodeid=$id"
+        } else {
+            "$baseUrl/api/providers/movies?radarrid=$id"
+        }
+        val request = Request.Builder()
+            .url(url)
+            .withApiKey(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<BazarrManualSearchResponse>(body)
+                .data
+                .sortedByDescending { it.score }
+        }
+    }
+
+    suspend fun downloadManualSubtitle(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        isEpisode: Boolean,
+        id: Int,
+        candidate: BazarrManualCandidate,
+    ): ApiResult<Unit> {
+        val url = if (isEpisode) {
+            "$baseUrl/api/providers/episodes?episodeid=$id"
+        } else {
+            "$baseUrl/api/providers/movies?radarrid=$id"
+        }
+        val body = FormBody.Builder()
+            .add("hi", candidate.hearingImpaired)
+            .add("forced", candidate.forced)
+            .add("provider", candidate.provider)
+            .add("subtitle", candidate.subtitle)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .withApiKey(config)
+            .post(body)
             .build()
         return clientProvider().executeApiCall(request) { _, _ -> Unit }
     }

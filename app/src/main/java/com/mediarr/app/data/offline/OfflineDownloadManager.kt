@@ -6,7 +6,9 @@ import android.net.NetworkCapabilities
 import android.os.Environment
 import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.JellyfinMediaStream
+import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceEndpointConfig
+import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiJson
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.JellyfinApiClient
@@ -60,6 +62,10 @@ data class OfflineMediaEntry(
     val localSubtitlePath: String? = null,
     val localSubtitleLabel: String? = null,
     val localSubtitles: List<OfflineSubtitleFile> = emptyList(),
+    val mediaSourceId: String? = null,
+    val lastPositionMs: Long = 0L,
+    val pendingProgressSync: Boolean = false,
+    val watchedOffline: Boolean = false,
     val totalBytes: Long = 0L,
     val downloadedBytes: Long = 0L,
     val status: OfflineDownloadStatus = OfflineDownloadStatus.DOWNLOADING,
@@ -94,6 +100,7 @@ class OfflineDownloadManager internal constructor(
     private val storageDir: File,
     private val clientProvider: () -> OkHttpClient,
     private val jellyfinApi: JellyfinApiClient,
+    private val onActiveDownloadsChanged: ((activeCount: Int) -> Unit)? = null,
 ) {
     constructor(
         context: Context,
@@ -107,6 +114,9 @@ class OfflineDownloadManager internal constructor(
         ).apply { mkdirs() },
         clientProvider = clientProvider,
         jellyfinApi = jellyfinApi,
+        onActiveDownloadsChanged = { activeCount ->
+            OfflineDownloadService.syncState(context.applicationContext, activeCount)
+        },
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -139,6 +149,71 @@ class OfflineDownloadManager internal constructor(
         _downloads.value.values
             .filter { it.status == OfflineDownloadStatus.COMPLETED }
             .sumOf { File(it.localVideoPath).takeIf { f -> f.exists() }?.length() ?: it.totalBytes }
+
+    fun availableStorageBytes(): Long = runCatching { storageDir.usableSpace }.getOrDefault(0L)
+
+    fun recordOfflinePlaybackProgress(itemId: String, positionMs: Long, durationMs: Long) {
+        val current = _downloads.value[itemId] ?: return
+        val cleanPos = positionMs.coerceAtLeast(0L)
+        val watched = current.watchedOffline || (durationMs > 0L && cleanPos >= (durationMs * 0.90).toLong())
+        upsertEntry(
+            current.copy(
+                lastPositionMs = if (watched) 0L else cleanPos,
+                pendingProgressSync = true,
+                watchedOffline = watched,
+            ),
+            persist = true,
+        )
+    }
+
+    suspend fun syncPendingProgress(config: ServerConfig): Int {
+        val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN) ?: return 0
+        val svc = config.serviceConfig(ServiceType.JELLYFIN)
+        val hasToken = svc.accessToken.isNotBlank() || svc.apiKey.isNotBlank()
+        if (!svc.enabled || svc.userId.isBlank() || !hasToken) {
+            return 0
+        }
+        val pending = _downloads.value.values.filter { it.pendingProgressSync }
+        if (pending.isEmpty()) return 0
+
+        var syncedCount = 0
+        for (entry in pending) {
+            val ticks = entry.lastPositionMs.coerceAtLeast(0L) * 10_000L
+            val reportOk = if (entry.watchedOffline) {
+                jellyfinApi.setPlayedStatus(baseUrl, svc, svc.userId, entry.itemId, played = true) is ApiResult.Success
+            } else {
+                jellyfinApi.reportPlaybackProgress(
+                    baseUrl = baseUrl,
+                    config = svc,
+                    itemId = entry.itemId,
+                    mediaSourceId = entry.mediaSourceId ?: entry.itemId,
+                    positionTicks = ticks,
+                    isPaused = true,
+                    playSessionId = null,
+                    stopped = true,
+                ) is ApiResult.Success
+            }
+            if (reportOk) {
+                syncedCount++
+                if (entry.watchedOffline && config.autoDeleteWatchedOffline) {
+                    cancelOrDelete(entry.itemId)
+                } else {
+                    val latest = _downloads.value[entry.itemId]
+                    if (latest != null) {
+                        upsertEntry(latest.copy(pendingProgressSync = false), persist = true)
+                    }
+                }
+            }
+        }
+        return syncedCount
+    }
+
+    fun clearAllCompleted() {
+        val targets = _downloads.value.values
+            .filter { it.status != OfflineDownloadStatus.DOWNLOADING }
+            .map { it.itemId }
+        targets.forEach { cancelOrDelete(it) }
+    }
 
     fun startDownload(
         baseUrl: String,
@@ -262,6 +337,7 @@ class OfflineDownloadManager internal constructor(
                                             localSubtitlePath = primarySub?.path,
                                             localSubtitleLabel = primarySub?.label,
                                             localSubtitles = savedSubs,
+                                            mediaSourceId = source.id,
                                             totalBytes = contentLength,
                                             downloadedBytes = copied,
                                             status = OfflineDownloadStatus.DOWNLOADING,
@@ -286,6 +362,7 @@ class OfflineDownloadManager internal constructor(
                             localSubtitlePath = primarySub?.path,
                             localSubtitleLabel = primarySub?.label,
                             localSubtitles = savedSubs,
+                            mediaSourceId = source.id,
                             totalBytes = finalSize,
                             downloadedBytes = finalSize,
                             status = OfflineDownloadStatus.COMPLETED,
@@ -314,9 +391,11 @@ class OfflineDownloadManager internal constructor(
             } finally {
                 activeCalls.remove(item.id)
                 activeJobs.remove(item.id)
+                notifyActiveDownloads()
             }
         }
         activeJobs[item.id] = job
+        notifyActiveDownloads()
     }
 
     fun startBatchDownload(
@@ -353,6 +432,12 @@ class OfflineDownloadManager internal constructor(
         }
         cleanupFiles(sanitizeItemId(itemId))
         removeEntry(itemId)
+        notifyActiveDownloads()
+    }
+
+    private fun notifyActiveDownloads() {
+        val count = _downloads.value.values.count { it.status == OfflineDownloadStatus.DOWNLOADING }
+        onActiveDownloadsChanged?.invoke(count)
     }
 
     private fun checkNotCancelled(itemId: String) {

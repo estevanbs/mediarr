@@ -16,6 +16,15 @@ data class ServiceEndpointConfig(
 )
 
 @Serializable
+data class ServerProfile(
+    val name: String,
+    val tailscaleHost: String = "",
+    val useHttps: Boolean = false,
+    val trustSelfSignedCerts: Boolean = false,
+    val services: Map<ServiceType, ServiceEndpointConfig> = ServerConfig.defaultServices(),
+)
+
+@Serializable
 data class ServerConfig(
     val tailscaleHost: String = "",
     val useHttps: Boolean = false,
@@ -25,7 +34,13 @@ data class ServerConfig(
     val preferredSubtitleLanguage: String = "",
     val subtitleSizeScale: Float = 1.15f,
     val subtitleStyle: String = "box",
+    val maxStreamingBitrate: Int = 0,
     val wifiOnlyDownloads: Boolean = false,
+    val autoDeleteWatchedOffline: Boolean = false,
+    val enableNotifications: Boolean = false,
+    val requireAppLock: Boolean = false,
+    val activeProfileName: String = "Default",
+    val savedProfiles: List<ServerProfile> = emptyList(),
     val services: Map<ServiceType, ServiceEndpointConfig> = defaultServices(),
 ) {
     fun serviceConfig(type: ServiceType): ServiceEndpointConfig {
@@ -96,6 +111,42 @@ data class ServerConfig(
     ): ServerConfig {
         val current = serviceConfig(type)
         return copy(services = services + (type to transform(current)))
+    }
+
+    fun saveCurrentAsProfile(profileName: String): ServerConfig {
+        val clean = profileName.trim().ifEmpty { return this }
+        val entry = ServerProfile(
+            name = clean,
+            tailscaleHost = tailscaleHost,
+            useHttps = useHttps,
+            trustSelfSignedCerts = trustSelfSignedCerts,
+            services = services,
+        )
+        val updated = savedProfiles.filterNot { it.name.equals(clean, ignoreCase = true) } + entry
+        return copy(activeProfileName = clean, savedProfiles = updated)
+    }
+
+    fun switchToProfile(profileName: String): ServerConfig {
+        val target = savedProfiles.firstOrNull { it.name.equals(profileName, ignoreCase = true) } ?: return this
+        val withCurrentSaved = if (tailscaleHost.isNotBlank() && activeProfileName.isNotBlank()) {
+            saveCurrentAsProfile(activeProfileName).savedProfiles
+        } else {
+            savedProfiles
+        }
+        return copy(
+            tailscaleHost = target.tailscaleHost,
+            useHttps = target.useHttps,
+            trustSelfSignedCerts = target.trustSelfSignedCerts,
+            services = target.services,
+            activeProfileName = target.name,
+            savedProfiles = withCurrentSaved,
+        )
+    }
+
+    fun deleteProfile(profileName: String): ServerConfig {
+        val remaining = savedProfiles.filterNot { it.name.equals(profileName, ignoreCase = true) }
+        val nextActive = if (activeProfileName.equals(profileName, ignoreCase = true)) "Default" else activeProfileName
+        return copy(activeProfileName = nextActive, savedProfiles = remaining)
     }
 
     companion object {

@@ -1,7 +1,9 @@
 package com.mediarr.app.data.api
 
 import com.mediarr.app.core.model.JellyseerrMediaDetail
+import com.mediarr.app.core.model.JellyseerrMediaResult
 import com.mediarr.app.core.model.JellyseerrPagedResults
+import com.mediarr.app.core.model.JellyseerrPersonCreditsResponse
 import com.mediarr.app.core.model.JellyseerrRequest
 import com.mediarr.app.core.model.JellyseerrRequestsResponse
 import com.mediarr.app.core.model.JellyseerrServiceDetail
@@ -150,6 +152,24 @@ class JellyseerrApiClient(
             .build()
         return clientProvider().executeApiCall(request) { _, body ->
             ApiJson.instance.decodeFromString<JellyseerrMediaDetail>(body)
+        }
+    }
+
+    suspend fun getPersonCredits(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        personId: Int,
+    ): ApiResult<List<JellyseerrMediaResult>> {
+        val request = Request.Builder()
+            .url("$baseUrl/api/v1/person/$personId/combined_credits")
+            .withSeerrAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<JellyseerrPersonCreditsResponse>(body)
+                .cast
+                .filter { it.mediaType == "movie" || it.mediaType == "tv" }
+                .distinctBy { "${it.mediaType}_${it.id}" }
         }
     }
 

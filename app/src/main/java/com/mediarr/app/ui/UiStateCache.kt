@@ -23,6 +23,7 @@ import com.mediarr.app.core.model.SonarrSeries
 import com.mediarr.app.core.model.TailscaleStatus
 import com.mediarr.app.core.model.TransferSummary
 import com.mediarr.app.data.api.ApiJson
+import com.mediarr.app.data.api.AppUpdateInfo
 import com.mediarr.app.data.api.DownloadsSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,11 +70,16 @@ class UiStateCache internal constructor(
     @Volatile var tailscaleStatus: TailscaleStatus? = null
     @Volatile var healthMap: Map<ServiceType, ServiceHealth> = emptyMap()
     @Volatile var dashboardResumeItems: List<JellyfinItem> = emptyList()
+    @Volatile var dashboardNextUpItems: List<JellyfinItem> = emptyList()
+    @Volatile var dashboardUpcomingEpisodes: List<SonarrCalendarEpisode> = emptyList()
     @Volatile var dashboardTransferSummary: TransferSummary? = null
+    @Volatile var availableUpdate: AppUpdateInfo? = null
+    @Volatile var updateChecked: Boolean = false
 
     // Jellyfin
     @Volatile var jellyfinLibraries: List<JellyfinItem> = emptyList()
     @Volatile var jellyfinResumeItems: List<JellyfinItem> = emptyList()
+    @Volatile var jellyfinNextUpItems: List<JellyfinItem> = emptyList()
     val jellyfinItemsByKey = ConcurrentHashMap<String, List<JellyfinItem>>()
 
     // Jellyseerr

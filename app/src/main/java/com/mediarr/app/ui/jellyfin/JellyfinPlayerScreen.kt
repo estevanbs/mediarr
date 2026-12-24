@@ -4,12 +4,14 @@ import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.util.Log
 import android.util.Rational
 import android.view.View
+import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -40,16 +42,24 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Hd
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.List
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.OfflinePin
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -105,6 +115,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
@@ -177,7 +188,15 @@ fun JellyfinPlayerScreen(
     var mediaSource by remember { mutableStateOf<JellyfinMediaSource?>(null) }
     var playSessionId by remember { mutableStateOf<String?>(null) }
     var initialPositionMs by remember { mutableStateOf(0L) }
-    var useTranscode by remember { mutableStateOf(false) }
+    var maxBitrate by remember { mutableIntStateOf(config.maxStreamingBitrate) }
+    var useTranscode by remember { mutableStateOf(config.maxStreamingBitrate > 0) }
+    var aspectModeIndex by remember { mutableIntStateOf(0) } // 0=Fit, 1=Zoom, 2=Fill
+    var isScreenLocked by remember { mutableStateOf(false) }
+    var showUnlockButton by remember { mutableStateOf(false) }
+    var showStats by remember { mutableStateOf(false) }
+    var showQualityDialog by remember { mutableStateOf(false) }
+    var showManualSubDialog by remember { mutableStateOf(false) }
+    var statsText by remember { mutableStateOf("") }
     var audioStreams by remember { mutableStateOf<List<JellyfinMediaStream>>(emptyList()) }
     var selectedAudioIndex by remember { mutableStateOf<Int?>(null) }
     var offlineAudioOptions by remember { mutableStateOf<List<OfflineAudioOption>>(emptyList()) }
@@ -244,6 +263,35 @@ fun JellyfinPlayerScreen(
             container.configRepository.update {
                 it.copy(subtitleSizeScale = cleanScale, subtitleStyle = cleanStyle)
             }
+        }
+    }
+
+    LaunchedEffect(playerViewRef, aspectModeIndex) {
+        val pv = playerViewRef ?: return@LaunchedEffect
+        pv.resizeMode = when (aspectModeIndex) {
+            1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+    }
+
+    LaunchedEffect(playerViewRef, isScreenLocked) {
+        val pv = playerViewRef ?: return@LaunchedEffect
+        pv.useController = !isScreenLocked
+        if (isScreenLocked) {
+            pv.hideController()
+            controlsVisible = false
+            showUnlockButton = true
+        } else {
+            showUnlockButton = false
+            pv.showController()
+        }
+    }
+
+    LaunchedEffect(showUnlockButton, isScreenLocked) {
+        if (isScreenLocked && showUnlockButton) {
+            delay(3_000L)
+            showUnlockButton = false
         }
     }
 
@@ -353,7 +401,7 @@ fun JellyfinPlayerScreen(
                 }
                 itemBuilder.setSubtitleConfigurations(subConfigs)
             }
-            exoPlayer.setMediaItem(itemBuilder.build())
+            exoPlayer.setMediaItem(itemBuilder.build(), offlineEntry.lastPositionMs.coerceAtLeast(0L))
             exoPlayer.prepare()
             isLoading = false
             return@LaunchedEffect
@@ -387,7 +435,7 @@ fun JellyfinPlayerScreen(
             }
         }
 
-        val introRes = container.jellyfinApi.getIntroSegments(baseUrl, svcConfig, itemId)
+        val introRes = container.jellyfinApi.getMediaSegments(baseUrl, svcConfig, itemId)
         if (introRes is ApiResult.Success) {
             introSegments = introRes.data
         }
@@ -567,13 +615,14 @@ fun JellyfinPlayerScreen(
 
     val latestApplyState = rememberUpdatedState(::applyTrackSelections)
 
-    // Attach online media item whenever source, mode (direct vs HLS), sidecar sub, or HLS audio changes
-    LaunchedEffect(mediaSource, useTranscode, activeSidecarSubIndex, activeHlsAudioIndex) {
+    // Attach online media item whenever source, mode (direct vs HLS), bitrate, sidecar sub, or HLS audio changes
+    LaunchedEffect(mediaSource, useTranscode, maxBitrate, activeSidecarSubIndex, activeHlsAudioIndex) {
         if (isOfflinePlayback) return@LaunchedEffect
         val src = mediaSource ?: return@LaunchedEffect
         if (baseUrl == null) return@LaunchedEffect
 
         val currentPos = if (exoPlayer.currentPosition > 0L) exoPlayer.currentPosition else initialPositionMs
+        val effectiveBitrate = if (maxBitrate > 0) maxBitrate else 12_000_000
         val streamUrl = if (useTranscode) {
             container.jellyfinApi.buildHlsTranscodeUrl(
                 baseUrl = baseUrl,
@@ -582,6 +631,7 @@ fun JellyfinPlayerScreen(
                 token = token,
                 playSessionId = playSessionId,
                 audioStreamIndex = activeHlsAudioIndex,
+                maxBitrate = effectiveBitrate,
             )
         } else {
             container.jellyfinApi.buildDirectStreamUrl(baseUrl, itemId, src.id, token)
@@ -622,14 +672,39 @@ fun JellyfinPlayerScreen(
         applyTrackSelections(exoPlayer.currentTracks)
     }
 
-    // Track Skip Intro window while playing
+    // Track Skip Intro / Skip Outro window while playing
+    LaunchedEffect(showStats, exoPlayer, useTranscode, isOfflinePlayback, maxBitrate) {
+        if (!showStats) return@LaunchedEffect
+        while (isActive) {
+            val vf = exoPlayer.videoFormat
+            val af = exoPlayer.audioFormat
+            val mode = when {
+                isOfflinePlayback -> "Offline"
+                useTranscode -> "HLS (${formatBitrateLabel(if (maxBitrate > 0) maxBitrate else 12_000_000)})"
+                else -> "Direct Play"
+            }
+            val videoLine = if (vf != null) {
+                "${vf.width}x${vf.height} • ${vf.codecs ?: vf.sampleMimeType ?: "?"}"
+            } else {
+                "-"
+            }
+            val audioLine = if (af != null) {
+                "${af.codecs ?: af.sampleMimeType ?: "?"} • ${af.channelCount}ch"
+            } else {
+                "-"
+            }
+            statsText = "Mode: $mode\nVideo: $videoLine\nAudio: $audioLine"
+            delay(1_500L)
+        }
+    }
+
     LaunchedEffect(exoPlayer, introSegments) {
         if (introSegments.isEmpty()) {
             activeIntro = null
             return@LaunchedEffect
         }
         while (isActive) {
-            activeIntro = activeIntroSegment(introSegments, exoPlayer.currentPosition)
+            activeIntro = activeMediaSegment(introSegments, exoPlayer.currentPosition)
             delay(500L)
         }
     }
@@ -689,9 +764,19 @@ fun JellyfinPlayerScreen(
         }
     }
 
-    // Periodically report progress back to Jellyfin when streaming online
+    // Periodically report progress back to Jellyfin (or save locally for offline sync)
     LaunchedEffect(exoPlayer, mediaSource, isOfflinePlayback) {
-        if (isOfflinePlayback) return@LaunchedEffect
+        if (isOfflinePlayback) {
+            while (isActive) {
+                delay(10_000L)
+                val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val dur = exoPlayer.duration.coerceAtLeast(0L)
+                if (pos > 0L) {
+                    container.offlineDownloads.recordOfflinePlaybackProgress(itemId, pos, dur)
+                }
+            }
+            return@LaunchedEffect
+        }
         val src = mediaSource ?: return@LaunchedEffect
         if (baseUrl == null) return@LaunchedEffect
         while (isActive) {
@@ -713,9 +798,15 @@ fun JellyfinPlayerScreen(
     DisposableEffect(Unit) {
         onDispose {
             val src = mediaSource
-            val finalTicks = exoPlayer.currentPosition.coerceAtLeast(0L) * 10_000L
+            val finalPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val finalDurMs = exoPlayer.duration.coerceAtLeast(0L)
+            val finalTicks = finalPosMs * 10_000L
             exoPlayer.release()
-            if (!isOfflinePlayback && baseUrl != null && src != null) {
+            if (isOfflinePlayback) {
+                if (finalPosMs > 0L) {
+                    container.offlineDownloads.recordOfflinePlaybackProgress(itemId, finalPosMs, finalDurMs)
+                }
+            } else if (baseUrl != null && src != null) {
                 scope.launch {
                     container.jellyfinApi.reportPlaybackProgress(
                         baseUrl = baseUrl,
@@ -771,58 +862,68 @@ fun JellyfinPlayerScreen(
                 modifier = Modifier.fillMaxSize(),
             )
 
-            // Side gesture zones (single-tap toggles controls, vertical swipe brightness/volume)
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 104.dp, bottom = 108.dp),
-            ) {
-                // Left zone: tap toggles controls, vertical swipe = brightness
+            if (isScreenLocked) {
                 Box(
                     modifier = Modifier
-                        .weight(0.35f)
-                        .fillMaxHeight()
+                        .fillMaxSize()
                         .pointerInput(Unit) {
-                            detectTapGestures(onTap = { toggleController() })
-                        }
-                        .pointerInput(activity) {
-                            detectVerticalDragGestures { _, dragAmount ->
-                                val win = activity?.window ?: return@detectVerticalDragGestures
-                                val lp = win.attributes
-                                val current = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
-                                val updated = (current - dragAmount / 600f).coerceIn(0.05f, 1.0f)
-                                lp.screenBrightness = updated
-                                win.attributes = lp
-                                showHud("brightness", "${(updated * 100).toInt()}%")
-                            }
+                            detectTapGestures(onTap = { showUnlockButton = !showUnlockButton })
                         },
                 )
-                Spacer(Modifier.weight(0.3f))
-                // Right zone: tap toggles controls, vertical swipe = volume
-                Box(
+            } else {
+                // Side gesture zones (single-tap toggles controls, vertical swipe brightness/volume)
+                Row(
                     modifier = Modifier
-                        .weight(0.35f)
-                        .fillMaxHeight()
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { toggleController() })
-                        }
-                        .pointerInput(audioManager) {
-                            var accumulated = 0f
-                            detectVerticalDragGestures { _, dragAmount ->
-                                accumulated -= dragAmount
-                                val stepPx = 45f
-                                val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                                if (accumulated >= stepPx || accumulated <= -stepPx) {
-                                    val delta = if (accumulated > 0f) 1 else -1
-                                    accumulated = 0f
-                                    val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                    val next = (cur + delta).coerceIn(0, maxVol)
-                                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
-                                    showHud("volume", "${(next * 100) / maxVol}%")
+                        .fillMaxSize()
+                        .padding(top = 104.dp, bottom = 108.dp),
+                ) {
+                    // Left zone: tap toggles controls, vertical swipe = brightness
+                    Box(
+                        modifier = Modifier
+                            .weight(0.35f)
+                            .fillMaxHeight()
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = { toggleController() })
+                            }
+                            .pointerInput(activity) {
+                                detectVerticalDragGestures { _, dragAmount ->
+                                    val win = activity?.window ?: return@detectVerticalDragGestures
+                                    val lp = win.attributes
+                                    val current = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
+                                    val updated = (current - dragAmount / 600f).coerceIn(0.05f, 1.0f)
+                                    lp.screenBrightness = updated
+                                    win.attributes = lp
+                                    showHud("brightness", "${(updated * 100).toInt()}%")
                                 }
+                            },
+                    )
+                    Spacer(Modifier.weight(0.3f))
+                    // Right zone: tap toggles controls, vertical swipe = volume
+                    Box(
+                        modifier = Modifier
+                            .weight(0.35f)
+                            .fillMaxHeight()
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = { toggleController() })
                             }
-                        },
-                )
+                            .pointerInput(audioManager) {
+                                var accumulated = 0f
+                                detectVerticalDragGestures { _, dragAmount ->
+                                    accumulated -= dragAmount
+                                    val stepPx = 45f
+                                    val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                    if (accumulated >= stepPx || accumulated <= -stepPx) {
+                                        val delta = if (accumulated > 0f) 1 else -1
+                                        accumulated = 0f
+                                        val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                        val next = (cur + delta).coerceIn(0, maxVol)
+                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+                                        showHud("volume", "${(next * 100) / maxVol}%")
+                                    }
+                                }
+                            },
+                    )
+                }
             }
         }
 
@@ -879,10 +980,48 @@ fun JellyfinPlayerScreen(
             }
         }
 
-        // Skip Intro floating pill when inside an intro media segment
+        // Stats for Nerds overlay
+        if (showStats && statsText.isNotBlank() && !isScreenLocked) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Color.Black.copy(alpha = 0.68f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 12.dp, top = 96.dp),
+            ) {
+                Text(
+                    text = statsText,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        // Screen Unlock floating button when locked
+        AnimatedVisibility(
+            visible = isScreenLocked && showUnlockButton,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 36.dp),
+        ) {
+            Button(
+                onClick = { isScreenLocked = false },
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.player_unlock_screen))
+            }
+        }
+
+        // Skip Intro / Skip Outro floating pill when inside a media segment
         val introNow = activeIntro
         AnimatedVisibility(
-            visible = introNow != null && !isEnded && !isLoading && errorMessage == null,
+            visible = introNow != null && !isEnded && !isLoading && errorMessage == null && !isScreenLocked,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -890,6 +1029,7 @@ fun JellyfinPlayerScreen(
                 .padding(end = 20.dp, bottom = 84.dp),
         ) {
             if (introNow != null) {
+                val isOutro = introNow.type.equals("Outro", ignoreCase = true)
                 Button(
                     onClick = {
                         exoPlayer.seekTo(introNow.endMs)
@@ -899,7 +1039,11 @@ fun JellyfinPlayerScreen(
                 ) {
                     Icon(Icons.Rounded.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.player_skip_intro))
+                    Text(
+                        stringResource(
+                            if (isOutro) R.string.player_skip_outro else R.string.player_skip_intro
+                        )
+                    )
                 }
             }
         }
@@ -953,7 +1097,7 @@ fun JellyfinPlayerScreen(
 
         // Top overlay toolbar (2-row layout so the title is always readable in portrait & landscape)
         AnimatedVisibility(
-            visible = controlsVisible || errorMessage != null || isLoading,
+            visible = !isScreenLocked && (controlsVisible || errorMessage != null || isLoading),
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter),
@@ -985,6 +1129,13 @@ fun JellyfinPlayerScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    IconButton(onClick = { isScreenLocked = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = stringResource(R.string.player_lock_screen),
+                            tint = Color.White,
+                        )
+                    }
                     IconButton(
                         onClick = {
                             isLandscapeLocked = !isLandscapeLocked
@@ -1165,6 +1316,112 @@ fun JellyfinPlayerScreen(
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = stringResource(R.string.jellyfin_subtitles),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+
+                    // Aspect Ratio chip (Fit / Zoom / Fill)
+                    val aspectLabel = when (aspectModeIndex) {
+                        1 -> stringResource(R.string.player_aspect_zoom)
+                        2 -> stringResource(R.string.player_aspect_fill)
+                        else -> stringResource(R.string.player_aspect_fit)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (aspectModeIndex != 0) PrimaryViolet.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
+                        onClick = { aspectModeIndex = (aspectModeIndex + 1) % 3 },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.AspectRatio, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(aspectLabel, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    // Bitrate / Quality chip (online)
+                    if (!isOfflinePlayback) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (maxBitrate > 0) PrimaryViolet.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
+                            onClick = { showQualityDialog = true },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.Hd, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = formatBitrateLabel(maxBitrate),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+
+                    // Stats for Nerds chip
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (showStats) PrimaryViolet.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
+                        onClick = { showStats = !showStats },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.player_stats),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+
+                    // External Player chip (online)
+                    if (!isOfflinePlayback && baseUrl != null && mediaSource != null) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.White.copy(alpha = 0.16f),
+                            onClick = {
+                                val srcId = mediaSource?.id ?: return@Surface
+                                val directUrl = container.jellyfinApi.buildDirectStreamUrl(baseUrl, itemId, srcId, token)
+                                val extIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(Uri.parse(directUrl), "video/*")
+                                    putExtra("title", title)
+                                }
+                                exoPlayer.pause()
+                                runCatching { context.startActivity(extIntent) }.onFailure {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.player_external_unavailable),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.player_external),
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
@@ -1439,6 +1696,42 @@ fun JellyfinPlayerScreen(
                                         },
                                     )
                                 }
+                                OutlinedButton(
+                                    enabled = !subActionBusy,
+                                    onClick = {
+                                        subActionBusy = true
+                                        subActionStatus = null
+                                        scope.launch {
+                                            subActionStatus = triggerBazarrSubtitleSync(
+                                                context = context,
+                                                container = container,
+                                                config = config,
+                                                title = mediaTitle,
+                                                isSeriesOrEpisode = isEp,
+                                                seriesName = seriesName,
+                                                seasonNumber = loadedItem?.parentIndexNumber,
+                                                episodeNumber = loadedItem?.indexNumber,
+                                                preferredLanguage = config.preferredSubtitleLanguage,
+                                            )
+                                            subActionBusy = false
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.sub_action_sync_bazarr))
+                                }
+                                OutlinedButton(
+                                    enabled = !subActionBusy,
+                                    onClick = {
+                                        showSubtitleDialog = false
+                                        showManualSubDialog = true
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.List, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.sub_action_pick_bazarr))
+                                }
                             }
                             if (lingarrReady) {
                                 OutlinedButton(
@@ -1483,6 +1776,62 @@ fun JellyfinPlayerScreen(
                 TextButton(onClick = { showSubtitleDialog = false }) {
                     Text(stringResource(R.string.action_close))
                 }
+            },
+        )
+    }
+
+    if (showQualityDialog) {
+        AlertDialog(
+            onDismissRequest = { showQualityDialog = false },
+            title = { Text(stringResource(R.string.player_quality)) },
+            text = {
+                Column {
+                    STREAMING_BITRATE_OPTIONS.forEach { bps ->
+                        val label = if (bps == 0) {
+                            stringResource(R.string.player_quality_original)
+                        } else {
+                            formatBitrateLabel(bps)
+                        }
+                        val onPickQuality = {
+                            maxBitrate = bps
+                            useTranscode = bps > 0
+                            scope.launch {
+                                container.configRepository.update { it.copy(maxStreamingBitrate = bps) }
+                            }
+                            showQualityDialog = false
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onPickQuality),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = maxBitrate == bps, onClick = onPickQuality)
+                            Text(label)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQualityDialog = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            },
+        )
+    }
+
+    if (showManualSubDialog) {
+        BazarrManualSubtitleDialog(
+            container = container,
+            config = config,
+            title = loadedItem?.name ?: title,
+            isSeriesOrEpisode = loadedItem?.type.equals("Episode", ignoreCase = true),
+            seriesName = loadedItem?.seriesName,
+            seasonNumber = loadedItem?.parentIndexNumber,
+            episodeNumber = loadedItem?.indexNumber,
+            onDismiss = { showManualSubDialog = false },
+            onResultMessage = { msg ->
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             },
         )
     }

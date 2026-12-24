@@ -1,8 +1,12 @@
 package com.mediarr.app.ui.settings
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,7 +32,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -107,6 +113,11 @@ fun SettingsScreen(
     var testingAll by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
+    var showSaveProfileDialog by remember { mutableStateOf(false) }
+    var newProfileName by remember { mutableStateOf("") }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { _ -> }
 
     fun saveConfig(updated: ServerConfig, message: String? = null) {
         draftConfig = updated
@@ -267,6 +278,65 @@ fun SettingsScreen(
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.settings_auto_delete_offline), style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    stringResource(R.string.settings_auto_delete_offline_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                )
+                            }
+                            Switch(
+                                checked = draftConfig.autoDeleteWatchedOffline,
+                                onCheckedChange = { draftConfig = draftConfig.copy(autoDeleteWatchedOffline = it) },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.settings_notifications), style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    stringResource(R.string.settings_notifications_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                )
+                            }
+                            Switch(
+                                checked = draftConfig.enableNotifications,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    draftConfig = draftConfig.copy(enableNotifications = enabled)
+                                },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.settings_app_lock), style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    stringResource(R.string.settings_app_lock_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                )
+                            }
+                            Switch(
+                                checked = draftConfig.requireAppLock,
+                                onCheckedChange = { draftConfig = draftConfig.copy(requireAppLock = it) },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             val savedMsg = stringResource(R.string.settings_saved_msg)
@@ -288,6 +358,93 @@ fun SettingsScreen(
                                         stringResource(R.string.settings_test_all)
                                     }
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.settings_profiles_title), style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = stringResource(R.string.settings_profiles_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    newProfileName = draftConfig.activeProfileName
+                                    showSaveProfileDialog = true
+                                },
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.settings_profile_save))
+                            }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val profiles = draftConfig.savedProfiles
+                            if (profiles.isEmpty()) {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        newProfileName = draftConfig.activeProfileName
+                                        showSaveProfileDialog = true
+                                    },
+                                    label = { Text(draftConfig.activeProfileName) },
+                                )
+                            } else {
+                                profiles.forEach { profile ->
+                                    val isCurrent = draftConfig.activeProfileName.equals(profile.name, ignoreCase = true)
+                                    FilterChip(
+                                        selected = isCurrent,
+                                        onClick = {
+                                            if (!isCurrent) {
+                                                val switched = draftConfig.switchToProfile(profile.name)
+                                                saveConfig(
+                                                    switched,
+                                                    context.getString(R.string.settings_profile_switched, profile.name),
+                                                )
+                                            }
+                                        },
+                                        label = { Text(profile.name) },
+                                        trailingIcon = {
+                                            IconButton(
+                                                onClick = {
+                                                    saveConfig(draftConfig.deleteProfile(profile.name))
+                                                },
+                                                modifier = Modifier.size(18.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Close,
+                                                    contentDescription = stringResource(R.string.action_remove),
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -508,6 +665,40 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showImportDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showSaveProfileDialog) {
+        AlertDialog(
+            onDismissRequest = { showSaveProfileDialog = false },
+            title = { Text(stringResource(R.string.settings_profile_save)) },
+            text = {
+                OutlinedTextField(
+                    value = newProfileName,
+                    onValueChange = { newProfileName = it },
+                    label = { Text(stringResource(R.string.settings_profile_name_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newProfileName.isNotBlank(),
+                    onClick = {
+                        val trimmed = newProfileName.trim()
+                        val updated = draftConfig.saveCurrentAsProfile(trimmed)
+                        showSaveProfileDialog = false
+                        saveConfig(updated, context.getString(R.string.settings_profile_saved, trimmed))
+                    },
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveProfileDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },

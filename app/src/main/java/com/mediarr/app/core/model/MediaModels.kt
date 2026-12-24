@@ -161,6 +161,7 @@ data class JellyfinMediaSegment(
 data class JellyfinUserData(
     @SerialName("PlaybackPositionTicks") val playbackPositionTicks: Long = 0L,
     @SerialName("Played") val played: Boolean = false,
+    @SerialName("IsFavorite") val isFavorite: Boolean = false,
     @SerialName("UnplayedItemCount") val unplayedItemCount: Int? = null,
 )
 
@@ -444,6 +445,11 @@ data class JellyseerrServiceDetail(
     val rootFolders: List<JellyseerrServiceRootFolder> = emptyList(),
 )
 
+@Serializable
+data class JellyseerrPersonCreditsResponse(
+    val cast: List<JellyseerrMediaResult> = emptyList(),
+)
+
 data class JellyseerrRequestSelection(
     val is4k: Boolean = false,
     val serverId: Int? = null,
@@ -668,6 +674,74 @@ data class BazarrWantedEpisode(
     val episodeTitle: String = "",
     @SerialName("episode_number") val episodeNumber: String = "",
     @SerialName("missing_subtitles") val missingSubtitles: List<BazarrLanguage> = emptyList(),
+)
+
+@Serializable
+data class BazarrSubtitleItem(
+    val name: String = "",
+    val code2: String = "",
+    val code3: String = "",
+    val path: String? = null,
+    val forced: Boolean = false,
+    val hi: Boolean = false,
+)
+
+@Serializable
+data class BazarrMovieRecord(
+    val radarrId: Int = 0,
+    val title: String = "",
+    val subtitles: List<BazarrSubtitleItem> = emptyList(),
+)
+
+@Serializable
+data class BazarrMoviesResponse(
+    val data: List<BazarrMovieRecord> = emptyList(),
+)
+
+@Serializable
+data class BazarrSeriesRecord(
+    val sonarrSeriesId: Int = 0,
+    val title: String = "",
+)
+
+@Serializable
+data class BazarrSeriesResponse(
+    val data: List<BazarrSeriesRecord> = emptyList(),
+)
+
+@Serializable
+data class BazarrEpisodeRecord(
+    val sonarrSeriesId: Int = 0,
+    val sonarrEpisodeId: Int = 0,
+    val title: String = "",
+    val season: Int = 0,
+    val episode: Int = 0,
+    val subtitles: List<BazarrSubtitleItem> = emptyList(),
+)
+
+@Serializable
+data class BazarrEpisodesResponse(
+    val data: List<BazarrEpisodeRecord> = emptyList(),
+)
+
+@Serializable
+data class BazarrManualCandidate(
+    val subtitle: String = "",
+    val provider: String = "",
+    val score: Int = 0,
+    val language: String = "",
+    @SerialName("hearing_impaired") val hearingImpaired: String = "False",
+    val forced: String = "False",
+    @SerialName("release_info") val releaseInfo: List<String> = emptyList(),
+) {
+    val isHi: Boolean get() = hearingImpaired.equals("True", ignoreCase = true)
+    val isForced: Boolean get() = forced.equals("True", ignoreCase = true)
+    val releaseLabel: String get() = releaseInfo.firstOrNull { it.isNotBlank() } ?: provider
+}
+
+@Serializable
+data class BazarrManualSearchResponse(
+    val data: List<BazarrManualCandidate> = emptyList(),
 )
 
 @Serializable

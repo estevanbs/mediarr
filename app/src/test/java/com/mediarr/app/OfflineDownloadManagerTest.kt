@@ -1,10 +1,13 @@
 package com.mediarr.app
 
 import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceEndpointConfig
+import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.JellyfinApiClient
 import com.mediarr.app.data.offline.OfflineDownloadManager
 import com.mediarr.app.data.offline.OfflineDownloadStatus
+import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -201,5 +204,68 @@ class OfflineDownloadManagerTest {
 
         manager.cancelOrDelete("s1e1")
         assertTrue(subs.none { File(it.path).exists() })
+    }
+
+    @Test
+    fun recordsOfflineProgressSyncsToJellyfinAndAutoDeletesWatched() = runTest {
+        val storageDir = tempFolder.newFolder("offline_progress_sync")
+        val videoBytes = ByteArray(4 * 1024) { 0x3C }
+        var playedReported = false
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.contains("/PlaybackInfo") -> MockResponse().setBody(
+                        """{"MediaSources":[{"Id":"src1","MediaStreams":[]}]}"""
+                    )
+                    path.contains("/Videos/") -> MockResponse().setBody(Buffer().write(videoBytes))
+                    path.contains("/PlayedItems/mov-sync") && request.method == "POST" -> {
+                        playedReported = true
+                        MockResponse().setBody("{}")
+                    }
+                    path.contains("/Sessions/Playing/Stopped") -> MockResponse().setBody("{}")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val api = JellyfinApiClient({ okHttp })
+        val manager = OfflineDownloadManager(storageDir, { okHttp }, api)
+        val cfg = ServiceEndpointConfig(port = 8096, accessToken = "tok", userId = "usr1")
+        val item = JellyfinItem(id = "mov-sync", name = "Sync Movie", type = "Movie")
+        manager.startDownload(baseUrl, cfg, item)
+
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline) {
+            if (manager.getEntry(item.id)?.status == OfflineDownloadStatus.COMPLETED) break
+            Thread.sleep(50L)
+        }
+        assertEquals(OfflineDownloadStatus.COMPLETED, manager.getEntry(item.id)?.status)
+
+        // Mid-way progress
+        manager.recordOfflinePlaybackProgress(item.id, positionMs = 30_000L, durationMs = 100_000L)
+        val mid = manager.getEntry(item.id)!!
+        assertEquals(30_000L, mid.lastPositionMs)
+        assertTrue(mid.pendingProgressSync)
+        assertFalse(mid.watchedOffline)
+
+        val serverCfg = ServerConfig(
+            autoDeleteWatchedOffline = true,
+        ).withServiceUpdate(ServiceType.JELLYFIN) {
+            it.copy(customBaseUrl = baseUrl, accessToken = "tok", userId = "usr1")
+        }
+        assertEquals(1, manager.syncPendingProgress(serverCfg))
+        assertFalse(manager.getEntry(item.id)!!.pendingProgressSync)
+
+        // Finished (>= 90%) -> marks played on Jellyfin & auto-deletes local copy
+        manager.recordOfflinePlaybackProgress(item.id, positionMs = 95_000L, durationMs = 100_000L)
+        assertTrue(manager.getEntry(item.id)!!.watchedOffline)
+        assertEquals(1, manager.syncPendingProgress(serverCfg))
+        assertTrue(playedReported)
+        assertNull(manager.getEntry(item.id))
+
+        manager.clearAllCompleted()
+        assertTrue(manager.completedList().isEmpty())
     }
 }

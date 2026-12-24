@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,19 +14,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -40,6 +45,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -64,6 +70,7 @@ import com.mediarr.app.AppContainer
 import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyseerrCastMember
 import com.mediarr.app.core.model.JellyseerrMediaDetail
+import com.mediarr.app.core.model.JellyseerrMediaResult
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
@@ -87,6 +94,7 @@ fun JellyseerrDetailScreen(
     mediaType: String,
     mediaId: Int,
     onBack: () -> Unit,
+    onOpenDetail: (mediaType: String, mediaId: Int) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -98,6 +106,24 @@ fun JellyseerrDetailScreen(
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showRequestDialog by remember { mutableStateOf(false) }
+    var selectedCast by remember { mutableStateOf<JellyseerrCastMember?>(null) }
+    var castCredits by remember { mutableStateOf<List<JellyseerrMediaResult>>(emptyList()) }
+    var loadingCredits by remember { mutableStateOf(false) }
+
+    fun openCastCredits(member: JellyseerrCastMember) {
+        val url = baseUrl ?: return
+        if (member.id <= 0) return
+        selectedCast = member
+        loadingCredits = true
+        castCredits = emptyList()
+        scope.launch {
+            when (val res = container.jellyseerrApi.getPersonCredits(url, svcConfig, member.id)) {
+                is ApiResult.Success -> castCredits = res.data.take(20)
+                is ApiResult.Error -> snackbarHostState.showSnackbar(res.message)
+            }
+            loadingCredits = false
+        }
+    }
 
     fun loadDetail() {
         if (baseUrl == null) {
@@ -373,7 +399,10 @@ fun JellyseerrDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             items(cast, key = { "${it.id}_${it.order}" }) { member ->
-                                CastMemberCard(member = member)
+                                CastMemberCard(
+                                    member = member,
+                                    onClick = { openCastCredits(member) },
+                                )
                             }
                         }
                     }
@@ -424,12 +453,96 @@ fun JellyseerrDetailScreen(
             },
         )
     }
+
+    selectedCast?.let { actor ->
+        AlertDialog(
+            onDismissRequest = { selectedCast = null },
+            title = { Text(actor.name) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (loadingCredits) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    } else if (castCredits.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.actor_credits_empty, actor.name),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                    } else {
+                        castCredits.forEach { credit ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        selectedCast = null
+                                        if (!(credit.mediaType == mediaType && credit.id == mediaId)) {
+                                            onOpenDetail(credit.mediaType, credit.id)
+                                        }
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                MediarrAsyncImage(
+                                    model = credit.tmdbPosterUrl,
+                                    contentDescription = credit.displayTitle,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .width(40.dp)
+                                        .height(58.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF1F2937)),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = credit.displayTitle,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val kind = if (credit.mediaType == "tv") "TV" else "Movie"
+                                    Text(
+                                        text = listOfNotNull(credit.year, kind, credit.mediaInfo?.statusLabel).joinToString(" • "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedCast = null }) { Text(stringResource(R.string.action_close)) }
+            },
+        )
+    }
 }
 
 @Composable
-private fun CastMemberCard(member: JellyseerrCastMember) {
+private fun CastMemberCard(
+    member: JellyseerrCastMember,
+    onClick: () -> Unit,
+) {
     Card(
-        modifier = Modifier.width(104.dp),
+        modifier = Modifier
+            .width(104.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
     ) {

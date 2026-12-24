@@ -1,5 +1,7 @@
 package com.mediarr.app.ui.dashboard
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsRemote
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -45,6 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -68,6 +73,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
+import com.mediarr.app.BuildConfig
 import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.JellyseerrMediaResult
@@ -75,9 +81,11 @@ import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceHealth
 import com.mediarr.app.core.model.ServiceStatus
 import com.mediarr.app.core.model.ServiceType
+import com.mediarr.app.core.model.SonarrCalendarEpisode
 import com.mediarr.app.core.model.TailscaleStatus
 import com.mediarr.app.core.model.TransferSummary
 import com.mediarr.app.data.api.ApiResult
+import com.mediarr.app.data.api.AppUpdateInfo
 import com.mediarr.app.data.api.formatSpeed
 import com.mediarr.app.ui.components.MediarrAsyncImage
 import com.mediarr.app.ui.components.SectionHeader
@@ -119,7 +127,11 @@ fun DashboardScreen(
     }
     var healthMap by remember { mutableStateOf(cache.healthMap) }
     var resumeItems by remember { mutableStateOf(cache.dashboardResumeItems) }
+    var nextUpItems by remember { mutableStateOf(cache.dashboardNextUpItems) }
+    var upcomingEpisodes by remember { mutableStateOf(cache.dashboardUpcomingEpisodes) }
     var transferSummary by remember { mutableStateOf(cache.dashboardTransferSummary) }
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(cache.availableUpdate) }
+    var updateDismissed by remember { mutableStateOf(false) }
     var isPullRefreshing by remember { mutableStateOf(false) }
     var quickHostInput by remember(config.tailscaleHost) { mutableStateOf(config.tailscaleHost) }
     var unifiedQuery by remember { mutableStateOf("") }
@@ -214,14 +226,29 @@ fun DashboardScreen(
             val canLoadJellyfin = jfCfg.enabled && jfCfg.userId.isNotBlank() && hasJfToken
             val dlUrl = config.resolveBaseUrl(ServiceType.DOWNLOADER)
             val dlCfg = config.serviceConfig(ServiceType.DOWNLOADER)
+            val sonarrUrl = config.resolveBaseUrl(ServiceType.SONARR)
+            val sonarrCfg = config.serviceConfig(ServiceType.SONARR)
 
-            // Fetch health, Continue Watching, and transfer summary in parallel and commit together
-            // so cards don't pop in sequentially and shift the layout.
+            // Fetch health, Continue Watching, Next Up, Airing This Week, and transfer summary in parallel
             coroutineScope {
                 val healthDeferred = async { container.healthChecker.checkAll(config) }
                 val resumeDeferred = async {
                     if (jfUrl != null && canLoadJellyfin) {
                         (container.jellyfinApi.getResumeItems(jfUrl, jfCfg, jfCfg.userId, limit = 10) as? ApiResult.Success)?.data
+                    } else {
+                        emptyList()
+                    }
+                }
+                val nextUpDeferred = async {
+                    if (jfUrl != null && canLoadJellyfin) {
+                        (container.jellyfinApi.getNextUpItems(jfUrl, jfCfg, jfCfg.userId, limit = 10) as? ApiResult.Success)?.data
+                    } else {
+                        emptyList()
+                    }
+                }
+                val calendarDeferred = async {
+                    if (sonarrUrl != null && sonarrCfg.enabled && sonarrCfg.apiKey.isNotBlank()) {
+                        (container.sonarrApi.getCalendar(sonarrUrl, sonarrCfg, daysAhead = 7) as? ApiResult.Success)?.data
                     } else {
                         emptyList()
                     }
@@ -233,10 +260,21 @@ fun DashboardScreen(
                         null
                     }
                 }
+                val updateDeferred = async {
+                    if (!cache.updateChecked) {
+                        cache.updateChecked = true
+                        container.updateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+                    } else {
+                        cache.availableUpdate
+                    }
+                }
 
                 val nextHealth = healthDeferred.await()
                 val nextResume = resumeDeferred.await()
+                val nextUp = nextUpDeferred.await()
+                val nextCalendar = calendarDeferred.await()
                 val nextTransfer = transferDeferred.await()
+                val foundUpdate = updateDeferred.await()
 
                 healthMap = nextHealth
                 cache.healthMap = nextHealth
@@ -245,8 +283,21 @@ fun DashboardScreen(
                     cache.dashboardResumeItems = nextResume
                     cache.persistAsync()
                 }
+                if (nextUp != null) {
+                    nextUpItems = nextUp
+                    cache.dashboardNextUpItems = nextUp
+                }
+                if (nextCalendar != null) {
+                    upcomingEpisodes = nextCalendar.take(10)
+                    cache.dashboardUpcomingEpisodes = upcomingEpisodes
+                }
                 transferSummary = nextTransfer
                 cache.dashboardTransferSummary = nextTransfer
+                availableUpdate = foundUpdate
+                cache.availableUpdate = foundUpdate
+                if (canLoadJellyfin) {
+                    container.offlineDownloads.syncPendingProgress(config)
+                }
             }
             isPullRefreshing = false
         }
@@ -322,6 +373,46 @@ fun DashboardScreen(
                             }
                         },
                     )
+                }
+
+                val updateInfo = availableUpdate
+                if (updateInfo != null && !updateDismissed) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = PrimaryViolet.copy(alpha = 0.16f)),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, PrimaryViolet.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = PrimaryViolet)
+                                Text(
+                                    text = stringResource(R.string.update_available_title, updateInfo.tagName),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = {
+                                        val targetUrl = updateInfo.apkDownloadUrl ?: updateInfo.releaseUrl
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                                        }
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.update_available_action))
+                                }
+                                IconButton(onClick = { updateDismissed = true }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close), modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (canSearchJellyfin || canSearchJellyseerr) {
@@ -474,6 +565,48 @@ fun DashboardScreen(
                                     item = item,
                                     imageUrl = container.jellyfinApi.buildPrimaryImageUrl(jfUrl, item.id, maxWidth = 360),
                                     onClick = { onPlayJellyfinItem(item.id, item.name) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (config.isServiceEnabled(ServiceType.JELLYFIN) && nextUpItems.isNotEmpty()) {
+                item {
+                    val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN).orEmpty()
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeader(
+                            title = stringResource(R.string.jellyfin_next_up),
+                            actionLabel = stringResource(R.string.dashboard_open_jellyfin),
+                            onAction = { onNavigateToService(ServiceType.JELLYFIN) },
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(nextUpItems, key = { "dash_nextup_${it.id}" }) { item ->
+                                ContinueWatchingCard(
+                                    item = item,
+                                    imageUrl = container.jellyfinApi.buildPrimaryImageUrl(jfUrl, item.id, maxWidth = 360),
+                                    onClick = { onPlayJellyfinItem(item.id, item.name) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (config.isServiceEnabled(ServiceType.SONARR) && upcomingEpisodes.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeader(
+                            title = stringResource(R.string.dashboard_airing_week),
+                            actionLabel = ServiceType.SONARR.displayName,
+                            onAction = { onNavigateToService(ServiceType.SONARR) },
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(upcomingEpisodes, key = { "cal_${it.id}" }) { ep ->
+                                UpcomingEpisodeChipCard(
+                                    episode = ep,
+                                    onClick = { onNavigateToService(ServiceType.SONARR) },
                                 )
                             }
                         }
@@ -784,6 +917,59 @@ private fun ContinueWatchingCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingEpisodeChipCard(
+    episode: SonarrCalendarEpisode,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .width(196.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CalendarMonth,
+                    contentDescription = null,
+                    tint = SecondaryCyan,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = episode.airDateUtc?.take(10).orEmpty(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SecondaryCyan,
+                )
+            }
+            Text(
+                text = episode.series?.title ?: episode.title,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "S${episode.seasonNumber}E${episode.episodeNumber} • ${episode.title}",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
