@@ -389,4 +389,9 @@
     <string name="settings_crash_logs_empty">Nenhum relatório de erro registrado.</string>
     <string name="settings_crash_logs_count">%1$d relatório(s) salvo(s) localmente</string>
     <string name="settings_crash_logs_view">Ver logs</string>
+
+    <!-- About -->
+    <string name="settings_about_title">Mediarr v%1$s</string>
+    <string name="settings_about_desc">App Android open-source para sua stack de mídia e serviços *arr.</string>
+    <string name="settings_star_github">Dar estrela no GitHub</string>
 </resources>
