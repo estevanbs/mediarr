@@ -182,14 +182,25 @@ class OfflineDownloadManager internal constructor(
             val reportOk = if (entry.watchedOffline) {
                 jellyfinApi.setPlayedStatus(baseUrl, svc, svc.userId, entry.itemId, played = true) is ApiResult.Success
             } else {
+                val srcId = entry.mediaSourceId ?: entry.itemId
+                val syncSessionId = "mediarr-offline-${entry.itemId}"
+                jellyfinApi.reportPlaybackStart(
+                    baseUrl = baseUrl,
+                    config = svc,
+                    itemId = entry.itemId,
+                    mediaSourceId = srcId,
+                    positionTicks = ticks,
+                    playSessionId = syncSessionId,
+                    isPaused = true,
+                )
                 jellyfinApi.reportPlaybackProgress(
                     baseUrl = baseUrl,
                     config = svc,
                     itemId = entry.itemId,
-                    mediaSourceId = entry.mediaSourceId ?: entry.itemId,
+                    mediaSourceId = srcId,
                     positionTicks = ticks,
                     isPaused = true,
-                    playSessionId = null,
+                    playSessionId = syncSessionId,
                     stopped = true,
                 ) is ApiResult.Success
             }

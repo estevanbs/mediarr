@@ -24,7 +24,7 @@ class JellyfinApiClient(
 ) {
 
     fun buildAuthHeader(token: String? = null): String {
-        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.7.4\""
+        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.7.5\""
         return if (!token.isNullOrBlank()) "$base, Token=\"$token\"" else base
     }
 
@@ -297,6 +297,33 @@ class JellyfinApiClient(
         return clientProvider().executeApiCall(request) { _, body ->
             ApiJson.instance.decodeFromString<JellyfinPlaybackInfoResponse>(body)
         }
+    }
+
+    suspend fun reportPlaybackStart(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        itemId: String,
+        mediaSourceId: String,
+        positionTicks: Long,
+        playSessionId: String?,
+        isPaused: Boolean = false,
+    ): ApiResult<Unit> {
+        val bodyJson = buildJsonObject {
+            put("ItemId", itemId)
+            put("MediaSourceId", mediaSourceId)
+            put("PositionTicks", positionTicks)
+            put("IsPaused", isPaused)
+            put("CanSeek", true)
+            if (!playSessionId.isNullOrBlank()) {
+                put("PlaySessionId", playSessionId)
+            }
+        }.toString()
+        val request = Request.Builder()
+            .url("$baseUrl/Sessions/Playing")
+            .withJellyfinAuth(config)
+            .post(bodyJson.toRequestBody(ApiJson.JSON_MEDIA_TYPE))
+            .build()
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
     }
 
     suspend fun reportPlaybackProgress(

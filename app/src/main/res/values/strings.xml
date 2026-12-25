@@ -394,4 +394,12 @@
     <string name="settings_about_title">Mediarr v%1$s</string>
     <string name="settings_about_desc">Open-source unified Android client for your self-hosted media &amp; *arr stack.</string>
     <string name="settings_star_github">Star on GitHub</string>
+
+    <!-- Player Resilience -->
+    <string name="player_reconnecting">Reconnecting (%1$d/%2$d)…</string>
+    <string name="player_slow_connection">Slow connection — buffering…</string>
+    <string name="player_lower_quality">Lower to %1$s</string>
+    <string name="player_switching_quality">Lowering quality to %1$s…</string>
+    <string name="player_switching_hls">Switching to HLS stream…</string>
+    <string name="player_subtitle_load_failed">Subtitle failed to load</string>
 </resources>

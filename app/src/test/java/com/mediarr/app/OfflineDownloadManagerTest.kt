@@ -225,6 +225,7 @@ class OfflineDownloadManagerTest {
                         MockResponse().setBody("{}")
                     }
                     path.contains("/Sessions/Playing/Stopped") -> MockResponse().setBody("{}")
+                    path.endsWith("/Sessions/Playing") -> MockResponse().setResponseCode(204)
                     else -> MockResponse().setResponseCode(404)
                 }
             }

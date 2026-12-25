@@ -90,10 +90,19 @@ class PlayerTrackHelperTest {
         // Missing preferred language falls back to best available non-forced external track
         assertEquals(0, pickPreferredSubtitleStream(subs, "deu", "en")?.index)
 
-        // Sidecar only for external or HLS transcode; Direct Play embedded uses native MKV demuxer
+        // Sidecar for external, HLS transcode, or compact embedded MKVs (<= 1.5 GB) to prevent MKV sparse-sub stalls
         assertTrue(shouldUseSidecarSubtitle(subs[0], useTranscode = false))
         assertFalse(shouldUseSidecarSubtitle(subs[1], useTranscode = false))
+        assertFalse(shouldUseSidecarSubtitle(subs[1], useTranscode = false, mediaSizeBytes = 4_000_000_000L))
+        assertTrue(shouldUseSidecarSubtitle(subs[1], useTranscode = false, mediaSizeBytes = 177_265_113L))
         assertTrue(shouldUseSidecarSubtitle(subs[1], useTranscode = true))
+
+        // Prefer Brazilian Portuguese label over generic Portuguese when pt-br is preferred
+        val ldrSubs = listOf(
+            JellyfinMediaStream(index = 21, type = "Subtitle", language = "por", displayTitle = "Portuguese - SUBRIP"),
+            JellyfinMediaStream(index = 22, type = "Subtitle", language = "por", displayTitle = "Brazilian - Portuguese - SUBRIP"),
+        )
+        assertEquals(22, pickPreferredSubtitleStream(ldrSubs, "pt-br")?.index)
     }
 
     @Test

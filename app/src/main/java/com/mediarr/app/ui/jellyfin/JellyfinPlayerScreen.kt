@@ -41,6 +41,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Audiotrack
@@ -48,12 +50,11 @@ import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Hd
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.OfflinePin
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,6 +83,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,6 +101,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -109,6 +116,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -133,6 +141,10 @@ import com.mediarr.app.data.offline.OfflineDownloadStatus
 import com.mediarr.app.ui.theme.PrimaryViolet
 import com.mediarr.app.ui.theme.SuccessGreen
 import com.mediarr.app.ui.theme.TextSecondary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -178,16 +190,26 @@ fun JellyfinPlayerScreen(
 
     val offlineEntry = remember(itemId) {
         container.offlineDownloads.getEntry(itemId)?.takeIf {
-            it.status == OfflineDownloadStatus.COMPLETED && File(it.localVideoPath).exists()
+            val f = File(it.localVideoPath)
+            it.status == OfflineDownloadStatus.COMPLETED && f.exists() && f.length() > 0L
         }
     }
     val offlineSubtitles = remember(offlineEntry) { offlineEntry?.effectiveSubtitles().orEmpty() }
     val isOfflinePlayback = offlineEntry != null
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    var loadedItem by remember { mutableStateOf<JellyfinItem?>(null) }
-    var mediaSource by remember { mutableStateOf<JellyfinMediaSource?>(null) }
-    var playSessionId by remember { mutableStateOf<String?>(null) }
-    var initialPositionMs by remember { mutableStateOf(0L) }
+    var loadedItem by remember(itemId) { mutableStateOf<JellyfinItem?>(null) }
+    var mediaSource by remember(itemId) { mutableStateOf<JellyfinMediaSource?>(null) }
+    var playSessionId by remember(itemId) { mutableStateOf<String?>(null) }
+    var initialPositionMs by remember(itemId) { mutableLongStateOf(0L) }
+    var lastKnownPositionMs by remember(itemId) { mutableLongStateOf(0L) }
+    var reloadNonce by remember(itemId) { mutableIntStateOf(0) }
+    var infoReloadNonce by remember(itemId) { mutableIntStateOf(0) }
+    var consecutiveRetries by remember(itemId) { mutableIntStateOf(0) }
+    var reconnectingAttempt by remember(itemId) { mutableIntStateOf(0) }
+    var slowConnectionBitrateHint by remember(itemId) { mutableStateOf<Int?>(null) }
+    var showSlowBanner by remember(itemId) { mutableStateOf(false) }
+    var retryJob by remember { mutableStateOf<Job?>(null) }
     var maxBitrate by remember { mutableIntStateOf(config.maxStreamingBitrate) }
     var useTranscode by remember { mutableStateOf(config.maxStreamingBitrate > 0) }
     var aspectModeIndex by remember { mutableIntStateOf(0) } // 0=Fit, 1=Zoom, 2=Fill
@@ -197,14 +219,16 @@ fun JellyfinPlayerScreen(
     var showQualityDialog by remember { mutableStateOf(false) }
     var showManualSubDialog by remember { mutableStateOf(false) }
     var statsText by remember { mutableStateOf("") }
-    var audioStreams by remember { mutableStateOf<List<JellyfinMediaStream>>(emptyList()) }
-    var selectedAudioIndex by remember { mutableStateOf<Int?>(null) }
-    var offlineAudioOptions by remember { mutableStateOf<List<OfflineAudioOption>>(emptyList()) }
-    var selectedOfflineAudioIdx by remember { mutableIntStateOf(0) }
-    var offlineAudioPrefApplied by remember { mutableStateOf(false) }
-    var subtitleStreams by remember { mutableStateOf<List<JellyfinMediaStream>>(emptyList()) }
-    var selectedSubtitleIndex by remember { mutableStateOf<Int?>(null) }
-    var forceSidecarSubIndex by remember { mutableStateOf<Int?>(null) }
+    var audioStreams by remember(itemId) { mutableStateOf<List<JellyfinMediaStream>>(emptyList()) }
+    var selectedAudioIndex by remember(itemId) { mutableStateOf<Int?>(null) }
+    var offlineAudioOptions by remember(itemId) { mutableStateOf<List<OfflineAudioOption>>(emptyList()) }
+    var selectedOfflineAudioIdx by remember(itemId) { mutableIntStateOf(0) }
+    var offlineAudioPrefApplied by remember(itemId) { mutableStateOf(false) }
+    var subtitleStreams by remember(itemId) { mutableStateOf<List<JellyfinMediaStream>>(emptyList()) }
+    var selectedSubtitleIndex by remember(itemId) { mutableStateOf<Int?>(null) }
+    var forceSidecarSubIndex by remember(itemId) { mutableStateOf<Int?>(null) }
+    var lastAttachedSidecarSubIndex by remember(itemId) { mutableStateOf<Int?>(null) }
+    var failedSidecarSubIndices by remember(itemId) { mutableStateOf<Set<Int>>(emptySet()) }
     var showAudioDialog by remember { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
@@ -234,10 +258,10 @@ fun JellyfinPlayerScreen(
     var isLandscapeLocked by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
-    var nextEpisode by remember { mutableStateOf<JellyfinItem?>(null) }
-    var isEnded by remember { mutableStateOf(false) }
-    var isLoading by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var nextEpisode by remember(itemId) { mutableStateOf<JellyfinItem?>(null) }
+    var isEnded by remember(itemId) { mutableStateOf(false) }
+    var isLoading by remember(itemId) { mutableStateOf(true) }
+    var errorMessage by remember(itemId) { mutableStateOf<String?>(null) }
 
     fun persistAudioLanguage(lang: String?) {
         val norm = normalizeLanguageCode(lang)
@@ -356,7 +380,9 @@ fun JellyfinPlayerScreen(
     val exoPlayer = remember(context, token) {
         val playerHttpClient = container.currentHttpClient()
             .newBuilder()
-            .readTimeout(60, TimeUnit.SECONDS)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .build()
         val okHttpFactory = OkHttpDataSource.Factory(playerHttpClient)
             .setDefaultRequestProperties(
@@ -365,7 +391,23 @@ fun JellyfinPlayerScreen(
         val dataSourceFactory = DefaultDataSource.Factory(context, okHttpFactory)
         val renderersFactory = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                PLAYER_MIN_BUFFER_MS,
+                PLAYER_MAX_BUFFER_MS,
+                PLAYER_BUFFER_FOR_PLAYBACK_MS,
+                PLAYER_BUFFER_FOR_REBUFFER_MS,
+            )
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
         ExoPlayer.Builder(context, renderersFactory)
+            .setLoadControl(loadControl)
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .build()
             .apply {
@@ -374,15 +416,24 @@ fun JellyfinPlayerScreen(
     }
 
     // Load offline file OR fetch Jellyfin playback info + next episode + intro segments
-    LaunchedEffect(itemId, baseUrl, isOfflinePlayback) {
+    LaunchedEffect(itemId, baseUrl, isOfflinePlayback, infoReloadNonce) {
         isEnded = false
         autoPlayCancelled = false
         nextCountdownSec = 5
         introSegments = emptyList()
         activeIntro = null
         forceSidecarSubIndex = null
+        lastAttachedSidecarSubIndex = null
+        failedSidecarSubIndices = emptySet()
+        consecutiveRetries = 0
+        reconnectingAttempt = 0
+        showSlowBanner = false
+        slowConnectionBitrateHint = null
         offlineAudioPrefApplied = false
         if (offlineEntry != null) {
+            errorMessage = null
+            val startPos = resolveResumePositionMs(0L, lastKnownPositionMs, offlineEntry.lastPositionMs)
+            lastKnownPositionMs = startPos
             val itemBuilder = MediaItem.Builder().setUri(Uri.fromFile(File(offlineEntry.localVideoPath)))
             if (offlineSubtitles.isNotEmpty()) {
                 val subConfigs = offlineSubtitles.mapIndexed { idx, sub ->
@@ -401,7 +452,8 @@ fun JellyfinPlayerScreen(
                 }
                 itemBuilder.setSubtitleConfigurations(subConfigs)
             }
-            exoPlayer.setMediaItem(itemBuilder.build(), offlineEntry.lastPositionMs.coerceAtLeast(0L))
+            exoPlayer.setMediaItem(itemBuilder.build(), startPos)
+            exoPlayer.playbackParameters = PlaybackParameters(playbackSpeed)
             exoPlayer.prepare()
             isLoading = false
             return@LaunchedEffect
@@ -420,7 +472,12 @@ fun JellyfinPlayerScreen(
             val detail = detailRes.data
             loadedItem = detail
             val resumeTicks = detail.userData?.playbackPositionTicks ?: 0L
-            initialPositionMs = (resumeTicks / 10_000L).coerceAtLeast(0L)
+            val runtimeMs = (detail.runTimeTicks ?: 0L) / 10_000L
+            val rawResumeMs = (resumeTicks / 10_000L).coerceAtLeast(0L)
+            initialPositionMs = if (runtimeMs > 5_000L && rawResumeMs >= runtimeMs - 2_000L) 0L else rawResumeMs
+            if (lastKnownPositionMs <= 0L) {
+                lastKnownPositionMs = initialPositionMs
+            }
 
             // Resolve next episode if this is a TV episode
             val seriesId = detail.seriesId
@@ -471,12 +528,15 @@ fun JellyfinPlayerScreen(
     }
 
     val selectedSubStream = subtitleStreams.firstOrNull { it.index == selectedSubtitleIndex }
-    val activeSidecarSubIndex = when {
-        isOfflinePlayback || selectedSubStream == null -> null
-        forceSidecarSubIndex == selectedSubStream.index -> selectedSubStream.index
-        shouldUseSidecarSubtitle(selectedSubStream, useTranscode) -> selectedSubStream.index
-        else -> null
-    }
+    val activeSidecarSubIndex = resolveEffectiveSidecarSubIndex(
+        isOffline = isOfflinePlayback,
+        selectedSubStream = selectedSubStream,
+        useTranscode = useTranscode,
+        mediaSizeBytes = mediaSource?.size,
+        forceSidecarSubIndex = forceSidecarSubIndex,
+        failedSidecarSubIndices = failedSidecarSubIndices,
+        previousSidecarSubIndex = lastAttachedSidecarSubIndex,
+    )
     val activeHlsAudioIndex = if (useTranscode) selectedAudioIndex else null
 
     fun applyTrackSelections(tracks: Tracks) {
@@ -586,7 +646,8 @@ fun JellyfinPlayerScreen(
                 val hasLoadedTracks = tracks.groups.isNotEmpty()
                 val shouldFallbackSidecar = hasLoadedTracks &&
                     matched == null &&
-                    selectedSubStream?.isTextSubtitleStream == true
+                    selectedSubStream?.isTextSubtitleStream == true &&
+                    selectedSubtitleIndex !in failedSidecarSubIndices
                 if (shouldFallbackSidecar && forceSidecarSubIndex != selectedSubtitleIndex) {
                     forceSidecarSubIndex = selectedSubtitleIndex
                 }
@@ -615,14 +676,20 @@ fun JellyfinPlayerScreen(
 
     val latestApplyState = rememberUpdatedState(::applyTrackSelections)
 
-    // Attach online media item whenever source, mode (direct vs HLS), bitrate, sidecar sub, or HLS audio changes
-    LaunchedEffect(mediaSource, useTranscode, maxBitrate, activeSidecarSubIndex, activeHlsAudioIndex) {
+    // Attach online media item whenever source, mode (direct vs HLS), bitrate, sidecar sub, HLS audio, or retry changes
+    LaunchedEffect(mediaSource, useTranscode, maxBitrate, activeSidecarSubIndex, activeHlsAudioIndex, reloadNonce) {
         if (isOfflinePlayback) return@LaunchedEffect
         val src = mediaSource ?: return@LaunchedEffect
         if (baseUrl == null) return@LaunchedEffect
 
-        val currentPos = if (exoPlayer.currentPosition > 0L) exoPlayer.currentPosition else initialPositionMs
-        val effectiveBitrate = if (maxBitrate > 0) maxBitrate else 12_000_000
+        errorMessage = null
+        showSlowBanner = false
+        val currentPos = resolveResumePositionMs(
+            livePositionMs = exoPlayer.currentPosition,
+            lastKnownPositionMs = lastKnownPositionMs,
+            initialPositionMs = initialPositionMs,
+        )
+        val effectiveBitrate = if (maxBitrate > 0) maxBitrate else DEFAULT_HLS_MAX_BITRATE
         val streamUrl = if (useTranscode) {
             container.jellyfinApi.buildHlsTranscodeUrl(
                 baseUrl = baseUrl,
@@ -643,27 +710,43 @@ fun JellyfinPlayerScreen(
         }
 
         val subIdx = activeSidecarSubIndex
+        lastAttachedSidecarSubIndex = subIdx
         if (subIdx != null) {
             val chosen = subtitleStreams.firstOrNull { it.index == subIdx }
             val subUrl = container.jellyfinApi.buildSubtitleVttUrl(baseUrl, itemId, src.id, subIdx, token)
+            val subFlags = if (selectedSubtitleIndex == subIdx) {
+                C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_FORCED
+            } else {
+                0
+            }
             val subConfig = MediaItem.SubtitleConfiguration.Builder(Uri.parse(subUrl))
                 .setId("mediarr_ext_$subIdx")
                 .setMimeType(MimeTypes.TEXT_VTT)
                 .setLanguage(chosen?.language ?: "und")
                 .setLabel(chosen?.displayTitle ?: chosen?.title ?: chosen?.language ?: "Subtitle $subIdx")
-                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_FORCED)
+                .setSelectionFlags(subFlags)
                 .build()
             itemBuilder.setSubtitleConfigurations(listOf(subConfig))
-            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-                .buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                .setIgnoredTextSelectionFlags(0)
-                .setPreferredTextLanguage(chosen?.language)
-                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                .build()
+            if (selectedSubtitleIndex == subIdx) {
+                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                    .buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setIgnoredTextSelectionFlags(0)
+                    .setPreferredTextLanguage(chosen?.language)
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .build()
+            } else {
+                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                    .buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .build()
+            }
         }
 
         exoPlayer.setMediaItem(itemBuilder.build(), currentPos)
+        exoPlayer.playbackParameters = PlaybackParameters(playbackSpeed)
+        exoPlayer.playWhenReady = true
         exoPlayer.prepare()
     }
 
@@ -693,7 +776,8 @@ fun JellyfinPlayerScreen(
             } else {
                 "-"
             }
-            statsText = "Mode: $mode\nVideo: $videoLine\nAudio: $audioLine"
+            val bufferAheadSec = ((exoPlayer.bufferedPosition - exoPlayer.currentPosition).coerceAtLeast(0L)) / 1_000L
+            statsText = "Mode: $mode\nVideo: $videoLine\nAudio: $audioLine\nBuffer: ${bufferAheadSec}s"
             delay(1_500L)
         }
     }
@@ -723,15 +807,117 @@ fun JellyfinPlayerScreen(
         }
     }
 
-    // Playback state, track override, & codec-error HLS fallback listener
+    // Continuously track last known valid playback position so errors/reloads never reset to 0:00
+    LaunchedEffect(exoPlayer) {
+        var healthyPlayingMs = 0L
+        while (isActive) {
+            delay(1_000L)
+            val livePos = exoPlayer.currentPosition
+            if (livePos > 0L) {
+                lastKnownPositionMs = livePos
+            }
+            if (exoPlayer.isPlaying && exoPlayer.playbackState == Player.STATE_READY) {
+                healthyPlayingMs += 1_000L
+                if (healthyPlayingMs >= 5_000L && consecutiveRetries > 0) {
+                    consecutiveRetries = 0
+                }
+            } else {
+                healthyPlayingMs = 0L
+            }
+        }
+    }
+
+    // Pause and persist progress when app goes to background (unless in Picture-in-Picture mode)
+    DisposableEffect(lifecycleOwner, exoPlayer, activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && activity?.isInPictureInPictureMode != true) {
+                val pos = resolveResumePositionMs(exoPlayer.currentPosition, lastKnownPositionMs, initialPositionMs)
+                val dur = exoPlayer.duration.coerceAtLeast(0L)
+                if (pos > 0L) lastKnownPositionMs = pos
+                if (exoPlayer.isPlaying) {
+                    exoPlayer.pause()
+                }
+                if (isOfflinePlayback) {
+                    if (pos > 0L) {
+                        container.offlineDownloads.recordOfflinePlaybackProgress(itemId, pos, dur)
+                    }
+                } else {
+                    val src = mediaSource
+                    if (baseUrl != null && src != null && pos > 0L) {
+                        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                            container.jellyfinApi.reportPlaybackProgress(
+                                baseUrl = baseUrl,
+                                config = svcConfig,
+                                itemId = itemId,
+                                mediaSourceId = src.id,
+                                positionTicks = pos * 10_000L,
+                                isPaused = true,
+                                playSessionId = playSessionId,
+                                stopped = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Playback state, track override, transient network auto-retry, & codec-error HLS fallback listener
     DisposableEffect(exoPlayer, mediaSource, isOfflinePlayback) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                Log.w("MediarrPlayer", "onPlayerError: ${error.errorCodeName} ${error.message}")
-                if (!isOfflinePlayback && !useTranscode) {
-                    useTranscode = true
-                } else {
+                Log.w("MediarrPlayer", "onPlayerError: ${error.errorCodeName} (${error.errorCode}) ${error.message}")
+                val capturedPos = resolveResumePositionMs(exoPlayer.currentPosition, lastKnownPositionMs, initialPositionMs)
+                if (capturedPos > 0L) {
+                    lastKnownPositionMs = capturedPos
+                }
+                val decision = decidePlaybackRecovery(
+                    errorCode = error.errorCode,
+                    isOffline = isOfflinePlayback,
+                    useTranscode = useTranscode,
+                    currentMaxBitrate = maxBitrate,
+                    consecutiveRetries = consecutiveRetries,
+                )
+                retryJob?.cancel()
+                if (decision.action == RecoveryActionType.FAIL) {
+                    reconnectingAttempt = 0
+                    showSlowBanner = false
                     errorMessage = error.localizedMessage ?: error.errorCodeName
+                } else {
+                    consecutiveRetries = decision.nextRetryCount
+                    reconnectingAttempt = decision.nextRetryCount.coerceAtLeast(1)
+                    errorMessage = null
+                    retryJob = scope.launch {
+                        if (decision.delayMs > 0L) {
+                            delay(decision.delayMs)
+                        }
+                        when (decision.action) {
+                            RecoveryActionType.FALLBACK_HLS -> {
+                                showHud("info", context.getString(R.string.player_switching_hls))
+                                maxBitrate = decision.nextMaxBitrate
+                                useTranscode = true
+                                reloadNonce++
+                            }
+                            RecoveryActionType.STEP_DOWN_BITRATE -> {
+                                showHud(
+                                    "info",
+                                    context.getString(
+                                        R.string.player_switching_quality,
+                                        formatBitrateLabel(decision.nextMaxBitrate),
+                                    ),
+                                )
+                                maxBitrate = decision.nextMaxBitrate
+                                useTranscode = true
+                                reloadNonce++
+                            }
+                            RecoveryActionType.RETRY_SAME -> {
+                                reloadNonce++
+                            }
+                            RecoveryActionType.FAIL -> Unit
+                        }
+                    }
                 }
             }
 
@@ -741,6 +927,16 @@ fun JellyfinPlayerScreen(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isEnded = playbackState == Player.STATE_ENDED
+                if (playbackState == Player.STATE_READY) {
+                    reconnectingAttempt = 0
+                    showSlowBanner = false
+                } else if (playbackState == Player.STATE_ENDED && isOfflinePlayback) {
+                    val dur = exoPlayer.duration.coerceAtLeast(0L)
+                    val endPos = resolveResumePositionMs(exoPlayer.currentPosition, lastKnownPositionMs, dur)
+                    if (dur > 0L || endPos > 0L) {
+                        container.offlineDownloads.recordOfflinePlaybackProgress(itemId, endPos.coerceAtLeast(dur), dur)
+                    }
+                }
             }
         }
         val analyticsListener = object : AnalyticsListener {
@@ -752,15 +948,90 @@ fun JellyfinPlayerScreen(
                 wasCanceled: Boolean,
             ) {
                 if (!wasCanceled) {
-                    Log.w("MediarrPlayer", "Load error uri=${loadEventInfo.uri} type=${mediaLoadData.trackType}: $error")
+                    val safePath = loadEventInfo.uri.path ?: loadEventInfo.uri.host ?: "stream"
+                    Log.w("MediarrPlayer", "Load error path=$safePath type=${mediaLoadData.trackType}: $error")
+                    if (mediaLoadData.trackType == C.TRACK_TYPE_TEXT && !isOfflinePlayback) {
+                        val failedIdx = activeSidecarSubIndex
+                        val stream = subtitleStreams.firstOrNull { it.index == failedIdx }
+                        val canFallbackEmbedded = stream != null && !stream.isExternal && !useTranscode
+                        if (failedIdx != null && canFallbackEmbedded) {
+                            failedSidecarSubIndices = failedSidecarSubIndices + failedIdx
+                        }
+                        showHud("info", context.getString(R.string.player_subtitle_load_failed))
+                    }
                 }
             }
         }
         exoPlayer.addListener(listener)
         exoPlayer.addAnalyticsListener(analyticsListener)
         onDispose {
+            retryJob?.cancel()
             exoPlayer.removeListener(listener)
             exoPlayer.removeAnalyticsListener(analyticsListener)
+        }
+    }
+
+    // Smart buffering & low-bandwidth watchdog: distinguishes true stalls from slow downloading
+    LaunchedEffect(exoPlayer, isOfflinePlayback, useTranscode, maxBitrate, mediaSource) {
+        if (isOfflinePlayback || mediaSource == null) {
+            showSlowBanner = false
+            return@LaunchedEffect
+        }
+        var watchdogState = BufferingWatchdogState()
+        while (isActive) {
+            delay(2_000L)
+            val step = evaluateBufferingWatchdog(
+                prev = watchdogState,
+                isBuffering = exoPlayer.playbackState == Player.STATE_BUFFERING,
+                playWhenReady = exoPlayer.playWhenReady,
+                currentPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+                bufferedPositionMs = exoPlayer.bufferedPosition.coerceAtLeast(0L),
+                nowMs = System.currentTimeMillis(),
+                useTranscode = useTranscode,
+                currentMaxBitrate = maxBitrate,
+            )
+            watchdogState = step.nextState
+            when (step.health) {
+                BufferingHealth.HEALTHY -> {
+                    showSlowBanner = false
+                    slowConnectionBitrateHint = null
+                }
+                BufferingHealth.SLOW_CONNECTION -> {
+                    showSlowBanner = true
+                    slowConnectionBitrateHint = step.suggestedBitrate
+                }
+                BufferingHealth.STALLED_SWITCH_HLS -> {
+                    val targetBps = step.suggestedBitrate ?: DEFAULT_HLS_FALLBACK_BITRATE
+                    Log.w("MediarrPlayer", "Direct Play stalled at ${exoPlayer.currentPosition}ms; switching to HLS ($targetBps bps)")
+                    showSlowBanner = false
+                    showHud("info", context.getString(R.string.player_switching_hls))
+                    maxBitrate = targetBps
+                    useTranscode = true
+                    break
+                }
+                BufferingHealth.STALLED_STEP_DOWN -> {
+                    val targetBps = step.suggestedBitrate ?: break
+                    Log.w("MediarrPlayer", "HLS stalled at ${exoPlayer.currentPosition}ms; stepping down to $targetBps bps")
+                    showSlowBanner = false
+                    showHud("info", context.getString(R.string.player_switching_quality, formatBitrateLabel(targetBps)))
+                    maxBitrate = targetBps
+                    break
+                }
+                BufferingHealth.STALLED_RECONNECT -> {
+                    if (consecutiveRetries < PLAYER_MAX_AUTO_RETRIES) {
+                        val nextAttempt = consecutiveRetries + 1
+                        Log.w("MediarrPlayer", "Lowest-bitrate HLS stalled; reconnecting attempt $nextAttempt")
+                        consecutiveRetries = nextAttempt
+                        reconnectingAttempt = nextAttempt
+                        showSlowBanner = false
+                        reloadNonce++
+                    } else {
+                        showSlowBanner = true
+                        slowConnectionBitrateHint = null
+                    }
+                    break
+                }
+            }
         }
     }
 
@@ -779,6 +1050,20 @@ fun JellyfinPlayerScreen(
         }
         val src = mediaSource ?: return@LaunchedEffect
         if (baseUrl == null) return@LaunchedEffect
+        val startTicks = resolveResumePositionMs(
+            livePositionMs = exoPlayer.currentPosition,
+            lastKnownPositionMs = lastKnownPositionMs,
+            initialPositionMs = initialPositionMs,
+        ) * 10_000L
+        container.jellyfinApi.reportPlaybackStart(
+            baseUrl = baseUrl,
+            config = svcConfig,
+            itemId = itemId,
+            mediaSourceId = src.id,
+            positionTicks = startTicks,
+            playSessionId = playSessionId,
+            isPaused = false,
+        )
         while (isActive) {
             delay(10_000L)
             val ticks = exoPlayer.currentPosition.coerceAtLeast(0L) * 10_000L
@@ -797,17 +1082,24 @@ fun JellyfinPlayerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            retryJob?.cancel()
             val src = mediaSource
-            val finalPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val finalPosMs = resolveResumePositionMs(
+                livePositionMs = exoPlayer.currentPosition,
+                lastKnownPositionMs = lastKnownPositionMs,
+                initialPositionMs = 0L,
+            )
             val finalDurMs = exoPlayer.duration.coerceAtLeast(0L)
             val finalTicks = finalPosMs * 10_000L
+            val session = playSessionId
             exoPlayer.release()
             if (isOfflinePlayback) {
                 if (finalPosMs > 0L) {
                     container.offlineDownloads.recordOfflinePlaybackProgress(itemId, finalPosMs, finalDurMs)
                 }
             } else if (baseUrl != null && src != null) {
-                scope.launch {
+                // Use a detached IO scope because the composable's rememberCoroutineScope is already cancelled in onDispose
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     container.jellyfinApi.reportPlaybackProgress(
                         baseUrl = baseUrl,
                         config = svcConfig,
@@ -815,7 +1107,7 @@ fun JellyfinPlayerScreen(
                         mediaSourceId = src.id,
                         positionTicks = finalTicks,
                         isPaused = true,
-                        playSessionId = playSessionId,
+                        playSessionId = session,
                         stopped = true,
                     )
                 }
@@ -945,6 +1237,7 @@ fun JellyfinPlayerScreen(
                 ) {
                     val icon = when (hudKind) {
                         "brightness" -> Icons.Rounded.Brightness6
+                        "info" -> Icons.Rounded.Info
                         else -> Icons.AutoMirrored.Rounded.VolumeUp
                     }
                     Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -961,6 +1254,91 @@ fun JellyfinPlayerScreen(
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
         }
 
+        // Reconnecting banner while transient network auto-retry is in progress
+        AnimatedVisibility(
+            visible = reconnectingAttempt > 0 && errorMessage == null && !isLoading,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 108.dp, start = 24.dp, end = 24.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color(0xE6111827),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = PrimaryViolet,
+                    )
+                    Text(
+                        text = stringResource(R.string.player_reconnecting, reconnectingAttempt, PLAYER_MAX_AUTO_RETRIES),
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+
+        // Non-blocking slow-connection pill with one-tap Lower Quality action
+        AnimatedVisibility(
+            visible = showSlowBanner && reconnectingAttempt == 0 && errorMessage == null && !isLoading && !isScreenLocked,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 92.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color(0xD9111827),
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Warning,
+                        contentDescription = null,
+                        tint = PrimaryViolet,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.player_slow_connection),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    val lowerBps = slowConnectionBitrateHint
+                    if (lowerBps != null) {
+                        TextButton(
+                            onClick = {
+                                retryJob?.cancel()
+                                reconnectingAttempt = 0
+                                consecutiveRetries = 0
+                                showSlowBanner = false
+                                maxBitrate = lowerBps
+                                useTranscode = true
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.player_lower_quality, formatBitrateLabel(lowerBps)),
+                                color = PrimaryViolet,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (errorMessage != null) {
             Column(
                 modifier = Modifier
@@ -974,8 +1352,49 @@ fun JellyfinPlayerScreen(
                     color = Color.White,
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                TextButton(onClick = onBack) {
-                    Text(stringResource(R.string.jellyfin_go_back))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = {
+                            retryJob?.cancel()
+                            errorMessage = null
+                            consecutiveRetries = 0
+                            reconnectingAttempt = 0
+                            if (isOfflinePlayback || mediaSource == null) {
+                                infoReloadNonce++
+                            } else {
+                                reloadNonce++
+                            }
+                        },
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_retry))
+                    }
+                    val lowerOnErr = if (!isOfflinePlayback && mediaSource != null) nextLowerBitrate(maxBitrate) else null
+                    if (lowerOnErr != null) {
+                        OutlinedButton(
+                            onClick = {
+                                retryJob?.cancel()
+                                errorMessage = null
+                                consecutiveRetries = 0
+                                reconnectingAttempt = 0
+                                maxBitrate = lowerOnErr
+                                useTranscode = true
+                                reloadNonce++
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.player_lower_quality, formatBitrateLabel(lowerOnErr)),
+                                color = Color.White,
+                            )
+                        }
+                    }
+                    TextButton(onClick = onBack) {
+                        Text(stringResource(R.string.jellyfin_go_back))
+                    }
                 }
             }
         }
@@ -1212,7 +1631,16 @@ fun JellyfinPlayerScreen(
                         Surface(
                             shape = RoundedCornerShape(999.dp),
                             color = Color.White.copy(alpha = 0.16f),
-                            onClick = { useTranscode = !useTranscode },
+                            onClick = {
+                                retryJob?.cancel()
+                                reconnectingAttempt = 0
+                                consecutiveRetries = 0
+                                val next = !useTranscode
+                                useTranscode = next
+                                if (!next) {
+                                    maxBitrate = 0
+                                }
+                            },
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -1418,7 +1846,7 @@ fun JellyfinPlayerScreen(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = stringResource(R.string.player_external),
@@ -1728,7 +2156,7 @@ fun JellyfinPlayerScreen(
                                         showManualSubDialog = true
                                     },
                                 ) {
-                                    Icon(Icons.Rounded.List, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.AutoMirrored.Rounded.List, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text(stringResource(R.string.sub_action_pick_bazarr))
                                 }
@@ -1793,6 +2221,10 @@ fun JellyfinPlayerScreen(
                             formatBitrateLabel(bps)
                         }
                         val onPickQuality = {
+                            retryJob?.cancel()
+                            reconnectingAttempt = 0
+                            consecutiveRetries = 0
+                            showSlowBanner = false
                             maxBitrate = bps
                             useTranscode = bps > 0
                             scope.launch {

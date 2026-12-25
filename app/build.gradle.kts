@@ -16,6 +16,7 @@ pitest {
             "com.mediarr.app.data.api.*",
             "com.mediarr.app.data.offline.*",
             "com.mediarr.app.ui.jellyfin.PlayerTrackHelperKt*",
+            "com.mediarr.app.ui.jellyfin.PlayerPlaybackPolicyKt*",
             "com.mediarr.app.ui.TopLevelNavHelperKt*",
             "com.mediarr.app.ui.UiStateCache*",
         )
@@ -50,8 +51,8 @@ android {
         applicationId = "com.mediarr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.7.4"
+        versionCode = 21
+        versionName = "1.7.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

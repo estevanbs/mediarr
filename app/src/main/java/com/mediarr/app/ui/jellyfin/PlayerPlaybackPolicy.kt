@@ -1,0 +1,298 @@
+package com.mediarr.app.ui.jellyfin
+
+import androidx.media3.common.PlaybackException
+import com.mediarr.app.core.model.JellyfinMediaStream
+
+const val PLAYER_MIN_BUFFER_MS = 30_000
+const val PLAYER_MAX_BUFFER_MS = 120_000
+const val PLAYER_BUFFER_FOR_PLAYBACK_MS = 2_500
+const val PLAYER_BUFFER_FOR_REBUFFER_MS = 5_000
+
+const val PLAYER_MAX_AUTO_RETRIES = 3
+const val STALL_HARD_DIRECT_MS = 12_000L
+const val STALL_HARD_HLS_MS = 16_000L
+const val SLOW_BUFFER_HINT_MS = 8_000L
+const val BUFFER_PROGRESS_EPSILON_MS = 250L
+const val DEFAULT_HLS_FALLBACK_BITRATE = 4_000_000
+const val DEFAULT_HLS_MAX_BITRATE = 12_000_000
+
+enum class RecoveryActionType {
+    RETRY_SAME,
+    FALLBACK_HLS,
+    STEP_DOWN_BITRATE,
+    FAIL,
+}
+
+data class PlaybackRecoveryDecision(
+    val action: RecoveryActionType,
+    val nextUseTranscode: Boolean,
+    val nextMaxBitrate: Int,
+    val delayMs: Long,
+    val nextRetryCount: Int,
+)
+
+enum class BufferingHealth {
+    HEALTHY,
+    SLOW_CONNECTION,
+    STALLED_SWITCH_HLS,
+    STALLED_STEP_DOWN,
+    STALLED_RECONNECT,
+}
+
+data class BufferingWatchdogState(
+    val bufferingSinceMs: Long = 0L,
+    val lastBufferProgressAtMs: Long = 0L,
+    val lastBufferedPositionMs: Long = -1L,
+)
+
+data class BufferingWatchdogStep(
+    val nextState: BufferingWatchdogState,
+    val health: BufferingHealth,
+    val suggestedBitrate: Int? = null,
+)
+
+fun isTransientNetworkError(errorCode: Int): Boolean = when (errorCode) {
+    PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+    PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+    PlaybackException.ERROR_CODE_TIMEOUT,
+    PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW,
+    -> true
+    else -> false
+}
+
+fun nextLowerBitrate(currentMaxBitrate: Int): Int? = when {
+    currentMaxBitrate <= 0 -> DEFAULT_HLS_FALLBACK_BITRATE
+    currentMaxBitrate > 8_000_000 -> 8_000_000
+    currentMaxBitrate > 4_000_000 -> 4_000_000
+    currentMaxBitrate > 2_000_000 -> 2_000_000
+    else -> null
+}
+
+fun retryBackoffDelayMs(attempt: Int): Long = when {
+    attempt <= 1 -> 1_500L
+    attempt == 2 -> 3_000L
+    else -> 6_000L
+}
+
+fun resolveResumePositionMs(
+    livePositionMs: Long,
+    lastKnownPositionMs: Long,
+    initialPositionMs: Long,
+): Long = when {
+    livePositionMs > 0L -> livePositionMs
+    lastKnownPositionMs > 0L -> lastKnownPositionMs
+    else -> initialPositionMs.coerceAtLeast(0L)
+}
+
+fun decidePlaybackRecovery(
+    errorCode: Int,
+    isOffline: Boolean,
+    useTranscode: Boolean,
+    currentMaxBitrate: Int,
+    consecutiveRetries: Int,
+): PlaybackRecoveryDecision {
+    if (isOffline) {
+        return PlaybackRecoveryDecision(
+            action = RecoveryActionType.FAIL,
+            nextUseTranscode = false,
+            nextMaxBitrate = currentMaxBitrate,
+            delayMs = 0L,
+            nextRetryCount = consecutiveRetries,
+        )
+    }
+
+    val transient = isTransientNetworkError(errorCode)
+    if (!useTranscode) {
+        if (!transient) {
+            return PlaybackRecoveryDecision(
+                action = RecoveryActionType.FALLBACK_HLS,
+                nextUseTranscode = true,
+                nextMaxBitrate = currentMaxBitrate,
+                delayMs = 0L,
+                nextRetryCount = 0,
+            )
+        }
+        return when {
+            consecutiveRetries == 0 -> PlaybackRecoveryDecision(
+                action = RecoveryActionType.RETRY_SAME,
+                nextUseTranscode = false,
+                nextMaxBitrate = currentMaxBitrate,
+                delayMs = retryBackoffDelayMs(1),
+                nextRetryCount = 1,
+            )
+            consecutiveRetries == 1 -> PlaybackRecoveryDecision(
+                action = RecoveryActionType.FALLBACK_HLS,
+                nextUseTranscode = true,
+                nextMaxBitrate = nextLowerBitrate(currentMaxBitrate) ?: DEFAULT_HLS_FALLBACK_BITRATE,
+                delayMs = retryBackoffDelayMs(2),
+                nextRetryCount = 2,
+            )
+            consecutiveRetries < PLAYER_MAX_AUTO_RETRIES -> PlaybackRecoveryDecision(
+                action = RecoveryActionType.RETRY_SAME,
+                nextUseTranscode = false,
+                nextMaxBitrate = currentMaxBitrate,
+                delayMs = retryBackoffDelayMs(consecutiveRetries + 1),
+                nextRetryCount = consecutiveRetries + 1,
+            )
+            else -> PlaybackRecoveryDecision(
+                action = RecoveryActionType.FAIL,
+                nextUseTranscode = false,
+                nextMaxBitrate = currentMaxBitrate,
+                delayMs = 0L,
+                nextRetryCount = consecutiveRetries,
+            )
+        }
+    }
+
+    // Already in HLS transcode mode
+    if (transient && consecutiveRetries < PLAYER_MAX_AUTO_RETRIES) {
+        val lower = nextLowerBitrate(currentMaxBitrate)
+        if (consecutiveRetries == 1 && lower != null) {
+            return PlaybackRecoveryDecision(
+                action = RecoveryActionType.STEP_DOWN_BITRATE,
+                nextUseTranscode = true,
+                nextMaxBitrate = lower,
+                delayMs = retryBackoffDelayMs(2),
+                nextRetryCount = 2,
+            )
+        }
+        return PlaybackRecoveryDecision(
+            action = RecoveryActionType.RETRY_SAME,
+            nextUseTranscode = true,
+            nextMaxBitrate = currentMaxBitrate,
+            delayMs = retryBackoffDelayMs(consecutiveRetries + 1),
+            nextRetryCount = consecutiveRetries + 1,
+        )
+    }
+
+    if (!transient && consecutiveRetries == 0) {
+        val lower = nextLowerBitrate(currentMaxBitrate)
+        if (lower != null) {
+            return PlaybackRecoveryDecision(
+                action = RecoveryActionType.STEP_DOWN_BITRATE,
+                nextUseTranscode = true,
+                nextMaxBitrate = lower,
+                delayMs = 500L,
+                nextRetryCount = 1,
+            )
+        }
+    }
+
+    return PlaybackRecoveryDecision(
+        action = RecoveryActionType.FAIL,
+        nextUseTranscode = true,
+        nextMaxBitrate = currentMaxBitrate,
+        delayMs = 0L,
+        nextRetryCount = consecutiveRetries,
+    )
+}
+
+@Suppress("LongParameterList")
+fun evaluateBufferingWatchdog(
+    prev: BufferingWatchdogState,
+    isBuffering: Boolean,
+    playWhenReady: Boolean,
+    currentPositionMs: Long,
+    bufferedPositionMs: Long,
+    nowMs: Long,
+    useTranscode: Boolean,
+    currentMaxBitrate: Int,
+): BufferingWatchdogStep {
+    if (!isBuffering || !playWhenReady) {
+        return BufferingWatchdogStep(
+            nextState = BufferingWatchdogState(),
+            health = BufferingHealth.HEALTHY,
+        )
+    }
+
+    val safeBuffered = bufferedPositionMs.coerceAtLeast(0L)
+    if (prev.bufferingSinceMs <= 0L) {
+        return BufferingWatchdogStep(
+            nextState = BufferingWatchdogState(
+                bufferingSinceMs = nowMs,
+                lastBufferProgressAtMs = nowMs,
+                lastBufferedPositionMs = safeBuffered,
+            ),
+            health = BufferingHealth.HEALTHY,
+        )
+    }
+
+    val progressed = safeBuffered > prev.lastBufferedPositionMs + BUFFER_PROGRESS_EPSILON_MS
+    val updatedState = if (progressed) {
+        prev.copy(
+            lastBufferProgressAtMs = nowMs,
+            lastBufferedPositionMs = safeBuffered,
+        )
+    } else {
+        prev
+    }
+
+    val totalBufferingMs = (nowMs - updatedState.bufferingSinceMs).coerceAtLeast(0L)
+    val noProgressMs = (nowMs - updatedState.lastBufferProgressAtMs).coerceAtLeast(0L)
+
+    if (!progressed) {
+        if (!useTranscode && currentPositionMs > 0L && noProgressMs >= STALL_HARD_DIRECT_MS) {
+            val targetBitrate = if (currentMaxBitrate > 0) currentMaxBitrate else DEFAULT_HLS_FALLBACK_BITRATE
+            return BufferingWatchdogStep(
+                nextState = BufferingWatchdogState(),
+                health = BufferingHealth.STALLED_SWITCH_HLS,
+                suggestedBitrate = targetBitrate,
+            )
+        }
+        if (useTranscode && noProgressMs >= STALL_HARD_HLS_MS) {
+            val lower = nextLowerBitrate(currentMaxBitrate)
+            return if (lower != null) {
+                BufferingWatchdogStep(
+                    nextState = BufferingWatchdogState(),
+                    health = BufferingHealth.STALLED_STEP_DOWN,
+                    suggestedBitrate = lower,
+                )
+            } else {
+                BufferingWatchdogStep(
+                    nextState = BufferingWatchdogState(),
+                    health = BufferingHealth.STALLED_RECONNECT,
+                    suggestedBitrate = null,
+                )
+            }
+        }
+    }
+
+    return if (totalBufferingMs >= SLOW_BUFFER_HINT_MS) {
+        BufferingWatchdogStep(
+            nextState = updatedState,
+            health = BufferingHealth.SLOW_CONNECTION,
+            suggestedBitrate = nextLowerBitrate(currentMaxBitrate),
+        )
+    } else {
+        BufferingWatchdogStep(
+            nextState = updatedState,
+            health = BufferingHealth.HEALTHY,
+        )
+    }
+}
+
+@Suppress("LongParameterList")
+fun resolveEffectiveSidecarSubIndex(
+    isOffline: Boolean,
+    selectedSubStream: JellyfinMediaStream?,
+    useTranscode: Boolean,
+    mediaSizeBytes: Long?,
+    forceSidecarSubIndex: Int?,
+    failedSidecarSubIndices: Set<Int>,
+    previousSidecarSubIndex: Int?,
+): Int? {
+    if (isOffline) return null
+    if (selectedSubStream == null) {
+        return previousSidecarSubIndex?.takeIf { it !in failedSidecarSubIndices }
+    }
+    if (selectedSubStream.index in failedSidecarSubIndices) return null
+    if (forceSidecarSubIndex == selectedSubStream.index) return selectedSubStream.index
+    return if (shouldUseSidecarSubtitle(selectedSubStream, useTranscode, mediaSizeBytes)) {
+        selectedSubStream.index
+    } else {
+        null
+    }
+}

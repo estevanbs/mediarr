@@ -78,6 +78,14 @@ fun isSignsOrSongsTrack(stream: JellyfinMediaStream): Boolean {
     return label.contains("signs") || label.contains("songs")
 }
 
+private const val EMBEDDED_SIDECAR_MAX_BYTES = 1_500_000_000L
+
+private fun isBrazilianPortugueseLabel(stream: JellyfinMediaStream): Boolean {
+    val label = "${stream.displayTitle.orEmpty()} ${stream.title.orEmpty()} ${stream.language.orEmpty()}"
+        .lowercase(Locale.ROOT)
+    return label.contains("brazil") || label.contains("brasil") || label.contains("pt-br") || label.contains("pt_br")
+}
+
 fun pickPreferredSubtitleStream(
     subtitleStreams: List<JellyfinMediaStream>,
     preferredSubLang: String,
@@ -92,45 +100,48 @@ fun pickPreferredSubtitleStream(
     if (pref.isNotEmpty()) {
         val external = fullSubs.filter { it.isExternal }
         val embedded = fullSubs.filter { !it.isExternal }
-        return external.firstOrNull { normalizeLanguageCode(it.language) == pref && !it.isForced }
-            ?: external.firstOrNull { normalizeLanguageCode(it.language) == pref }
-            ?: external.firstOrNull { matchesLanguagePreference(it.language, pref) && !it.isForced }
-            ?: external.firstOrNull { matchesLanguagePreference(it.language, pref) }
-            ?: embedded.firstOrNull { normalizeLanguageCode(it.language) == pref && !it.isForced }
-            ?: embedded.firstOrNull { normalizeLanguageCode(it.language) == pref }
-            ?: embedded.firstOrNull { matchesLanguagePreference(it.language, pref) && !it.isForced }
-            ?: embedded.firstOrNull { matchesLanguagePreference(it.language, pref) }
+        return pickMatchingSubtitle(external, pref)
+            ?: pickMatchingSubtitle(embedded, pref)
             ?: fullSubs.firstOrNull { it.isExternal && !it.isForced }
             ?: fullSubs.firstOrNull { it.isDefault && !it.isForced }
             ?: fullSubs.firstOrNull { !it.isForced }
     }
 
     val deviceNorm = normalizeLanguageCode(fallbackDeviceLang)
-    return (
-        if (deviceNorm.isNotEmpty()) {
-            fullSubs.firstOrNull { it.isExternal && matchesLanguagePreference(it.language, deviceNorm) && !it.isForced }
-                ?: fullSubs.firstOrNull { it.isExternal && matchesLanguagePreference(it.language, deviceNorm) }
-        } else {
-            null
-        }
-        )
+    return (if (deviceNorm.isNotEmpty()) pickMatchingSubtitle(fullSubs.filter { it.isExternal }, deviceNorm) else null)
         ?: fullSubs.firstOrNull { it.isExternal && !it.isForced }
         ?: fullSubs.firstOrNull { it.isDefault && !it.isForced }
-        ?: if (deviceNorm.isNotEmpty()) {
-            fullSubs.firstOrNull { matchesLanguagePreference(it.language, deviceNorm) && !it.isForced }
-        } else {
-            null
-        }
+        ?: (if (deviceNorm.isNotEmpty()) pickMatchingSubtitle(fullSubs, deviceNorm) else null)
         ?: fullSubs.firstOrNull { it.isDefault }
         ?: fullSubs.firstOrNull { !it.isForced }
+}
+
+private fun pickMatchingSubtitle(
+    pool: List<JellyfinMediaStream>,
+    pref: String,
+): JellyfinMediaStream? {
+    if (pool.isEmpty()) return null
+    if (pref == "pt-br") {
+        val br = pool.firstOrNull { isBrazilianPortugueseLabel(it) && !it.isForced }
+            ?: pool.firstOrNull { isBrazilianPortugueseLabel(it) }
+        if (br != null) return br
+    }
+    return pool.firstOrNull { normalizeLanguageCode(it.language) == pref && !it.isForced }
+        ?: pool.firstOrNull { normalizeLanguageCode(it.language) == pref }
+        ?: pool.firstOrNull { matchesLanguagePreference(it.language, pref) && !it.isForced }
+        ?: pool.firstOrNull { matchesLanguagePreference(it.language, pref) }
 }
 
 fun shouldUseSidecarSubtitle(
     stream: JellyfinMediaStream?,
     useTranscode: Boolean,
+    mediaSizeBytes: Long? = null,
 ): Boolean {
     if (stream == null) return false
-    return stream.isExternal || useTranscode
+    if (stream.isExternal || useTranscode) return true
+    return stream.isTextSubtitleStream &&
+        mediaSizeBytes != null &&
+        mediaSizeBytes in 1L..EMBEDDED_SIDECAR_MAX_BYTES
 }
 
 fun sanitizeSubtitleScale(scale: Float): Float = scale.coerceIn(0.75f, 1.8f)

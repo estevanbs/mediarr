@@ -394,4 +394,12 @@
     <string name="settings_about_title">Mediarr v%1$s</string>
     <string name="settings_about_desc">App Android open-source para sua stack de mídia e serviços *arr.</string>
     <string name="settings_star_github">Dar estrela no GitHub</string>
+
+    <!-- Player Resilience -->
+    <string name="player_reconnecting">Reconectando (%1$d/%2$d)…</string>
+    <string name="player_slow_connection">Conexão lenta — carregando…</string>
+    <string name="player_lower_quality">Reduzir para %1$s</string>
+    <string name="player_switching_quality">Reduzindo qualidade para %1$s…</string>
+    <string name="player_switching_hls">Alternando para stream HLS…</string>
+    <string name="player_subtitle_load_failed">Falha ao carregar legenda</string>
 </resources>
