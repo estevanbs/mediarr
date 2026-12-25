@@ -50,7 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,7 +85,7 @@ internal fun LingarrPanel(
     snackbarHostState: SnackbarHostState,
     onOpenSettings: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val baseUrl = config.resolveBaseUrl(ServiceType.LINGARR)
     val svcConfig = config.serviceConfig(ServiceType.LINGARR)
@@ -211,7 +211,7 @@ internal fun LingarrPanel(
                             val r = container.lingarrApi.syncLibraries(baseUrl, svcConfig)
                             snackbarHostState.showSnackbar(
                                 if (r is ApiResult.Success) {
-                                    context.getString(R.string.lingarr_sync_started)
+                                    resources.getString(R.string.lingarr_sync_started)
                                 } else {
                                     (r as ApiResult.Error).message
                                 }
@@ -297,7 +297,7 @@ internal fun LingarrPanel(
                             val r = container.lingarrApi.cancelRequest(baseUrl, svcConfig, req)
                             snackbarHostState.showSnackbar(
                                 if (r is ApiResult.Success) {
-                                    context.getString(R.string.lingarr_request_cancelled)
+                                    resources.getString(R.string.lingarr_request_cancelled)
                                 } else {
                                     (r as ApiResult.Error).message
                                 }
@@ -310,7 +310,7 @@ internal fun LingarrPanel(
                             val r = container.lingarrApi.retryRequest(baseUrl, svcConfig, req)
                             snackbarHostState.showSnackbar(
                                 if (r is ApiResult.Success) {
-                                    context.getString(R.string.lingarr_request_retried)
+                                    resources.getString(R.string.lingarr_request_retried)
                                 } else {
                                     (r as ApiResult.Error).message
                                 }
@@ -323,7 +323,7 @@ internal fun LingarrPanel(
                             val r = container.lingarrApi.removeRequest(baseUrl, svcConfig, req)
                             snackbarHostState.showSnackbar(
                                 if (r is ApiResult.Success) {
-                                    context.getString(R.string.lingarr_request_removed)
+                                    resources.getString(R.string.lingarr_request_removed)
                                 } else {
                                     (r as ApiResult.Error).message
                                 }
@@ -410,7 +410,7 @@ internal fun LingarrPanel(
                                 )
                                 snackbarHostState.showSnackbar(
                                     if (r is ApiResult.Success) {
-                                        context.getString(R.string.lingarr_translate_queued, movie.title, targetLanguage)
+                                        resources.getString(R.string.lingarr_translate_queued, movie.title, targetLanguage)
                                     } else {
                                         (r as ApiResult.Error).message
                                     }
@@ -450,7 +450,7 @@ internal fun LingarrPanel(
                                 )
                                 snackbarHostState.showSnackbar(
                                     if (r is ApiResult.Success) {
-                                        context.getString(R.string.lingarr_translate_queued, show.title, targetLanguage)
+                                        resources.getString(R.string.lingarr_translate_queued, show.title, targetLanguage)
                                     } else {
                                         (r as ApiResult.Error).message
                                     }

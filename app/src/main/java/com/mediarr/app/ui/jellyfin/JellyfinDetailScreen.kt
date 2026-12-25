@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -122,6 +123,7 @@ fun JellyfinDetailScreen(
     onOpenItem: (itemId: String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
@@ -169,7 +171,7 @@ fun JellyfinDetailScreen(
                     val prev = current.userData ?: JellyfinUserData()
                     item = current.copy(userData = prev.copy(isFavorite = targetFav))
                     val msgRes = if (targetFav) R.string.jellyfin_favorited_msg else R.string.jellyfin_unfavorited_msg
-                    snackbarHostState.showSnackbar(context.getString(msgRes))
+                    snackbarHostState.showSnackbar(resources.getString(msgRes))
                 }
                 is ApiResult.Error -> snackbarHostState.showSnackbar(res.message)
             }
@@ -180,7 +182,7 @@ fun JellyfinDetailScreen(
     fun canStartOfflineDownload(): Boolean {
         if (config.wifiOnlyDownloads && !isOnUnmeteredNetwork(context)) {
             scope.launch {
-                snackbarHostState.showSnackbar(context.getString(R.string.offline_wifi_only_blocked))
+                snackbarHostState.showSnackbar(resources.getString(R.string.offline_wifi_only_blocked))
             }
             return false
         }
@@ -199,7 +201,7 @@ fun JellyfinDetailScreen(
                     val prevUserData = current.userData ?: JellyfinUserData()
                     item = current.copy(userData = prevUserData.copy(played = targetPlayed))
                     val msgRes = if (targetPlayed) R.string.jellyfin_marked_watched else R.string.jellyfin_marked_unwatched
-                    snackbarHostState.showSnackbar(context.getString(msgRes))
+                    snackbarHostState.showSnackbar(resources.getString(msgRes))
                 }
                 is ApiResult.Error -> snackbarHostState.showSnackbar(res.message)
             }
@@ -240,7 +242,7 @@ fun JellyfinDetailScreen(
 
     LaunchedEffect(itemId, baseUrl) {
         if (baseUrl == null || svcConfig.userId.isBlank()) {
-            errorMessage = context.getString(R.string.jellyfin_not_configured)
+            errorMessage = resources.getString(R.string.jellyfin_not_configured)
             isLoading = false
             return@LaunchedEffect
         }
@@ -804,7 +806,7 @@ fun JellyfinDetailScreen(
                                     if (started > 0) {
                                         scope.launch {
                                             snackbarHostState.showSnackbar(
-                                                context.getString(R.string.offline_season_started, started)
+                                                resources.getString(R.string.offline_season_started, started)
                                             )
                                         }
                                     }
@@ -1048,7 +1050,7 @@ fun JellyfinDetailScreen(
                                             when (val res = container.jellyfinApi.playOnSession(url, svcConfig, session.id, target.id, resumeTicks)) {
                                                 is ApiResult.Success -> onOpenRemote(session.id)
                                                 is ApiResult.Error -> snackbarHostState.showSnackbar(
-                                                    context.getString(R.string.jellyfin_cast_failed, res.message)
+                                                    resources.getString(R.string.jellyfin_cast_failed, res.message)
                                                 )
                                             }
                                         }

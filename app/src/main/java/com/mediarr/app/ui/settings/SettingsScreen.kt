@@ -77,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -119,6 +120,7 @@ fun SettingsScreen(
     onOpenWebUi: (ServiceType) -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -171,7 +173,7 @@ fun SettingsScreen(
             if (targets.isEmpty()) {
                 healthMap = emptyMap()
                 testingAll = false
-                snackbarHostState.showSnackbar(context.getString(R.string.msg_no_services_enabled))
+                snackbarHostState.showSnackbar(resources.getString(R.string.msg_no_services_enabled))
                 return@launch
             }
             healthMap = targets.associateWith { ServiceHealth(it, ServiceStatus.CHECKING) }
@@ -180,7 +182,7 @@ fun SettingsScreen(
             testingAll = false
             val onlineCount = results.values.count { it.status == ServiceStatus.ONLINE }
             snackbarHostState.showSnackbar(
-                context.getString(R.string.msg_services_online, onlineCount, targets.size)
+                resources.getString(R.string.msg_services_online, onlineCount, targets.size)
             )
         }
     }
@@ -441,7 +443,7 @@ fun SettingsScreen(
                                                 val switched = draftConfig.switchToProfile(profile.name)
                                                 saveConfig(
                                                     switched,
-                                                    context.getString(R.string.settings_profile_switched, profile.name),
+                                                    resources.getString(R.string.settings_profile_switched, profile.name),
                                                 )
                                             }
                                         },
@@ -609,7 +611,7 @@ fun SettingsScreen(
                                         val json = container.configRepository.exportJson()
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         cm.setPrimaryClip(ClipData.newPlainText("Mediarr Config", json))
-                                        snackbarHostState.showSnackbar(context.getString(R.string.msg_config_copied))
+                                        snackbarHostState.showSnackbar(resources.getString(R.string.msg_config_copied))
                                     }
                                 },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
@@ -773,7 +775,7 @@ fun SettingsScreen(
                         if (res.isSuccess) {
                             draftConfig = res.getOrThrow()
                             showImportDialog = false
-                            snackbarHostState.showSnackbar(context.getString(R.string.msg_config_imported))
+                            snackbarHostState.showSnackbar(resources.getString(R.string.msg_config_imported))
                         } else {
                             snackbarHostState.showSnackbar("Invalid JSON: ${res.exceptionOrNull()?.message}")
                         }
@@ -810,7 +812,7 @@ fun SettingsScreen(
                         val trimmed = newProfileName.trim()
                         val updated = draftConfig.saveCurrentAsProfile(trimmed)
                         showSaveProfileDialog = false
-                        saveConfig(updated, context.getString(R.string.settings_profile_saved, trimmed))
+                        saveConfig(updated, resources.getString(R.string.settings_profile_saved, trimmed))
                     },
                 ) {
                     Text(stringResource(R.string.action_save))
@@ -891,7 +893,7 @@ fun SettingsScreen(
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                 cm.setPrimaryClip(ClipData.newPlainText("Mediarr Crash Log", md))
                                                 scope.launch {
-                                                    snackbarHostState.showSnackbar(context.getString(R.string.crash_log_copied))
+                                                    snackbarHostState.showSnackbar(resources.getString(R.string.crash_log_copied))
                                                 }
                                             },
                                         ) {

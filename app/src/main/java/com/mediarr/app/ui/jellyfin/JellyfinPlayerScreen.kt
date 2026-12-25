@@ -94,6 +94,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -179,6 +180,7 @@ fun JellyfinPlayerScreen(
     onOpenNextEpisode: ((nextItemId: String, nextTitle: String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val activity = remember(context) { context.findActivity() }
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -460,7 +462,7 @@ fun JellyfinPlayerScreen(
         }
 
         if (baseUrl == null || token.isBlank() || svcConfig.userId.isBlank()) {
-            errorMessage = context.getString(R.string.player_not_authenticated)
+            errorMessage = resources.getString(R.string.player_not_authenticated)
             isLoading = false
             return@LaunchedEffect
         }
@@ -501,7 +503,7 @@ fun JellyfinPlayerScreen(
             is ApiResult.Success -> {
                 val src = pbRes.data.mediaSources.firstOrNull()
                 if (src == null) {
-                    errorMessage = context.getString(R.string.player_no_source)
+                    errorMessage = resources.getString(R.string.player_no_source)
                 } else {
                     mediaSource = src
                     playSessionId = pbRes.data.playSessionId
@@ -895,7 +897,7 @@ fun JellyfinPlayerScreen(
                         }
                         when (decision.action) {
                             RecoveryActionType.FALLBACK_HLS -> {
-                                showHud("info", context.getString(R.string.player_switching_hls))
+                                showHud("info", resources.getString(R.string.player_switching_hls))
                                 maxBitrate = decision.nextMaxBitrate
                                 useTranscode = true
                                 reloadNonce++
@@ -903,7 +905,7 @@ fun JellyfinPlayerScreen(
                             RecoveryActionType.STEP_DOWN_BITRATE -> {
                                 showHud(
                                     "info",
-                                    context.getString(
+                                    resources.getString(
                                         R.string.player_switching_quality,
                                         formatBitrateLabel(decision.nextMaxBitrate),
                                     ),
@@ -957,7 +959,7 @@ fun JellyfinPlayerScreen(
                         if (failedIdx != null && canFallbackEmbedded) {
                             failedSidecarSubIndices = failedSidecarSubIndices + failedIdx
                         }
-                        showHud("info", context.getString(R.string.player_subtitle_load_failed))
+                        showHud("info", resources.getString(R.string.player_subtitle_load_failed))
                     }
                 }
             }
@@ -1004,7 +1006,7 @@ fun JellyfinPlayerScreen(
                     val targetBps = step.suggestedBitrate ?: DEFAULT_HLS_FALLBACK_BITRATE
                     Log.w("MediarrPlayer", "Direct Play stalled at ${exoPlayer.currentPosition}ms; switching to HLS ($targetBps bps)")
                     showSlowBanner = false
-                    showHud("info", context.getString(R.string.player_switching_hls))
+                    showHud("info", resources.getString(R.string.player_switching_hls))
                     maxBitrate = targetBps
                     useTranscode = true
                     break
@@ -1013,7 +1015,7 @@ fun JellyfinPlayerScreen(
                     val targetBps = step.suggestedBitrate ?: break
                     Log.w("MediarrPlayer", "HLS stalled at ${exoPlayer.currentPosition}ms; stepping down to $targetBps bps")
                     showSlowBanner = false
-                    showHud("info", context.getString(R.string.player_switching_quality, formatBitrateLabel(targetBps)))
+                    showHud("info", resources.getString(R.string.player_switching_quality, formatBitrateLabel(targetBps)))
                     maxBitrate = targetBps
                     break
                 }
@@ -1836,7 +1838,7 @@ fun JellyfinPlayerScreen(
                                 runCatching { context.startActivity(extIntent) }.onFailure {
                                     Toast.makeText(
                                         context,
-                                        context.getString(R.string.player_external_unavailable),
+                                        resources.getString(R.string.player_external_unavailable),
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }

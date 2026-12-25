@@ -66,7 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -110,7 +110,7 @@ fun JellyseerrScreen(
     onOpenWebUi: () -> Unit,
     onOpenDetail: (mediaType: String, mediaId: Int) -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYSEERR)
@@ -408,7 +408,7 @@ fun JellyseerrScreen(
                                     scope.launch {
                                         when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = true)) {
                                             is ApiResult.Success -> {
-                                                snackbarHostState.showSnackbar(context.getString(R.string.msg_seerr_approved, req.id))
+                                                snackbarHostState.showSnackbar(resources.getString(R.string.msg_seerr_approved, req.id))
                                                 loadRequests()
                                             }
                                             is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
@@ -419,7 +419,7 @@ fun JellyseerrScreen(
                                     scope.launch {
                                         when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = false)) {
                                             is ApiResult.Success -> {
-                                                snackbarHostState.showSnackbar(context.getString(R.string.msg_seerr_declined, req.id))
+                                                snackbarHostState.showSnackbar(resources.getString(R.string.msg_seerr_declined, req.id))
                                                 loadRequests()
                                             }
                                             is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
@@ -430,7 +430,7 @@ fun JellyseerrScreen(
                                     scope.launch {
                                         when (val r = container.jellyseerrApi.deleteRequest(baseUrl, svcConfig, req.id)) {
                                             is ApiResult.Success -> {
-                                                snackbarHostState.showSnackbar(context.getString(R.string.msg_seerr_removed, req.id))
+                                                snackbarHostState.showSnackbar(resources.getString(R.string.msg_seerr_removed, req.id))
                                                 loadRequests()
                                             }
                                             is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
@@ -478,7 +478,7 @@ fun JellyseerrScreen(
                         when (res) {
                             is ApiResult.Success -> {
                                 snackbarHostState.showSnackbar(
-                                    context.getString(R.string.msg_seerr_requested, target.displayTitle)
+                                    resources.getString(R.string.msg_seerr_requested, target.displayTitle)
                                 )
                                 loadDiscover()
                                 loadRequests()

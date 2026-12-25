@@ -70,7 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -297,7 +297,7 @@ private fun SonarrPanel(
     snackbarHostState: SnackbarHostState,
     onOpenSettings: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val baseUrl = config.resolveBaseUrl(ServiceType.SONARR)
     val svcConfig = config.serviceConfig(ServiceType.SONARR)
@@ -402,7 +402,7 @@ private fun SonarrPanel(
                         scope.launch {
                             val r = container.sonarrApi.triggerRssSync(baseUrl, svcConfig)
                             snackbarHostState.showSnackbar(
-                                if (r is ApiResult.Success) context.getString(R.string.arr_rss_triggered, "Sonarr")
+                                if (r is ApiResult.Success) resources.getString(R.string.arr_rss_triggered, "Sonarr")
                                 else (r as ApiResult.Error).message
                             )
                         }
@@ -498,7 +498,7 @@ private fun SonarrPanel(
                             scope.launch {
                                 val r = container.sonarrApi.triggerSeriesSearch(baseUrl, svcConfig, series.id)
                                 snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) context.getString(R.string.arr_search_started, series.title)
+                                    if (r is ApiResult.Success) resources.getString(R.string.arr_search_started, series.title)
                                     else (r as ApiResult.Error).message
                                 )
                             }
@@ -710,7 +710,7 @@ private fun RadarrPanel(
     snackbarHostState: SnackbarHostState,
     onOpenSettings: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val baseUrl = config.resolveBaseUrl(ServiceType.RADARR)
     val svcConfig = config.serviceConfig(ServiceType.RADARR)
@@ -804,7 +804,7 @@ private fun RadarrPanel(
                         scope.launch {
                             val r = container.radarrApi.triggerRssSync(baseUrl, svcConfig)
                             snackbarHostState.showSnackbar(
-                                if (r is ApiResult.Success) context.getString(R.string.arr_rss_triggered, "Radarr")
+                                if (r is ApiResult.Success) resources.getString(R.string.arr_rss_triggered, "Radarr")
                                 else (r as ApiResult.Error).message
                             )
                         }
@@ -901,7 +901,7 @@ private fun RadarrPanel(
                             scope.launch {
                                 val r = container.radarrApi.triggerMovieSearch(baseUrl, svcConfig, movie.id)
                                 snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) context.getString(R.string.arr_search_started, movie.title)
+                                    if (r is ApiResult.Success) resources.getString(R.string.arr_search_started, movie.title)
                                     else (r as ApiResult.Error).message
                                 )
                             }
@@ -1063,7 +1063,7 @@ private fun BazarrPanel(
     snackbarHostState: SnackbarHostState,
     onOpenSettings: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val baseUrl = config.resolveBaseUrl(ServiceType.BAZARR)
     val svcConfig = config.serviceConfig(ServiceType.BAZARR)
@@ -1178,7 +1178,7 @@ private fun BazarrPanel(
                                 scope.launch {
                                     val r = container.bazarrApi.runWantedSearchTask(baseUrl, svcConfig, forMovies = subTab == 0)
                                     snackbarHostState.showSnackbar(
-                                        if (r is ApiResult.Success) context.getString(R.string.arr_bazarr_wanted_started)
+                                        if (r is ApiResult.Success) resources.getString(R.string.arr_bazarr_wanted_started)
                                         else (r as ApiResult.Error).message
                                     )
                                 }
@@ -1318,7 +1318,7 @@ private fun BazarrPanel(
                                 scope.launch {
                                     val r = container.bazarrApi.resetProviders(baseUrl, svcConfig)
                                     snackbarHostState.showSnackbar(
-                                        if (r is ApiResult.Success) context.getString(R.string.arr_bazarr_providers_reset)
+                                        if (r is ApiResult.Success) resources.getString(R.string.arr_bazarr_providers_reset)
                                         else (r as ApiResult.Error).message
                                     )
                                     load()
@@ -1427,7 +1427,7 @@ private fun ProwlarrPanel(
     snackbarHostState: SnackbarHostState,
     onOpenSettings: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val baseUrl = config.resolveBaseUrl(ServiceType.PROWLARR)
     val svcConfig = config.serviceConfig(ServiceType.PROWLARR)
@@ -1513,7 +1513,7 @@ private fun ProwlarrPanel(
                             scope.launch {
                                 val r = container.prowlarrApi.testAllIndexers(baseUrl, svcConfig)
                                 snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) context.getString(R.string.arr_prowlarr_tested)
+                                    if (r is ApiResult.Success) resources.getString(R.string.arr_prowlarr_tested)
                                     else (r as ApiResult.Error).message
                                 )
                             }
@@ -1655,7 +1655,7 @@ private fun ProwlarrPanel(
                             scope.launch {
                                 val r = container.prowlarrApi.grabRelease(baseUrl, svcConfig, rel.guid, rel.indexerId)
                                 snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) context.getString(R.string.arr_release_grabbed)
+                                    if (r is ApiResult.Success) resources.getString(R.string.arr_release_grabbed)
                                     else (r as ApiResult.Error).message
                                 )
                             }

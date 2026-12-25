@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,6 +99,7 @@ fun JellyseerrDetailScreen(
     onOpenDetail: (mediaType: String, mediaId: Int) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYSEERR)
@@ -443,7 +445,7 @@ fun JellyseerrDetailScreen(
                     when (res) {
                         is ApiResult.Success -> {
                             snackbarHostState.showSnackbar(
-                                context.getString(R.string.msg_seerr_requested, media.displayTitle)
+                                resources.getString(R.string.msg_seerr_requested, media.displayTitle)
                             )
                             loadDetail()
                         }

@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -155,6 +156,7 @@ private fun LocalizedApp(
     CompositionLocalProvider(
         LocalContext provides effectiveContext,
         LocalConfiguration provides effectiveConfig,
+        LocalResources provides effectiveContext.resources,
     ) {
         content()
     }
@@ -175,6 +177,7 @@ fun MediarrApp(container: AppContainer) {
 
     LocalizedApp(languageTag = loadedConfig.appLanguage) {
         val context = LocalContext.current
+        val resources = LocalResources.current
         LaunchedEffect(loadedConfig.enableNotifications) {
             StackMonitorWorker.syncSchedule(context, loadedConfig.enableNotifications)
         }
@@ -190,7 +193,7 @@ fun MediarrApp(container: AppContainer) {
             val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
             @Suppress("DEPRECATION")
             val intent = km?.createConfirmDeviceCredentialIntent(
-                context.getString(R.string.app_lock_title),
+                resources.getString(R.string.app_lock_title),
                 null,
             )
             if (intent == null) {
@@ -295,7 +298,7 @@ fun MediarrApp(container: AppContainer) {
                                 cm.setPrimaryClip(ClipData.newPlainText("Mediarr Crash Log", markdown))
                                 Toast.makeText(
                                     context,
-                                    context.getString(R.string.crash_log_copied),
+                                    resources.getString(R.string.crash_log_copied),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                                 container.crashReporter.dismissPendingCrash()
