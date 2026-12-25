@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -69,7 +71,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
@@ -1587,6 +1591,7 @@ private fun ProwlarrPanel(
             }
         } else {
             item {
+                val keyboardController = LocalSoftwareKeyboardController.current
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = searchQuery,
@@ -1598,11 +1603,26 @@ private fun ProwlarrPanel(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                if (searchQuery.isNotBlank() && !isLoading) {
+                                    keyboardController?.hide()
+                                    runSearch()
+                                }
+                            },
+                        ),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f),
                     )
-                    Button(onClick = { runSearch() }, enabled = searchQuery.isNotBlank() && !isLoading) {
+                    Button(
+                        onClick = {
+                            keyboardController?.hide()
+                            runSearch()
+                        },
+                        enabled = searchQuery.isNotBlank() && !isLoading,
+                    ) {
                         Text(stringResource(R.string.action_search))
                     }
                 }

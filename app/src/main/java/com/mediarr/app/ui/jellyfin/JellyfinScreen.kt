@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
@@ -65,8 +67,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -163,7 +167,27 @@ fun JellyfinScreen(
                 cache.jellyfinLibraries = viewsRes.data
             }
 
-            if (query.isBlank() && libraryId == null) {
+            if (query.isNotBlank()) {
+                val realLibraryId = libraryId?.takeIf {
+                    it != OFFLINE_TAB_ID && it != FAVORITES_TAB_ID && it != COLLECTIONS_TAB_ID
+                }
+                val listRes = container.jellyfinApi.getLibraryItems(
+                    baseUrl = baseUrl,
+                    config = svcConfig,
+                    userId = svcConfig.userId,
+                    parentId = realLibraryId,
+                    searchTerm = query.trim(),
+                    limit = 60,
+                )
+                when (listRes) {
+                    is ApiResult.Success -> {
+                        cache.jellyfinItemsByKey[key] = listRes.data
+                        itemsByKey = itemsByKey + (key to listRes.data)
+                        cache.persistAsync()
+                    }
+                    is ApiResult.Error -> errorMessage = listRes.message
+                }
+            } else if (libraryId == null) {
                 val resumeRes = container.jellyfinApi.getResumeItems(baseUrl, svcConfig, svcConfig.userId)
                 if (resumeRes is ApiResult.Success) {
                     resumeItems = resumeRes.data
@@ -206,7 +230,7 @@ fun JellyfinScreen(
                     config = svcConfig,
                     userId = svcConfig.userId,
                     parentId = libraryId,
-                    searchTerm = query.takeIf { it.isNotBlank() },
+                    searchTerm = null,
                     limit = 60,
                 )
                 when (listRes) {
@@ -376,9 +400,29 @@ fun JellyfinScreen(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val keyboardController = LocalSoftwareKeyboardController.current
+                fun submitWatchSearch() {
+                    val trimmed = searchQuery.trim()
+                    activeQuery = trimmed
+                    val isVirtualTab = selectedLibraryId == OFFLINE_TAB_ID ||
+                        selectedLibraryId == FAVORITES_TAB_ID ||
+                        selectedLibraryId == COLLECTIONS_TAB_ID
+                    val targetLib = if (trimmed.isNotBlank() && isVirtualTab) null else selectedLibraryId
+                    if (targetLib != selectedLibraryId) {
+                        selectedLibraryId = targetLib
+                    }
+                    keyboardController?.hide()
+                    loadContent(targetLib, trimmed)
+                }
                 OutlinedTextField(
                     value = searchQuery,
-                    onValueChange = { searchQuery = it },
+                    onValueChange = { next ->
+                        searchQuery = next
+                        if (next.isBlank() && activeQuery.isNotBlank()) {
+                            activeQuery = ""
+                            loadContent(selectedLibraryId, "")
+                        }
+                    },
                     placeholder = {
                         Text(
                             text = stringResource(R.string.jellyfin_search_placeholder),
@@ -395,17 +439,16 @@ fun JellyfinScreen(
                                     activeQuery = ""
                                     loadContent(selectedLibraryId, "")
                                 }) {
-                                    Icon(Icons.Rounded.Clear, contentDescription = "Clear")
+                                    Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.action_clear))
                                 }
                             }
-                            IconButton(onClick = {
-                                activeQuery = searchQuery.trim()
-                                loadContent(selectedLibraryId, activeQuery)
-                            }) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Search")
+                            IconButton(onClick = { submitWatchSearch() }) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.action_search))
                             }
                         }
                     },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { submitWatchSearch() }),
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -622,6 +665,20 @@ fun JellyfinScreen(
                         if (tabItems == null) {
                             item {
                                 PosterSkeletonGrid(rows = 3, columns = 3)
+                            }
+                        } else if (tabItems.isEmpty()) {
+                            item {
+                                val emptyRes = when {
+                                    activeQuery.isNotBlank() -> R.string.jellyfin_search_empty
+                                    currentLibId == FAVORITES_TAB_ID -> R.string.jellyfin_favorites_empty
+                                    currentLibId == COLLECTIONS_TAB_ID -> R.string.jellyfin_collections_empty
+                                    else -> R.string.jellyfin_library_empty
+                                }
+                                Text(
+                                    text = stringResource(emptyRes),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSecondary,
+                                )
                             }
                         } else {
                             val rows = tabItems.chunked(3)

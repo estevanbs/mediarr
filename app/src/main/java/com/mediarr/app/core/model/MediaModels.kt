@@ -313,14 +313,19 @@ data class JellyseerrMediaInfo(
     val id: Int = 0,
     val tmdbId: Int = 0,
     val mediaType: String = "movie",
-    val status: Int = 1, // 1=Unknown, 2=Pending, 3=Processing, 4=PartiallyAvailable, 5=Available
+    val status: Int = 1, // 1=Unknown, 2=Pending, 3=Processing, 4=PartiallyAvailable, 5=Available, 6=Blacklisted, 7=Deleted
 ) {
+    val canRequest: Boolean
+        get() = status != 5 && status != 6
+
     val statusLabel: String
         get() = when (status) {
             2 -> "Pending"
             3 -> "Processing"
             4 -> "Partial"
             5 -> "Available"
+            6 -> "Blacklisted"
+            7 -> "Deleted"
             else -> "Not Requested"
         }
 }

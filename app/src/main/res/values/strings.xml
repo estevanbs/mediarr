@@ -402,4 +402,11 @@
     <string name="player_switching_quality">Lowering quality to %1$s…</string>
     <string name="player_switching_hls">Switching to HLS stream…</string>
     <string name="player_subtitle_load_failed">Subtitle failed to load</string>
+
+    <!-- Empty States -->
+    <string name="jellyfin_favorites_empty">No favorites yet. Tap the heart icon on any movie or show to save it here.</string>
+    <string name="jellyfin_collections_empty">No collections found in your Jellyfin library.</string>
+    <string name="jellyfin_search_empty">No titles match your search.</string>
+    <string name="jellyfin_library_empty">No items found in this library.</string>
+    <string name="seerr_no_results">No movies or TV shows match your search.</string>
 </resources>

@@ -270,5 +270,17 @@ class ApiHelpersAndModelsTest {
         assertEquals("Josh Brener", actors[0].name)
         assertEquals("K-VRC / Robot 2", actors[0].role)
         assertEquals("tag1", actors[0].primaryImageTag)
+
+        // Jellyseerr deleted (status=7) vs blacklisted (status=6) vs available (status=5) regression
+        assertEquals("Not Requested", JellyseerrMediaInfo(status = 1).statusLabel)
+        assertTrue(JellyseerrMediaInfo(status = 1).canRequest)
+        assertEquals("Pending", JellyseerrMediaInfo(status = 2).statusLabel)
+        assertTrue(JellyseerrMediaInfo(status = 2).canRequest)
+        assertEquals("Available", JellyseerrMediaInfo(status = 5).statusLabel)
+        assertFalse(JellyseerrMediaInfo(status = 5).canRequest)
+        assertEquals("Blacklisted", JellyseerrMediaInfo(status = 6).statusLabel)
+        assertFalse(JellyseerrMediaInfo(status = 6).canRequest)
+        assertEquals("Deleted", JellyseerrMediaInfo(status = 7).statusLabel)
+        assertTrue(JellyseerrMediaInfo(status = 7).canRequest)
     }
 }

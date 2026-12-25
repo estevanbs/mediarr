@@ -1665,7 +1665,7 @@ fun JellyfinPlayerScreen(
 
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = Color.White.copy(alpha = 0.16f),
+                        color = if (playbackSpeed != 1.0f) PrimaryViolet.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
                         onClick = { showSpeedDialog = true },
                     ) {
                         Row(

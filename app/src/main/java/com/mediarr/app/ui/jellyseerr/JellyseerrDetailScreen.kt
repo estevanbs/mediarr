@@ -327,7 +327,8 @@ fun JellyseerrDetailScreen(
                         .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (status < 5) {
+                    val canRequest = media.mediaInfo?.canRequest ?: true
+                    if (canRequest) {
                         Button(
                             onClick = { showRequestDialog = true },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),

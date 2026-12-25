@@ -402,4 +402,11 @@
     <string name="player_switching_quality">Reduzindo qualidade para %1$s…</string>
     <string name="player_switching_hls">Alternando para stream HLS…</string>
     <string name="player_subtitle_load_failed">Falha ao carregar legenda</string>
+
+    <!-- Empty States -->
+    <string name="jellyfin_favorites_empty">Nenhum favorito ainda. Toque no ícone de coração em qualquer filme ou série para salvar aqui.</string>
+    <string name="jellyfin_collections_empty">Nenhuma coleção encontrada na sua biblioteca Jellyfin.</string>
+    <string name="jellyfin_search_empty">Nenhum título corresponde à sua busca.</string>
+    <string name="jellyfin_library_empty">Nenhum item encontrado nesta biblioteca.</string>
+    <string name="seerr_no_results">Nenhum filme ou série corresponde à sua busca.</string>
 </resources>

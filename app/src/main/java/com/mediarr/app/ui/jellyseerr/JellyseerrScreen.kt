@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -65,7 +67,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
@@ -183,6 +187,13 @@ fun JellyseerrScreen(
         }
     }
 
+    LaunchedEffect(baseUrl, svcConfig.apiKey) {
+        if (baseUrl == null || !svcConfig.enabled) return@LaunchedEffect
+        if (requests == null) {
+            loadRequests()
+        }
+    }
+
     LaunchedEffect(baseUrl, svcConfig.apiKey, selectedTab, selectedFeed) {
         if (baseUrl == null || !svcConfig.enabled) return@LaunchedEffect
         if (selectedTab == 0) loadDiscover() else loadRequests()
@@ -273,9 +284,21 @@ fun JellyseerrScreen(
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            val keyboardController = LocalSoftwareKeyboardController.current
+                            fun submitDiscoverSearch() {
+                                activeQuery = searchQuery.trim()
+                                keyboardController?.hide()
+                                loadDiscover(selectedFeed, activeQuery)
+                            }
                             OutlinedTextField(
                                 value = searchQuery,
-                                onValueChange = { searchQuery = it },
+                                onValueChange = { next ->
+                                    searchQuery = next
+                                    if (next.isBlank() && activeQuery.isNotBlank()) {
+                                        activeQuery = ""
+                                        loadDiscover(selectedFeed, "")
+                                    }
+                                },
                                 placeholder = {
                                     Text(
                                         text = stringResource(R.string.seerr_search_placeholder),
@@ -295,14 +318,13 @@ fun JellyseerrScreen(
                                                 Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.action_clear))
                                             }
                                         }
-                                        TextButton(onClick = {
-                                            activeQuery = searchQuery.trim()
-                                            loadDiscover(selectedFeed, activeQuery)
-                                        }) {
+                                        TextButton(onClick = { submitDiscoverSearch() }) {
                                             Text(stringResource(R.string.action_go))
                                         }
                                     }
                                 },
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { submitDiscoverSearch() }),
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
@@ -337,6 +359,14 @@ fun JellyseerrScreen(
                             ) {
                                 if (feedItems == null) {
                                     item(key = "${currentFeed.name}_skeleton") { MediaListSkeleton(count = 5) }
+                                } else if (feedItems.isEmpty()) {
+                                    item(key = "${currentFeed.name}_empty") {
+                                        Text(
+                                            text = stringResource(R.string.seerr_no_results),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = TextSecondary,
+                                        )
+                                    }
                                 } else {
                                     itemsIndexed(
                                         feedItems,
@@ -451,6 +481,7 @@ fun JellyseerrScreen(
                                     context.getString(R.string.msg_seerr_requested, target.displayTitle)
                                 )
                                 loadDiscover()
+                                loadRequests()
                             }
                             is ApiResult.Error -> {
                                 snackbarHostState.showSnackbar("Request failed: ${res.message}")
@@ -565,7 +596,8 @@ private fun JellyseerrResultCard(
                     } else {
                         Spacer(Modifier.width(1.dp))
                     }
-                    if (status < 5) {
+                    val canRequest = media.mediaInfo?.canRequest ?: true
+                    if (canRequest) {
                         OutlinedButton(
                             onClick = onRequest,
                             modifier = Modifier.height(34.dp),
