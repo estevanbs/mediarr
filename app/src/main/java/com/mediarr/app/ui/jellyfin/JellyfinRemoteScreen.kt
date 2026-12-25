@@ -82,7 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -117,7 +117,7 @@ fun JellyfinRemoteScreen(
     initialSessionId: String? = null,
     onBack: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
@@ -224,7 +224,7 @@ fun JellyfinRemoteScreen(
         scope.launch {
             val res = container.jellyfinApi.sendPlaystateCommand(url, svcConfig, sessionId, command, seekTicks)
             if (res is ApiResult.Error) {
-                snackbarHostState.showSnackbar(context.getString(R.string.msg_remote_failed, res.message))
+                snackbarHostState.showSnackbar(resources.getString(R.string.msg_remote_failed, res.message))
             } else {
                 delay(250L)
                 refreshSessions(showSpinner = false)
@@ -238,7 +238,7 @@ fun JellyfinRemoteScreen(
         scope.launch {
             val res = container.jellyfinApi.sendGeneralCommand(url, svcConfig, sessionId, command, args)
             if (res is ApiResult.Error) {
-                snackbarHostState.showSnackbar(context.getString(R.string.msg_remote_failed, res.message))
+                snackbarHostState.showSnackbar(resources.getString(R.string.msg_remote_failed, res.message))
             } else {
                 delay(250L)
                 refreshSessions(showSpinner = false)
