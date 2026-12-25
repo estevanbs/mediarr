@@ -26,18 +26,13 @@ Managing a self-hosted media server from a phone usually means juggling 5–8 di
 
 ## Highlights
 
-- **Fully Modular Stack** — Every service is optional. Disable any app you don't run in Settings and Mediarr automatically hides its Dashboard card, health checks, and bottom navigation tab.
-- **Unified Cross-Stack Search** — Search right from the Home screen to jump straight into movies/shows already in your Jellyfin library or open **Jellyseerr** details to request missing titles.
-- **Tailscale-First Connectivity** — Enter your Tailscale IP (`100.x.y.z`) or MagicDNS hostname once to auto-wire every service on its default port, with live VPN tunnel detection, per-service latency badges, and optional custom reverse-proxy / self-signed HTTPS support.
-- **Built-In Media3 ExoPlayer** — Direct Play with automatic HLS transcoding fallback, software decoder fallback, immersive fullscreen landscape rotation, Picture-in-Picture (PiP), vertical brightness/volume swipe gestures, playback speed selector, aspect ratio toggle (`Fit` / `Zoom` / `Fill`), screen lock, manual bitrate cap (`Original` / `12` / `8` / `4` / `2 Mbps`), Stats for Nerds overlay, external player handoff (VLC/MPV), remembered audio & subtitle preferences, customizable subtitle size & style (`Box` / `Outline`), **Skip Intro & Skip Outro**, **Auto-Play Next Episode** countdown, and in-player **Bazarr** (search, audio-sync, and manual candidate picker with match scores) / **Lingarr** subtitle actions.
-- **Offline Downloads (Foreground Service)** — Download movies, episodes, or **entire TV seasons** (with poster art and multi-track WebVTT subtitles) via an Android foreground service with live system progress notifications, file size indicators, storage bar & Clear All, Wi-Fi-only guard, automatic offline watch progress sync back to Jellyfin, and optional auto-delete after watching.
-- **Richer Media Details, Cast & Discovery** — Jellyfin **Next Up**, **Favorites (`♥`)**, and **Collections** tabs; detail screens with taglines, stream badges (`4K` / `HEVC` / `5.1` / `CC`), clickable actor filmographies, and Watched/Favorite toggles; Jellyseerr detail screens with ratings, clickable TMDB cast, YouTube trailers, and real Radarr/Sonarr servers/profiles/root folders/seasons; plus a Home **Airing This Week** calendar strip.
-- **Everyday Convenience** — In-app GitHub release update checker, multi-server profile switcher, optional biometric/PIN App Lock, background WorkManager stack notifications, and an Android Home Screen status widget.
-- **Jellyfin Remote Control & Cast** — Control other Jellyfin devices (TV, web browser, Android TV) via `/Sessions`: play/pause, seek bar, volume, audio & subtitle track switching, D-Pad navigation, and one-tap **Cast** from any title or episode.
-- **Deep `*arr` Controls** — Monitored toggle, interactive release search & manual grab, queue deletion with blocklist option, Bazarr provider throttling & usage analytics (7d/30d/90d/1y) with one-tap reset, Prowlarr cross-indexer search, and opt-in **Lingarr** AI subtitle translation.
-- **Instant Load, Pull-to-Refresh & Disk Cache** — Disk-persisted UI cache hydrates Dashboard, Jellyfin libraries, Jellyseerr feeds, and `*arr` lists immediately on cold start with shimmer placeholders, directional tab transitions, and native pull-to-refresh across every screen.
-- **Multilingual UI (`en` & `pt-BR`)** — Full English and Brazilian Portuguese localization with an instant in-app language switcher (no app restart required).
-- **Backup & Restore** — Export or import your full server configuration as JSON in one tap.
+- **Modular & Tailscale-First** — Every service is optional; enter your Tailscale IP or MagicDNS once to auto-wire your stack, with multi-server profiles and self-signed HTTPS support.
+- **Unified Search & Discovery** — Search Jellyfin and Jellyseerr together from Home, browse *Continue Watching*, *Next Up*, *Favorites*, *Collections*, clickable cast, and *Airing This Week*.
+- **Full-Featured Media3 Player** — Direct Play + HLS fallback, bitrate cap, aspect ratio, screen lock, PiP, Skip Intro/Outro, auto-play next episode, customizable subtitles, and in-player Bazarr/Lingarr actions.
+- **Background Offline Downloads** — Download movies, episodes, or entire TV seasons with multi-track subtitles via an Android foreground service, Wi-Fi-only guard, and auto-synced watch progress.
+- **Jellyfin Remote & Cast** — Control other Jellyfin devices (seek, volume, tracks, D-Pad) and cast any title in one tap.
+- **Deep `*arr` & Download Controls** — Interactive release search & grab, Bazarr provider analytics & manual subtitle picker, Lingarr AI translation, and qBittorrent / Transmission / SABnzbd monitoring.
+- **Native Polish** — Disk-cached instant startup, pull-to-refresh, Home screen widget, background notifications, biometric/PIN App Lock, in-app update checker, privacy-first crash reports, and `en` / `pt-BR` localization.
 
 ---
 
