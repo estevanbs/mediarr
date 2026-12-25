@@ -296,3 +296,86 @@ fun resolveEffectiveSidecarSubIndex(
         null
     }
 }
+
+data class PlayerAudioTrackCandidate(
+    val groupIndex: Int,
+    val trackIndex: Int,
+    val language: String?,
+    val label: String?,
+    val channelCount: Int,
+    val supported: Boolean,
+)
+
+/**
+ * Generates a unique PlaySessionId per (audioTrack, bitrate, reload) combination so Jellyfin never
+ * serves cached HLS transcode segments from a previously selected audio stream or bitrate.
+ */
+fun buildHlsPlaySessionId(
+    baseSessionId: String?,
+    itemId: String,
+    audioStreamIndex: Int?,
+    maxBitrate: Int,
+    reloadNonce: Int,
+): String {
+    val prefix = baseSessionId?.takeIf { it.isNotBlank() } ?: itemId
+    val audioPart = audioStreamIndex?.toString() ?: "auto"
+    return "${prefix}_a${audioPart}_b${maxBitrate}_r$reloadNonce"
+}
+
+/**
+ * Matches a Jellyfin audio stream selection against ExoPlayer's extracted audio track candidates.
+ * Prevents picking a wrong-language track when container track order differs from Jellyfin's list,
+ * and handles both multi-group and single-group multi-track containers.
+ */
+fun pickMatchingAudioCandidate(
+    candidates: List<PlayerAudioTrackCandidate>,
+    audioStreams: List<JellyfinMediaStream>,
+    selectedAudioIndex: Int,
+): PlayerAudioTrackCandidate? {
+    if (candidates.isEmpty()) return null
+    val ordinal = audioStreams.indexOfFirst { it.index == selectedAudioIndex }
+    val wanted = audioStreams.getOrNull(ordinal) ?: return candidates.firstOrNull()
+    val wantedLang = normalizeLanguageCode(wanted.language)
+    val wantedChannels = wanted.channels ?: 0
+
+    // 1. If ordinal candidate exists and matches the wanted language (or language is unspecified), trust exact ordinal
+    val ordinalCandidate = candidates.getOrNull(ordinal)
+    if (ordinalCandidate != null) {
+        val candLang = normalizeLanguageCode(ordinalCandidate.language)
+        val langConsistent = wantedLang.isEmpty() ||
+            candLang.isEmpty() ||
+            matchesLanguagePreference(candLang, wantedLang)
+        val channelsConsistent = wantedChannels <= 0 ||
+            ordinalCandidate.channelCount <= 0 ||
+            ordinalCandidate.channelCount == wantedChannels
+        if (langConsistent && channelsConsistent) {
+            return ordinalCandidate
+        }
+    }
+
+    // 2. Prefer exact language + channel count match (handles reordered MKV audio tracks)
+    if (wantedLang.isNotEmpty()) {
+        val exactLangAndCh = candidates.firstOrNull { c ->
+            normalizeLanguageCode(c.language) == wantedLang &&
+                wantedChannels > 0 &&
+                c.channelCount == wantedChannels
+        }
+        if (exactLangAndCh != null) return exactLangAndCh
+
+        val baseLangAndCh = candidates.firstOrNull { c ->
+            matchesLanguagePreference(c.language, wantedLang) &&
+                wantedChannels > 0 &&
+                c.channelCount == wantedChannels
+        }
+        if (baseLangAndCh != null) return baseLangAndCh
+
+        val exactLang = candidates.firstOrNull { normalizeLanguageCode(it.language) == wantedLang }
+        if (exactLang != null) return exactLang
+
+        val baseLang = candidates.firstOrNull { matchesLanguagePreference(it.language, wantedLang) }
+        if (baseLang != null) return baseLang
+    }
+
+    // 3. Fallback to ordinal if in bounds, otherwise first available
+    return ordinalCandidate ?: candidates.firstOrNull()
+}

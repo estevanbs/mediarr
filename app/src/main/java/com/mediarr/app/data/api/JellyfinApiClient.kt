@@ -24,7 +24,7 @@ class JellyfinApiClient(
 ) {
 
     fun buildAuthHeader(token: String? = null): String {
-        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.7.7\""
+        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.7.8\""
         return if (!token.isNullOrBlank()) "$base, Token=\"$token\"" else base
     }
 
@@ -297,6 +297,21 @@ class JellyfinApiClient(
         return clientProvider().executeApiCall(request) { _, body ->
             ApiJson.instance.decodeFromString<JellyfinPlaybackInfoResponse>(body)
         }
+    }
+
+    suspend fun stopActiveEncoding(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        playSessionId: String?,
+    ): ApiResult<Unit> {
+        if (playSessionId.isNullOrBlank()) return ApiResult.Success(Unit)
+        val encodedSession = urlEncode(playSessionId)
+        val request = Request.Builder()
+            .url("$baseUrl/Videos/ActiveEncodings?deviceId=${urlEncode(deviceId)}&playSessionId=$encodedSession")
+            .withJellyfinAuth(config)
+            .delete()
+            .build()
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
     }
 
     suspend fun reportPlaybackStart(

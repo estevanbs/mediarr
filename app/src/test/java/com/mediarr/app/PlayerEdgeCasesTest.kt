@@ -14,14 +14,17 @@ import com.mediarr.app.ui.jellyfin.PLAYER_BUFFER_FOR_REBUFFER_MS
 import com.mediarr.app.ui.jellyfin.PLAYER_MAX_AUTO_RETRIES
 import com.mediarr.app.ui.jellyfin.PLAYER_MAX_BUFFER_MS
 import com.mediarr.app.ui.jellyfin.PLAYER_MIN_BUFFER_MS
+import com.mediarr.app.ui.jellyfin.PlayerAudioTrackCandidate
 import com.mediarr.app.ui.jellyfin.RecoveryActionType
 import com.mediarr.app.ui.jellyfin.SLOW_BUFFER_HINT_MS
 import com.mediarr.app.ui.jellyfin.STALL_HARD_DIRECT_MS
 import com.mediarr.app.ui.jellyfin.STALL_HARD_HLS_MS
+import com.mediarr.app.ui.jellyfin.buildHlsPlaySessionId
 import com.mediarr.app.ui.jellyfin.decidePlaybackRecovery
 import com.mediarr.app.ui.jellyfin.evaluateBufferingWatchdog
 import com.mediarr.app.ui.jellyfin.isTransientNetworkError
 import com.mediarr.app.ui.jellyfin.nextLowerBitrate
+import com.mediarr.app.ui.jellyfin.pickMatchingAudioCandidate
 import com.mediarr.app.ui.jellyfin.pickPreferredSubtitleStream
 import com.mediarr.app.ui.jellyfin.resolveEffectiveSidecarSubIndex
 import com.mediarr.app.ui.jellyfin.resolveResumePositionMs
@@ -657,8 +660,71 @@ class PlayerEdgeCasesTest {
                 stopped = true,
             )
             assertTrue(stoppedRes is ApiResult.Success)
+
+            // 5. Stop active HLS transcode encoding sends DELETE /Videos/ActiveEncodings
+            server.enqueue(MockResponse().setResponseCode(204))
+            val stopEncRes = api.stopActiveEncoding(baseUrl, cfg, "sess-low-bw_a6_b4000000_r0")
+            assertTrue(stopEncRes is ApiResult.Success)
+            assertTrue(api.stopActiveEncoding(baseUrl, cfg, null) is ApiResult.Success)
         } finally {
             server.shutdown()
         }
+    }
+
+    @Test
+    fun hlsPlaySessionIdChangesWhenAudioTrackOrBitrateChanges() {
+        val jpnSession = buildHlsPlaySessionId("sess123", "item1", audioStreamIndex = 5, maxBitrate = 8_000_000, reloadNonce = 0)
+        val porSession = buildHlsPlaySessionId("sess123", "item1", audioStreamIndex = 6, maxBitrate = 8_000_000, reloadNonce = 0)
+        val lowBitrateSession = buildHlsPlaySessionId("sess123", "item1", audioStreamIndex = 6, maxBitrate = 4_000_000, reloadNonce = 0)
+        val fallbackPrefix = buildHlsPlaySessionId(null, "item1", audioStreamIndex = null, maxBitrate = 12_000_000, reloadNonce = 1)
+
+        assertTrue(jpnSession != porSession)
+        assertTrue(porSession != lowBitrateSession)
+        assertEquals("sess123_a5_b8000000_r0", jpnSession)
+        assertEquals("sess123_a6_b8000000_r0", porSession)
+        assertEquals("item1_aauto_b12000000_r1", fallbackPrefix)
+    }
+
+    @Test
+    fun picksCorrectDirectPlayAudioCandidateAcrossReorderedMultiChannelAndSingleGroupTracks() {
+        val frierenStreams = listOf(
+            JellyfinMediaStream(index = 5, type = "Audio", language = "jpn", channels = 2),
+            JellyfinMediaStream(index = 6, type = "Audio", language = "por", channels = 2),
+        )
+        // Reordered container tracks: ExoPlayer exposes por at group 0, jpn at group 1
+        val reorderedCandidates = listOf(
+            PlayerAudioTrackCandidate(groupIndex = 0, trackIndex = 0, language = "por", label = "Portuguese", channelCount = 2, supported = true),
+            PlayerAudioTrackCandidate(groupIndex = 1, trackIndex = 0, language = "jpn", label = "Japanese", channelCount = 2, supported = true),
+        )
+        assertEquals(1, pickMatchingAudioCandidate(reorderedCandidates, frierenStreams, selectedAudioIndex = 5)?.groupIndex)
+        assertEquals(0, pickMatchingAudioCandidate(reorderedCandidates, frierenStreams, selectedAudioIndex = 6)?.groupIndex)
+
+        // Single-group multi-track container with unsupported AC3 6ch track
+        val multiStreams = listOf(
+            JellyfinMediaStream(index = 3, type = "Audio", language = "rus", channels = 2),
+            JellyfinMediaStream(index = 4, type = "Audio", language = "eng", channels = 6),
+        )
+        val singleGroupCandidates = listOf(
+            PlayerAudioTrackCandidate(groupIndex = 0, trackIndex = 0, language = "rus", label = "Russian", channelCount = 2, supported = true),
+            PlayerAudioTrackCandidate(groupIndex = 0, trackIndex = 1, language = "eng", label = "English 5.1", channelCount = 6, supported = false),
+        )
+        val pickedEng = pickMatchingAudioCandidate(singleGroupCandidates, multiStreams, selectedAudioIndex = 4)
+        assertEquals(0, pickedEng?.groupIndex)
+        assertEquals(1, pickedEng?.trackIndex)
+        assertFalse(pickedEng?.supported ?: true)
+
+        // Same-language stereo vs 5.1 differentiation
+        val sameLangStreams = listOf(
+            JellyfinMediaStream(index = 1, type = "Audio", language = "eng", channels = 2),
+            JellyfinMediaStream(index = 2, type = "Audio", language = "eng", channels = 6),
+        )
+        val sameLangCandidates = listOf(
+            PlayerAudioTrackCandidate(groupIndex = 0, trackIndex = 0, language = "eng", label = "5.1", channelCount = 6, supported = true),
+            PlayerAudioTrackCandidate(groupIndex = 1, trackIndex = 0, language = "eng", label = "Stereo", channelCount = 2, supported = true),
+        )
+        assertEquals(1, pickMatchingAudioCandidate(sameLangCandidates, sameLangStreams, selectedAudioIndex = 1)?.groupIndex)
+        assertEquals(0, pickMatchingAudioCandidate(sameLangCandidates, sameLangStreams, selectedAudioIndex = 2)?.groupIndex)
+
+        assertNull(pickMatchingAudioCandidate(emptyList(), frierenStreams, selectedAudioIndex = 5))
     }
 }

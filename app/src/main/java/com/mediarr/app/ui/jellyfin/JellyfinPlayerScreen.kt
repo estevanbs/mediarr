@@ -203,6 +203,7 @@ fun JellyfinPlayerScreen(
     var loadedItem by remember(itemId) { mutableStateOf<JellyfinItem?>(null) }
     var mediaSource by remember(itemId) { mutableStateOf<JellyfinMediaSource?>(null) }
     var playSessionId by remember(itemId) { mutableStateOf<String?>(null) }
+    var activeHlsSessionId by remember(itemId) { mutableStateOf<String?>(null) }
     var initialPositionMs by remember(itemId) { mutableLongStateOf(0L) }
     var lastKnownPositionMs by remember(itemId) { mutableLongStateOf(0L) }
     var reloadNonce by remember(itemId) { mutableIntStateOf(0) }
@@ -578,21 +579,44 @@ fun JellyfinPlayerScreen(
                     changed = true
                 }
             } else if (!useTranscode && selectedAudioIndex != null) {
-                val ordinal = audioStreams.indexOfFirst { it.index == selectedAudioIndex }
-                val wantedLang = audioStreams.firstOrNull { it.index == selectedAudioIndex }?.language
-                val chosenAudioGroup = audioGroups.getOrNull(ordinal)
-                    ?: audioGroups.firstOrNull { g ->
-                        (0 until g.length).any { i ->
-                            matchesLanguagePreference(g.getTrackFormat(i).language, wantedLang)
+                val candidates = buildList {
+                    audioGroups.forEachIndexed { gIdx, g ->
+                        for (tIdx in 0 until g.length) {
+                            val fmt = g.getTrackFormat(tIdx)
+                            add(
+                                PlayerAudioTrackCandidate(
+                                    groupIndex = gIdx,
+                                    trackIndex = tIdx,
+                                    language = fmt.language,
+                                    label = fmt.label,
+                                    channelCount = fmt.channelCount,
+                                    supported = g.isTrackSupported(tIdx),
+                                )
+                            )
                         }
                     }
-                if (chosenAudioGroup != null) {
-                    val trackIdx = (0 until chosenAudioGroup.length)
-                        .firstOrNull { chosenAudioGroup.isTrackSupported(it) } ?: 0
-                    if (!chosenAudioGroup.isTrackSelected(trackIdx)) {
+                }
+                val chosen = pickMatchingAudioCandidate(
+                    candidates = candidates,
+                    audioStreams = audioStreams,
+                    selectedAudioIndex = selectedAudioIndex!!,
+                )
+                if (chosen != null) {
+                    if (!chosen.supported) {
+                        Log.w(
+                            "MediarrPlayer",
+                            "Selected Direct Play audio track idx=$selectedAudioIndex unsupported by device; switching to HLS",
+                        )
+                        useTranscode = true
+                        return
+                    }
+                    val chosenAudioGroup = audioGroups[chosen.groupIndex]
+                    val wantedLang = audioStreams.firstOrNull { it.index == selectedAudioIndex }?.language
+                    if (!chosenAudioGroup.isTrackSelected(chosen.trackIndex)) {
                         builder.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                            .setPreferredAudioLanguage(wantedLang)
                             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-                            .addOverride(TrackSelectionOverride(chosenAudioGroup.mediaTrackGroup, trackIdx))
+                            .addOverride(TrackSelectionOverride(chosenAudioGroup.mediaTrackGroup, chosen.trackIndex))
                         changed = true
                     }
                 }
@@ -692,17 +716,44 @@ fun JellyfinPlayerScreen(
             initialPositionMs = initialPositionMs,
         )
         val effectiveBitrate = if (maxBitrate > 0) maxBitrate else DEFAULT_HLS_MAX_BITRATE
+        val previousHlsSession = activeHlsSessionId
         val streamUrl = if (useTranscode) {
+            val hlsSession = buildHlsPlaySessionId(
+                baseSessionId = playSessionId,
+                itemId = itemId,
+                audioStreamIndex = activeHlsAudioIndex,
+                maxBitrate = effectiveBitrate,
+                reloadNonce = reloadNonce,
+            )
+            if (previousHlsSession != null && previousHlsSession != hlsSession) {
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    container.jellyfinApi.stopActiveEncoding(baseUrl, svcConfig, previousHlsSession)
+                }
+            }
+            activeHlsSessionId = hlsSession
+            // Clear any leftover Direct Play audio track overrides so HLS uses the server-selected audio track
+            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                .setPreferredAudioLanguage(null)
+                .build()
             container.jellyfinApi.buildHlsTranscodeUrl(
                 baseUrl = baseUrl,
                 itemId = itemId,
                 mediaSourceId = src.id,
                 token = token,
-                playSessionId = playSessionId,
+                playSessionId = hlsSession,
                 audioStreamIndex = activeHlsAudioIndex,
                 maxBitrate = effectiveBitrate,
             )
         } else {
+            if (previousHlsSession != null) {
+                activeHlsSessionId = null
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    container.jellyfinApi.stopActiveEncoding(baseUrl, svcConfig, previousHlsSession)
+                }
+            }
             container.jellyfinApi.buildDirectStreamUrl(baseUrl, itemId, src.id, token)
         }
 
@@ -1094,6 +1145,7 @@ fun JellyfinPlayerScreen(
             val finalDurMs = exoPlayer.duration.coerceAtLeast(0L)
             val finalTicks = finalPosMs * 10_000L
             val session = playSessionId
+            val hlsSessionToStop = activeHlsSessionId
             exoPlayer.release()
             if (isOfflinePlayback) {
                 if (finalPosMs > 0L) {
@@ -1102,6 +1154,9 @@ fun JellyfinPlayerScreen(
             } else if (baseUrl != null && src != null) {
                 // Use a detached IO scope because the composable's rememberCoroutineScope is already cancelled in onDispose
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    if (!hlsSessionToStop.isNullOrBlank()) {
+                        container.jellyfinApi.stopActiveEncoding(baseUrl, svcConfig, hlsSessionToStop)
+                    }
                     container.jellyfinApi.reportPlaybackProgress(
                         baseUrl = baseUrl,
                         config = svcConfig,
