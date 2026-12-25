@@ -8,13 +8,26 @@
 
 [![Android CI & APK Build](https://github.com/estevanbs/mediarr/actions/workflows/android-ci.yml/badge.svg)](https://github.com/estevanbs/mediarr/actions/workflows/android-ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/estevanbs/mediarr?label=release&color=7B61FF)](https://github.com/estevanbs/mediarr/releases/latest)
+[![Get it on Obtainium](https://img.shields.io/badge/Obtainium-Auto--Updates-7B61FF?logo=android&logoColor=white)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/estevanbs/mediarr)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10B981.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-00B4D8.svg)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.1%20%7C%20Compose%20M3-A855F7.svg)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.5%20%7C%20Compose%20M3-A855F7.svg)](https://kotlinlang.org)
 
-[Download Latest APK](https://github.com/estevanbs/mediarr/releases/latest) · [Supported Services](#supported-services) · [Tailscale Setup](#tailscale-setup) · [Architecture](#architecture) · [Build & Test](#building--testing) · [Contributing](CONTRIBUTING.md)
+[Download Latest APK](https://github.com/estevanbs/mediarr/releases/latest/download/mediarr.apk) · [Screenshots](#screenshots) · [Supported Services](#supported-services) · [Tailscale Setup](#tailscale-setup) · [Build & Test](#building--testing) · [Contributing](CONTRIBUTING.md)
 
 </div>
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="assets/screenshots/home.png" width="18%" alt="Mediarr Home Dashboard" />
+  <img src="assets/screenshots/watch.png" width="18%" alt="Jellyfin Watch Library" />
+  <img src="assets/screenshots/player.png" width="18%" alt="Built-in Media3 ExoPlayer" />
+  <img src="assets/screenshots/arr_bazarr.png" width="18%" alt="Bazarr Providers & *arr Hub" />
+  <img src="assets/screenshots/downloads.png" width="18%" alt="qBittorrent Downloads" />
+</p>
 
 ---
 
@@ -55,9 +68,18 @@ Managing a self-hosted media server from a phone usually means juggling 5–8 di
 
 ## Download & Install
 
-1. Download the latest signed **`mediarr.apk`** from [GitHub Releases](https://github.com/estevanbs/mediarr/releases/latest) (or grab the latest CI artifact from [Actions](https://github.com/estevanbs/mediarr/actions)).
-2. Install the APK on any Android 8.0+ (`API 26+`) device.
-3. Releases are signed with a persistent release keystore in GitHub Actions Secrets so future updates install cleanly in place without uninstalling or losing your settings.
+### Direct APK
+1. Download the latest signed **[`mediarr.apk`](https://github.com/estevanbs/mediarr/releases/latest/download/mediarr.apk)** from [GitHub Releases](https://github.com/estevanbs/mediarr/releases/latest).
+2. Install on any Android 8.0+ (`API 26+`) device.
+3. All releases are signed with a persistent keystore in GitHub Actions so future updates install cleanly in place without losing your configuration.
+
+### Auto-Updates with Obtainium (Recommended)
+1. Install [Obtainium](https://github.com/ImranR98/Obtainium).
+2. Tap **[Add Mediarr to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/estevanbs/mediarr)** (or paste `https://github.com/estevanbs/mediarr`) to track new GitHub Releases automatically.
+
+### Privacy
+- **100% local & zero telemetry** — Mediarr talks directly to your own servers over your Tailscale/LAN connection (plus optional GitHub API checks for app updates).
+- **Sanitized crash reports** — Local crash logs automatically strip Tailscale IPs, URLs, API keys, and tokens before you ever copy or share them.
 
 ---
 
@@ -114,11 +136,11 @@ app/src/main/java/com/mediarr/app/
 ```
 
 ### Tech Stack
-- **Language & UI**: Kotlin 2.1, Jetpack Compose, Material 3, Navigation Compose
-- **Networking & Serialization**: OkHttp 4, Kotlinx Serialization, Coil 2
-- **Video Playback**: AndroidX Media3 ExoPlayer (Direct Play, HLS, OkHttp DataSource)
+- **Language & UI**: Kotlin 2.5, Jetpack Compose (BOM 2026.12), Material 3, Navigation Compose
+- **Networking & Serialization**: OkHttp 5, Kotlinx Serialization, Coil 2
+- **Video Playback**: AndroidX Media3 ExoPlayer 1.6 (Direct Play, HLS, OkHttp DataSource)
 - **Persistence**: Jetpack DataStore Preferences + lightweight JSON disk cache
-- **Quality & CI**: Detekt, Android Lint, JUnit 4 + OkHttp `MockWebServer`, PITest mutation testing (`./gradlew pitestDebug`), GitHub Actions
+- **Quality & CI**: Gradle 9, AGP 9, Detekt, Android Lint, JUnit 4 + OkHttp `MockWebServer`, PITest mutation testing (`./gradlew pitestDebug`), GitHub Actions
 
 ---
 
