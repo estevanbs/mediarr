@@ -10,6 +10,7 @@ import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.SonarrSeries
 import com.mediarr.app.data.api.ApiJson
 import com.mediarr.app.ui.UiStateCache
+import com.mediarr.app.ui.jellyfin.shouldShowPlayerStatusBar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -146,5 +147,13 @@ class FixesRegressionTest {
         assertFalse(healthy.hasRetryWindow)
         assertFalse(throttled.isGood)
         assertTrue(throttled.hasRetryWindow)
+    }
+
+    @Test
+    fun playerStatusBarVisibilityTracksControlsAndLockState() {
+        assertTrue(shouldShowPlayerStatusBar(controlsVisible = true, isScreenLocked = false))
+        assertFalse(shouldShowPlayerStatusBar(controlsVisible = false, isScreenLocked = false))
+        assertFalse(shouldShowPlayerStatusBar(controlsVisible = true, isScreenLocked = true))
+        assertFalse(shouldShowPlayerStatusBar(controlsVisible = false, isScreenLocked = true))
     }
 }

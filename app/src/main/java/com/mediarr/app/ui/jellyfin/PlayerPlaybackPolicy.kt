@@ -379,3 +379,12 @@ fun pickMatchingAudioCandidate(
     // 3. Fallback to ordinal if in bounds, otherwise first available
     return ordinalCandidate ?: candidates.firstOrNull()
 }
+
+/**
+ * The Android top status bar should be visible whenever the player transport HUD
+ * (play/pause/seek icons) is on screen, and hidden during unobstructed playback or lock mode.
+ */
+fun shouldShowPlayerStatusBar(
+    controlsVisible: Boolean,
+    isScreenLocked: Boolean,
+): Boolean = controlsVisible && !isScreenLocked
