@@ -33,8 +33,6 @@ import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,10 +43,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.R
@@ -56,11 +56,14 @@ import com.mediarr.app.core.model.ServiceStatus
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.core.model.TailscaleStatus
 import com.mediarr.app.ui.theme.ErrorRose
-import com.mediarr.app.ui.theme.OutlineSubtle
+import com.mediarr.app.ui.theme.HairlineLight
+import com.mediarr.app.ui.theme.PrimaryVioletSoft
 import com.mediarr.app.ui.theme.SuccessGreen
 import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
 import com.mediarr.app.ui.theme.WarningAmber
+import com.mediarr.app.ui.theme.tabularNums
 
 fun ServiceType.icon(): ImageVector = when (this) {
     ServiceType.JELLYFIN -> Icons.Rounded.PlayCircle
@@ -99,37 +102,80 @@ fun StatusBadge(
     modifier: Modifier = Modifier,
 ) {
     val dotColor = status.color()
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
-        color = dotColor.copy(alpha = 0.14f),
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(dotColor.copy(alpha = 0.14f))
+            .border(1.dp, dotColor.copy(alpha = 0.28f), shape)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            if (status == ServiceStatus.CHECKING) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(8.dp),
-                    strokeWidth = 1.5.dp,
-                    color = dotColor,
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(dotColor),
-                )
-            }
-            Text(
-                text = status.localizedLabel(),
-                style = MaterialTheme.typography.labelSmall,
+        if (status == ServiceStatus.CHECKING) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(8.dp),
+                strokeWidth = 1.5.dp,
                 color = dotColor,
-                maxLines = 1,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
             )
         }
+        Text(
+            text = status.localizedLabel(),
+            style = MaterialTheme.typography.labelSmall,
+            color = dotColor,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Compact inline Tailscale status pill for headers (reclaims above-the-fold vertical space).
+ */
+@Composable
+fun CompactTailscaleChip(
+    status: TailscaleStatus,
+    tailscaleHost: String,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val tint = if (status.isVpnActive) SuccessGreen else WarningAmber
+    val shape = RoundedCornerShape(999.dp)
+    val label = when {
+        status.isTailscaleIpDetected && status.tailscaleIp != null -> status.tailscaleIp
+        status.isVpnActive -> "VPN"
+        tailscaleHost.isNotBlank() -> tailscaleHost
+        else -> "Tailscale"
+    }
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(tint.copy(alpha = 0.12f))
+            .border(1.dp, tint.copy(alpha = 0.30f), shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(tint),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.tabularNums(),
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -141,21 +187,28 @@ fun TailscaleBanner(
     modifier: Modifier = Modifier,
 ) {
     val tint = if (status.isVpnActive) SuccessGreen else WarningAmber
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(SurfaceElevated)
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(tint.copy(alpha = 0.12f), Color.Transparent),
+                ),
+            )
+            .border(1.dp, tint.copy(alpha = 0.30f), shape),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
                     .background(tint.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
@@ -164,7 +217,7 @@ fun TailscaleBanner(
                     imageVector = if (status.isVpnActive) Icons.Rounded.VpnLock else Icons.Rounded.VpnKey,
                     contentDescription = null,
                     tint = tint,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -177,8 +230,8 @@ fun TailscaleBanner(
                 }
                 Text(
                     text = statusTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -188,17 +241,21 @@ fun TailscaleBanner(
                     } else {
                         stringResource(R.string.tailscale_no_host)
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.tabularNums(),
                     color = TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             if (!status.isVpnActive && status.isTailscaleAppInstalled && onOpenTailscale != null) {
-                OutlinedButton(
+                Button(
                     onClick = onOpenTailscale,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     modifier = Modifier.height(34.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = tint.copy(alpha = 0.20f),
+                        contentColor = tint,
+                    ),
                 ) {
                     Text(
                         text = stringResource(R.string.tailscale_connect_button),
@@ -220,23 +277,24 @@ fun ServiceNotConfiguredCard(
     onOpenWebUi: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Card(
+    CinematicCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+        cornerRadius = 22.dp,
+        accentGlow = service.accentColor(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(58.dp)
                     .clip(CircleShape)
-                    .background(service.accentColor().copy(alpha = 0.16f)),
+                    .background(service.accentColor().copy(alpha = 0.16f))
+                    .border(1.dp, service.accentColor().copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -249,20 +307,30 @@ fun ServiceNotConfiguredCard(
             Text(
                 text = stringResource(R.string.configure_service_title, service.displayName),
                 style = MaterialTheme.typography.titleLarge,
+                color = TextPrimary,
+                textAlign = TextAlign.Center,
             )
             Text(
                 text = reason,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary,
+                textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(2.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onOpenSettings) {
+                Button(
+                    onClick = onOpenSettings,
+                    shape = RoundedCornerShape(14.dp),
+                ) {
                     Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.action_open_settings))
                 }
                 if (onOpenWebUi != null) {
-                    OutlinedButton(onClick = onOpenWebUi) {
+                    OutlinedButton(
+                        onClick = onOpenWebUi,
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
                         Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.action_web_ui))
@@ -279,16 +347,17 @@ fun ErrorBanner(
     onRetry: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val shape = RoundedCornerShape(16.dp)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = shape,
         color = ErrorRose.copy(alpha = 0.12f),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ErrorRose.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .border(1.dp, ErrorRose.copy(alpha = 0.32f), shape)
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -301,7 +370,7 @@ fun ErrorBanner(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = TextPrimary,
                 modifier = Modifier.weight(1f),
             )
             if (onRetry != null) {
@@ -312,8 +381,9 @@ fun ErrorBanner(
                     color = ErrorRose,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
+                        .background(ErrorRose.copy(alpha = 0.14f))
                         .clickable(onClick = onRetry)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
         }
@@ -334,18 +404,18 @@ fun SectionHeader(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.titleLarge,
+            color = TextPrimary,
         )
         if (actionLabel != null && onAction != null) {
             Text(
                 text = actionLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge,
+                color = PrimaryVioletSoft,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onAction)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
     }
@@ -358,17 +428,23 @@ fun MetricPill(
     accent: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = SurfaceElevated,
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(SurfaceElevated)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(accent.copy(alpha = 0.08f), Color.Transparent),
+                ),
+            )
+            .border(1.dp, HairlineLight, shape),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
-                .border(1.dp, OutlineSubtle, RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 13.dp, vertical = 11.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
@@ -378,10 +454,10 @@ fun MetricPill(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge.tabularNums(),
                 color = accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -395,14 +471,10 @@ fun WebUiActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    OutlinedButton(
+    GlassIconButton(
+        icon = Icons.Rounded.Language,
+        contentDescription = stringResource(R.string.action_web_ui),
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-        modifier = modifier.height(34.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-    ) {
-        Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(5.dp))
-        Text("Web UI", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
-    }
+        modifier = modifier,
+    )
 }

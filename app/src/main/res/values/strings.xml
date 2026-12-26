@@ -409,4 +409,45 @@
     <string name="jellyfin_search_empty">No titles match your search.</string>
     <string name="jellyfin_library_empty">No items found in this library.</string>
     <string name="seerr_no_results">No movies or TV shows match your search.</string>
+
+    <!-- Rich Detail & Interactive Actions -->
+    <string name="seerr_watch_jellyfin">Watch in Jellyfin</string>
+    <string name="seerr_facts_title">Details</string>
+    <string name="seerr_fact_status">Status</string>
+    <string name="seerr_fact_release">Release Date</string>
+    <string name="seerr_fact_language">Language</string>
+    <string name="seerr_fact_director">Director</string>
+    <string name="seerr_fact_creator">Creator</string>
+    <string name="seerr_fact_studio">Studio</string>
+    <string name="seerr_fact_budget">Budget</string>
+    <string name="seerr_fact_revenue">Box Office</string>
+    <string name="seerr_fact_episodes">Episodes</string>
+    <string name="seerr_fact_votes">%1$s votes</string>
+    <string name="seerr_seasons_title">Seasons</string>
+    <string name="seerr_episodes_count">%1$d episodes</string>
+    <string name="seerr_videos_title">Trailers &amp; Videos</string>
+    <string name="seerr_similar_title">More Like This</string>
+    <string name="seerr_requests_section">Requests</string>
+    <string name="seerr_read_more">Read more</string>
+    <string name="seerr_show_less">Show less</string>
+    <string name="jellyfin_media_details">Media Info</string>
+    <string name="jellyfin_more_like_this">More Like This</string>
+    <string name="jellyfin_director">Director</string>
+    <string name="jellyfin_studio">Studio</string>
+    <string name="jellyfin_file_size">File Size</string>
+    <string name="jellyfin_container">Container</string>
+    <string name="jellyfin_audio_tracks">Audio Tracks</string>
+    <string name="jellyfin_subtitle_tracks">Subtitles</string>
+    <string name="downloads_inspector_title">Transfer Details</string>
+    <string name="downloads_ratio">Share Ratio</string>
+    <string name="downloads_category">Category</string>
+    <string name="downloads_progress_label">Progress</string>
+    <string name="downloads_copy_name">Copy Name</string>
+    <string name="downloads_name_copied">Name copied to clipboard</string>
+    <string name="arr_indexer_details">Indexer Details</string>
+    <string name="arr_search_in_prowlarr">Search Releases</string>
+    <string name="arr_provider_details">Provider Details</string>
+    <string name="arr_release_details">Release Details</string>
+    <string name="arr_queue_details">Queue Item Details</string>
+    <string name="arr_select_subtitle_lang">Search Missing Subtitle</string>
 </resources>

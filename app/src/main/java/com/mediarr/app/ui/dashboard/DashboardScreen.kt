@@ -17,41 +17,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,13 +56,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
@@ -82,24 +75,31 @@ import com.mediarr.app.core.model.ServiceHealth
 import com.mediarr.app.core.model.ServiceStatus
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.core.model.SonarrCalendarEpisode
-import com.mediarr.app.core.model.TailscaleStatus
-import com.mediarr.app.core.model.TransferSummary
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.AppUpdateInfo
 import com.mediarr.app.data.api.formatSpeed
+import com.mediarr.app.ui.components.CinematicCard
+import com.mediarr.app.ui.components.CinematicProgressBar
+import com.mediarr.app.ui.components.CinematicSearchField
+import com.mediarr.app.ui.components.CompactTailscaleChip
+import com.mediarr.app.ui.components.GlassIconButton
 import com.mediarr.app.ui.components.MediarrAsyncImage
 import com.mediarr.app.ui.components.SectionHeader
 import com.mediarr.app.ui.components.StatusBadge
 import com.mediarr.app.ui.components.TailscaleBanner
 import com.mediarr.app.ui.components.accentColor
 import com.mediarr.app.ui.components.icon
+import com.mediarr.app.ui.theme.GlassDark
+import com.mediarr.app.ui.theme.HairlineLight
 import com.mediarr.app.ui.theme.ObsidianBg
-import com.mediarr.app.ui.theme.OutlineSubtle
 import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.PrimaryVioletSoft
 import com.mediarr.app.ui.theme.SecondaryCyan
 import com.mediarr.app.ui.theme.SuccessGreen
 import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
+import com.mediarr.app.ui.theme.tabularNums
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -229,7 +229,6 @@ fun DashboardScreen(
             val sonarrUrl = config.resolveBaseUrl(ServiceType.SONARR)
             val sonarrCfg = config.serviceConfig(ServiceType.SONARR)
 
-            // Fetch health, Continue Watching, Next Up, Airing This Week, and transfer summary in parallel
             coroutineScope {
                 val healthDeferred = async { container.healthChecker.checkAll(config) }
                 val resumeDeferred = async {
@@ -307,48 +306,72 @@ fun DashboardScreen(
         refreshAll(showCheckingBadges = false)
     }
 
+    val openTailscaleApp: () -> Unit = {
+        container.tailscaleMonitor.buildOpenTailscaleIntent()?.let { intent ->
+            runCatching { context.startActivity(intent) }
+        }
+    }
+
     Scaffold(
         containerColor = ObsidianBg,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_mediarr_logo),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(9.dp)),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianBg)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_mediarr_logo),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.dp, HairlineLight, RoundedCornerShape(10.dp)),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                    )
+                    if (tailscaleStatus.isVpnActive) {
+                        CompactTailscaleChip(
+                            status = tailscaleStatus,
+                            tailscaleHost = config.tailscaleHost,
+                            onClick = openTailscaleApp,
+                            modifier = Modifier.padding(top = 2.dp),
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                            Text(
-                                text = stringResource(R.string.app_tagline),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
-                            )
-                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.app_tagline),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                },
-                actions = {
-                    val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
-                    if (config.isConfigured(ServiceType.JELLYFIN) &&
-                        (jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank())
-                    ) {
-                        IconButton(onClick = onOpenRemote) {
-                            Icon(Icons.Rounded.SettingsRemote, contentDescription = "Jellyfin Remote Control")
-                        }
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "Server Settings")
-                    }
-                },
-            )
+                }
+                val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
+                if (config.isConfigured(ServiceType.JELLYFIN) &&
+                    (jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank())
+                ) {
+                    GlassIconButton(
+                        icon = Icons.Rounded.SettingsRemote,
+                        contentDescription = "Jellyfin Remote Control",
+                        onClick = onOpenRemote,
+                    )
+                }
+                GlassIconButton(
+                    icon = Icons.Rounded.Settings,
+                    contentDescription = "Server Settings",
+                    onClick = onOpenSettings,
+                )
+            }
         },
     ) { padding ->
         PullToRefreshBox(
@@ -360,41 +383,53 @@ fun DashboardScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                item {
-                    TailscaleBanner(
-                        status = tailscaleStatus,
-                        tailscaleHost = config.tailscaleHost,
-                        onOpenTailscale = {
-                            container.tailscaleMonitor.buildOpenTailscaleIntent()?.let { intent ->
-                                runCatching { context.startActivity(intent) }
-                            }
-                        },
-                    )
+                if (!tailscaleStatus.isVpnActive) {
+                    item {
+                        TailscaleBanner(
+                            status = tailscaleStatus,
+                            tailscaleHost = config.tailscaleHost,
+                            onOpenTailscale = openTailscaleApp,
+                        )
+                    }
                 }
 
                 val updateInfo = availableUpdate
                 if (updateInfo != null && !updateDismissed) {
                     item {
-                        Card(
+                        CinematicCard(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = PrimaryViolet.copy(alpha = 0.16f)),
+                            cornerRadius = 16.dp,
+                            containerColor = PrimaryViolet.copy(alpha = 0.14f),
+                            borderColor = PrimaryViolet.copy(alpha = 0.36f),
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, PrimaryViolet.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = PrimaryViolet)
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(PrimaryViolet.copy(alpha = 0.22f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.SystemUpdate,
+                                        contentDescription = null,
+                                        tint = PrimaryVioletSoft,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                                 Text(
                                     text = stringResource(R.string.update_available_title, updateInfo.tagName),
                                     style = MaterialTheme.typography.titleSmall,
+                                    color = TextPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(
@@ -405,10 +440,15 @@ fun DashboardScreen(
                                         }
                                     },
                                 ) {
-                                    Text(stringResource(R.string.update_available_action))
+                                    Text(stringResource(R.string.update_available_action), color = PrimaryVioletSoft)
                                 }
                                 IconButton(onClick = { updateDismissed = true }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close), modifier = Modifier.size(16.dp))
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.action_close),
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
                                 }
                             }
                         }
@@ -418,27 +458,22 @@ fun DashboardScreen(
                 if (canSearchJellyfin || canSearchJellyseerr) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
+                            CinematicSearchField(
                                 value = unifiedQuery,
                                 onValueChange = { unifiedQuery = it },
-                                placeholder = { Text(stringResource(R.string.dashboard_search_placeholder)) },
-                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                                trailingIcon = {
+                                placeholder = stringResource(R.string.dashboard_search_placeholder),
+                                onSearch = { scope.launch { runUnifiedSearch(unifiedQuery) } },
+                                trailingAction = {
                                     if (isSearchingUnified) {
-                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    } else if (unifiedQuery.isNotEmpty()) {
-                                        IconButton(onClick = { unifiedQuery = "" }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close))
-                                        }
+                                        CircularProgressIndicator(
+                                            modifier = Modifier
+                                                .padding(end = 10.dp)
+                                                .size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = PrimaryViolet,
+                                        )
                                     }
                                 },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(
-                                    onSearch = { scope.launch { runUnifiedSearch(unifiedQuery) } },
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
                             )
 
                             if (unifiedQuery.trim().length >= 2 && !isSearchingUnified) {
@@ -463,218 +498,228 @@ fun DashboardScreen(
                     }
                 }
 
-            if (config.tailscaleHost.isBlank()) {
-                item {
-                    QuickTailscaleSetupCard(
-                        hostValue = quickHostInput,
-                        onHostChange = { quickHostInput = it },
-                        onApply = {
-                            val trimmed = quickHostInput.trim()
-                            if (trimmed.isNotEmpty()) {
-                                scope.launch {
-                                    container.configRepository.update { it.copy(tailscaleHost = trimmed) }
+                if (config.tailscaleHost.isBlank()) {
+                    item {
+                        QuickTailscaleSetupCard(
+                            hostValue = quickHostInput,
+                            onHostChange = { quickHostInput = it },
+                            onApply = {
+                                val trimmed = quickHostInput.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    scope.launch {
+                                        container.configRepository.update { it.copy(tailscaleHost = trimmed) }
+                                    }
+                                }
+                            },
+                            onFullSettings = onOpenSettings,
+                        )
+                    }
+                }
+
+                if (config.isServiceEnabled(ServiceType.JELLYFIN) && resumeItems.isNotEmpty()) {
+                    item {
+                        val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN).orEmpty()
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionHeader(
+                                title = stringResource(R.string.dashboard_continue_watching),
+                                actionLabel = stringResource(R.string.dashboard_open_jellyfin),
+                                onAction = { onNavigateToService(ServiceType.JELLYFIN) },
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(resumeItems, key = { it.id }) { item ->
+                                    CinematicContinueCard(
+                                        item = item,
+                                        imageUrl = container.jellyfinApi.buildPrimaryImageUrl(jfUrl, item.id, maxWidth = 480),
+                                        onClick = { onPlayJellyfinItem(item.id, item.name) },
+                                    )
                                 }
                             }
-                        },
-                        onFullSettings = onOpenSettings,
+                        }
+                    }
+                }
+
+                if (config.isServiceEnabled(ServiceType.JELLYFIN) && nextUpItems.isNotEmpty()) {
+                    item {
+                        val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN).orEmpty()
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionHeader(
+                                title = stringResource(R.string.jellyfin_next_up),
+                                actionLabel = stringResource(R.string.dashboard_open_jellyfin),
+                                onAction = { onNavigateToService(ServiceType.JELLYFIN) },
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(nextUpItems, key = { "dash_nextup_${it.id}" }) { item ->
+                                    CinematicContinueCard(
+                                        item = item,
+                                        imageUrl = container.jellyfinApi.buildPrimaryImageUrl(jfUrl, item.id, maxWidth = 480),
+                                        onClick = { onPlayJellyfinItem(item.id, item.name) },
+                                        cardWidthDp = 204,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (config.isServiceEnabled(ServiceType.DOWNLOADER) && transferSummary != null) {
+                    item {
+                        val summary = transferSummary!!
+                        CinematicCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 18.dp,
+                            accentGlow = if (summary.activeCount > 0) SuccessGreen else SecondaryCyan,
+                            onClick = { onNavigateToService(ServiceType.DOWNLOADER) },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = summary.clientName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.dashboard_active_total,
+                                            summary.activeCount,
+                                            summary.totalCount,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall.tabularNums(),
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    SpeedBadgePill(
+                                        icon = Icons.Rounded.Download,
+                                        text = formatSpeed(summary.downloadSpeedBps),
+                                        tint = SuccessGreen,
+                                    )
+                                    SpeedBadgePill(
+                                        icon = Icons.Rounded.Upload,
+                                        text = formatSpeed(summary.uploadSpeedBps),
+                                        tint = SecondaryCyan,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (config.isServiceEnabled(ServiceType.SONARR) && upcomingEpisodes.isNotEmpty()) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionHeader(
+                                title = stringResource(R.string.dashboard_airing_week),
+                                actionLabel = ServiceType.SONARR.displayName,
+                                onAction = { onNavigateToService(ServiceType.SONARR) },
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(upcomingEpisodes, key = { "cal_${it.id}" }) { ep ->
+                                    UpcomingEpisodeChipCard(
+                                        episode = ep,
+                                        onClick = { onNavigateToService(ServiceType.SONARR) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    SectionHeader(
+                        title = stringResource(R.string.dashboard_server_stack),
+                        actionLabel = stringResource(R.string.action_configure),
+                        onAction = onOpenSettings,
                     )
                 }
-            }
 
-            if (config.isServiceEnabled(ServiceType.DOWNLOADER) && transferSummary != null) {
-                item {
-                    val summary = transferSummary!!
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onNavigateToService(ServiceType.DOWNLOADER) },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column {
+                val visibleServices = config.enabledServices()
+                if (visibleServices.isEmpty()) {
+                    item {
+                        CinematicCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
                                 Text(
-                                    text = stringResource(R.string.dashboard_client_activity, summary.clientName),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.dashboard_active_total,
-                                        summary.activeCount,
-                                        summary.totalCount,
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = stringResource(R.string.dashboard_no_services_enabled),
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary,
                                 )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Rounded.Download,
-                                        contentDescription = null,
-                                        tint = SuccessGreen,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = formatSpeed(summary.downloadSpeedBps),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = SuccessGreen,
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Rounded.Upload,
-                                        contentDescription = null,
-                                        tint = SecondaryCyan,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = formatSpeed(summary.uploadSpeedBps),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = SecondaryCyan,
-                                    )
+                                Button(onClick = onOpenSettings, shape = RoundedCornerShape(14.dp)) {
+                                    Text(stringResource(R.string.action_open_settings))
                                 }
                             }
                         }
                     }
                 }
-            }
-
-            if (config.isServiceEnabled(ServiceType.JELLYFIN) && resumeItems.isNotEmpty()) {
-                item {
-                    val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN).orEmpty()
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeader(
-                            title = stringResource(R.string.dashboard_continue_watching),
-                            actionLabel = stringResource(R.string.dashboard_open_jellyfin),
-                            onAction = { onNavigateToService(ServiceType.JELLYFIN) },
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(resumeItems, key = { it.id }) { item ->
-                                ContinueWatchingCard(
-                                    item = item,
-                                    imageUrl = container.jellyfinApi.buildPrimaryImageUrl(jfUrl, item.id, maxWidth = 360),
-                                    onClick = { onPlayJellyfinItem(item.id, item.name) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (config.isServiceEnabled(ServiceType.JELLYFIN) && nextUpItems.isNotEmpty()) {
-                item {
-                    val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN).orEmpty()
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeader(
-                            title = stringResource(R.string.jellyfin_next_up),
-                            actionLabel = stringResource(R.string.dashboard_open_jellyfin),
-                            onAction = { onNavigateToService(ServiceType.JELLYFIN) },
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(nextUpItems, key = { "dash_nextup_${it.id}" }) { item ->
-                                ContinueWatchingCard(
-                                    item = item,
-                                    imageUrl = container.jellyfinApi.buildPrimaryImageUrl(jfUrl, item.id, maxWidth = 360),
-                                    onClick = { onPlayJellyfinItem(item.id, item.name) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (config.isServiceEnabled(ServiceType.SONARR) && upcomingEpisodes.isNotEmpty()) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeader(
-                            title = stringResource(R.string.dashboard_airing_week),
-                            actionLabel = ServiceType.SONARR.displayName,
-                            onAction = { onNavigateToService(ServiceType.SONARR) },
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(upcomingEpisodes, key = { "cal_${it.id}" }) { ep ->
-                                UpcomingEpisodeChipCard(
-                                    episode = ep,
-                                    onClick = { onNavigateToService(ServiceType.SONARR) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                SectionHeader(
-                    title = stringResource(R.string.dashboard_server_stack),
-                    actionLabel = stringResource(R.string.action_configure),
-                    onAction = onOpenSettings,
-                )
-            }
-
-            val visibleServices = config.enabledServices()
-            if (visibleServices.isEmpty()) {
-                item {
-                    Card(
+                val serviceRows = visibleServices.chunked(2)
+                items(serviceRows) { rowServices ->
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.dashboard_no_services_enabled),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
+                        for (service in rowServices) {
+                            val health = healthMap[service] ?: ServiceHealth(service)
+                            ServiceDashboardCard(
+                                service = service,
+                                health = health,
+                                resolvedUrl = config.resolveBaseUrl(service),
+                                onClick = { onNavigateToService(service) },
+                                onOpenWebUi = { onOpenWebUi(service) },
+                                modifier = Modifier.weight(1f),
                             )
-                            Button(onClick = onOpenSettings) {
-                                Text(stringResource(R.string.action_open_settings))
-                            }
+                        }
+                        if (rowServices.size == 1) {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }
-            }
-            val serviceRows = visibleServices.chunked(2)
-            items(serviceRows) { rowServices ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    for (service in rowServices) {
-                        val health = healthMap[service] ?: ServiceHealth(service)
-                        ServiceDashboardCard(
-                            service = service,
-                            health = health,
-                            resolvedUrl = config.resolveBaseUrl(service),
-                            onClick = { onNavigateToService(service) },
-                            onOpenWebUi = { onOpenWebUi(service) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (rowServices.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
 
-            item { Spacer(Modifier.height(16.dp)) }
+                item { Spacer(Modifier.height(16.dp)) }
+            }
         }
-        }
+    }
+}
+
+@Composable
+private fun SpeedBadgePill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    tint: Color,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(tint.copy(alpha = 0.12f))
+            .border(1.dp, tint.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.tabularNums(),
+            color = tint,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
@@ -685,21 +730,22 @@ private fun QuickTailscaleSetupCard(
     onApply: () -> Unit,
     onFullSettings: () -> Unit,
 ) {
-    Card(
+    CinematicCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+        cornerRadius = 20.dp,
+        accentGlow = PrimaryViolet,
+        borderColor = PrimaryViolet.copy(alpha = 0.35f),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, PrimaryViolet.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = stringResource(R.string.quick_setup_title),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
+                color = TextPrimary,
             )
             Text(
                 text = stringResource(R.string.quick_setup_desc),
@@ -718,22 +764,25 @@ private fun QuickTailscaleSetupCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Button(
                     onClick = onApply,
                     enabled = hostValue.isNotBlank(),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(stringResource(R.string.quick_setup_save_host))
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color.Transparent,
+                    color = SecondaryCyan.copy(alpha = 0.12f),
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(onClick = onFullSettings)
@@ -760,19 +809,17 @@ private fun ServiceDashboardCard(
     modifier: Modifier = Modifier,
 ) {
     val accent = service.accentColor()
-    Card(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    CinematicCard(
+        modifier = modifier,
+        cornerRadius = 18.dp,
+        accentGlow = accent,
+        onClick = onClick,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -781,9 +828,10 @@ private fun ServiceDashboardCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.16f)),
+                        .background(accent.copy(alpha = 0.16f))
+                        .border(1.dp, accent.copy(alpha = 0.30f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -812,6 +860,7 @@ private fun ServiceDashboardCard(
                 Text(
                     text = service.displayName,
                     style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -835,7 +884,7 @@ private fun ServiceDashboardCard(
                 if (health.latencyMs != null && health.status == ServiceStatus.ONLINE) {
                     Text(
                         text = "${health.latencyMs}ms",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabularNums(),
                         color = TextSecondary,
                     )
                 }
@@ -845,76 +894,94 @@ private fun ServiceDashboardCard(
 }
 
 @Composable
-private fun ContinueWatchingCard(
+private fun CinematicContinueCard(
     item: JellyfinItem,
     imageUrl: String,
     onClick: () -> Unit,
+    cardWidthDp: Int = 228,
 ) {
-    Card(
+    val shape = RoundedCornerShape(18.dp)
+    Box(
         modifier = Modifier
-            .width(180.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .width(cardWidthDp.dp)
+            .height(134.dp)
+            .clip(shape)
+            .background(SurfaceElevated)
+            .border(1.dp, HairlineLight, shape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp)
-                    .background(Color(0xFF1F2937)),
-            ) {
-                MediarrAsyncImage(
-                    model = imageUrl,
-                    contentDescription = item.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.6f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Resume",
-                        tint = Color.White,
-                    )
-                }
-                if (item.playbackProgressFraction > 0f) {
-                    LinearProgressIndicator(
-                        progress = { item.playbackProgressFraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .align(Alignment.BottomCenter),
-                        color = PrimaryViolet,
-                        trackColor = Color.Black.copy(alpha = 0.45f),
-                    )
-                }
+        MediarrAsyncImage(
+            model = imageUrl,
+            contentDescription = item.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Black.copy(alpha = 0.08f),
+                            0.45f to Color.Black.copy(alpha = 0.25f),
+                            1.0f to Color(0xE8090D16),
+                        ),
+                    ),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(10.dp)
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(GlassDark)
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = "Resume",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = item.seriesName ?: item.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val subtitle = if (item.seriesName != null) {
+                "S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} • ${item.name}"
+            } else {
+                item.productionYear?.toString().orEmpty()
             }
-            Column(modifier = Modifier.padding(10.dp)) {
+            if (subtitle.isNotBlank()) {
                 Text(
-                    text = item.seriesName ?: item.name,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = if (item.seriesName != null) {
-                    "S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} • ${item.name}"
-                } else {
-                    item.productionYear?.toString().orEmpty()
-                }
-                Text(
-                    text = subtitle.ifBlank { " " },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            }
+            if (item.playbackProgressFraction > 0f) {
+                Spacer(Modifier.height(4.dp))
+                CinematicProgressBar(
+                    progress = item.playbackProgressFraction,
+                    color = PrimaryViolet,
+                    endColor = SecondaryCyan,
+                    trackColor = Color.White.copy(alpha = 0.22f),
+                    height = 3.5.dp,
                 )
             }
         }
@@ -926,20 +993,17 @@ private fun UpcomingEpisodeChipCard(
     episode: SonarrCalendarEpisode,
     onClick: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier
-            .width(196.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    CinematicCard(
+        modifier = Modifier.width(204.dp),
+        cornerRadius = 16.dp,
+        accentGlow = SecondaryCyan,
+        onClick = onClick,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(13.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -953,13 +1017,14 @@ private fun UpcomingEpisodeChipCard(
                 )
                 Text(
                     text = episode.airDateUtc?.take(10).orEmpty(),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabularNums(),
                     color = SecondaryCyan,
                 )
             }
             Text(
                 text = episode.series?.title ?: episode.title,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -982,16 +1047,14 @@ private fun UnifiedSearchResultsCard(
     onOpenLibraryItem: (String) -> Unit,
     onOpenSeerrItem: (String, Int) -> Unit,
 ) {
-    Card(
+    CinematicCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+        cornerRadius = 18.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
-                .padding(12.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (libraryMatches.isEmpty() && seerrMatches.isEmpty()) {
@@ -1011,7 +1074,7 @@ private fun UnifiedSearchResultsCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { onOpenLibraryItem(item.id) }
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1022,14 +1085,15 @@ private fun UnifiedSearchResultsCard(
                             contentDescription = item.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .width(36.dp)
-                                .height(52.dp)
-                                .clip(RoundedCornerShape(6.dp)),
+                                .width(38.dp)
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(8.dp)),
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = item.name,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1046,13 +1110,13 @@ private fun UnifiedSearchResultsCard(
                 Text(
                     text = stringResource(R.string.dashboard_search_on_jellyseerr),
                     style = MaterialTheme.typography.labelLarge,
-                    color = PrimaryViolet,
+                    color = PrimaryVioletSoft,
                 )
                 seerrMatches.forEach { res ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { onOpenSeerrItem(res.mediaType, res.id) }
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1063,15 +1127,16 @@ private fun UnifiedSearchResultsCard(
                             contentDescription = res.displayTitle,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .width(36.dp)
-                                .height(52.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF1F2937)),
+                                .width(38.dp)
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SurfaceElevated),
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = res.displayTitle,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

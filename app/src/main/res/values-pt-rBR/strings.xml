@@ -409,4 +409,45 @@
     <string name="jellyfin_search_empty">Nenhum título corresponde à sua busca.</string>
     <string name="jellyfin_library_empty">Nenhum item encontrado nesta biblioteca.</string>
     <string name="seerr_no_results">Nenhum filme ou série corresponde à sua busca.</string>
+
+    <!-- Rich Detail & Interactive Actions -->
+    <string name="seerr_watch_jellyfin">Assistir no Jellyfin</string>
+    <string name="seerr_facts_title">Detalhes</string>
+    <string name="seerr_fact_status">Status</string>
+    <string name="seerr_fact_release">Lançamento</string>
+    <string name="seerr_fact_language">Idioma</string>
+    <string name="seerr_fact_director">Direção</string>
+    <string name="seerr_fact_creator">Criação</string>
+    <string name="seerr_fact_studio">Estúdio</string>
+    <string name="seerr_fact_budget">Orçamento</string>
+    <string name="seerr_fact_revenue">Bilheteria</string>
+    <string name="seerr_fact_episodes">Episódios</string>
+    <string name="seerr_fact_votes">%1$s votos</string>
+    <string name="seerr_seasons_title">Temporadas</string>
+    <string name="seerr_episodes_count">%1$d episódios</string>
+    <string name="seerr_videos_title">Trailers e Vídeos</string>
+    <string name="seerr_similar_title">Títulos Similares</string>
+    <string name="seerr_requests_section">Pedidos</string>
+    <string name="seerr_read_more">Ler mais</string>
+    <string name="seerr_show_less">Mostrar menos</string>
+    <string name="jellyfin_media_details">Detalhes da Mídia</string>
+    <string name="jellyfin_more_like_this">Títulos Similares</string>
+    <string name="jellyfin_director">Direção</string>
+    <string name="jellyfin_studio">Estúdio</string>
+    <string name="jellyfin_file_size">Tamanho</string>
+    <string name="jellyfin_container">Formato</string>
+    <string name="jellyfin_audio_tracks">Faixas de Áudio</string>
+    <string name="jellyfin_subtitle_tracks">Legendas</string>
+    <string name="downloads_inspector_title">Detalhes do Download</string>
+    <string name="downloads_ratio">Proporção (Ratio)</string>
+    <string name="downloads_category">Categoria</string>
+    <string name="downloads_progress_label">Progresso</string>
+    <string name="downloads_copy_name">Copiar Nome</string>
+    <string name="downloads_name_copied">Nome copiado para a área de transferência</string>
+    <string name="arr_indexer_details">Detalhes do Indexador</string>
+    <string name="arr_search_in_prowlarr">Buscar Lançamentos</string>
+    <string name="arr_provider_details">Detalhes do Provedor</string>
+    <string name="arr_release_details">Detalhes do Lançamento</string>
+    <string name="arr_queue_details">Detalhes da Fila</string>
+    <string name="arr_select_subtitle_lang">Buscar Legenda Faltante</string>
 </resources>

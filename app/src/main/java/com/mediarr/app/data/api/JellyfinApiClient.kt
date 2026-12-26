@@ -249,6 +249,23 @@ class JellyfinApiClient(
         }
     }
 
+    suspend fun getSimilarItems(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        userId: String,
+        itemId: String,
+        limit: Int = 12,
+    ): ApiResult<List<JellyfinItem>> {
+        val request = Request.Builder()
+            .url("$baseUrl/Items/$itemId/Similar?UserId=$userId&Limit=$limit&Fields=PrimaryImageAspectRatio,Genres")
+            .withJellyfinAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(request) { _, body ->
+            ApiJson.instance.decodeFromString<JellyfinItemsResponse>(body).items
+        }
+    }
+
     suspend fun getSeasons(
         baseUrl: String,
         config: ServiceEndpointConfig,

@@ -22,19 +22,29 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Download
@@ -46,9 +56,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -93,10 +100,11 @@ import com.mediarr.app.ui.jellyfin.JellyfinScreen
 import com.mediarr.app.ui.jellyseerr.JellyseerrDetailScreen
 import com.mediarr.app.ui.jellyseerr.JellyseerrScreen
 import com.mediarr.app.ui.settings.SettingsScreen
+import com.mediarr.app.ui.theme.HairlineLight
 import com.mediarr.app.ui.theme.ObsidianBg
 import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.PrimaryVioletSoft
 import com.mediarr.app.ui.theme.SurfaceDark
-import com.mediarr.app.ui.theme.SurfaceElevated
 import com.mediarr.app.ui.theme.TextSecondary
 import com.mediarr.app.ui.webview.ServiceWebViewScreen
 import com.mediarr.app.worker.StackMonitorWorker
@@ -221,13 +229,25 @@ fun MediarrApp(container: AppContainer) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_mediarr_logo),
-                        contentDescription = null,
+                    Box(
                         modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(16.dp)),
-                    )
+                            .size(96.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(PrimaryViolet.copy(alpha = 0.28f), Color.Transparent),
+                                ),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_mediarr_logo),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(68.dp)
+                                .clip(RoundedCornerShape(18.dp)),
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.app_lock_title),
                         style = MaterialTheme.typography.titleLarge,
@@ -401,33 +421,11 @@ private fun MediarrAppContent(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(containerColor = SurfaceDark) {
-                    visibleTabs.forEach { tab ->
-                        val selected = currentRoute == tab.route
-                        val tabLabel = stringResource(tab.labelRes)
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { navigateTopLevel(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = tabLabel) },
-                            label = {
-                                Text(
-                                    text = tabLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = PrimaryViolet,
-                                selectedTextColor = PrimaryViolet,
-                                indicatorColor = SurfaceElevated,
-                                unselectedIconColor = TextSecondary,
-                                unselectedTextColor = TextSecondary,
-                            ),
-                        )
-                    }
-                }
+                CinematicBottomNavBar(
+                    tabs = visibleTabs,
+                    currentRoute = currentRoute,
+                    onSelectTab = { navigateTopLevel(it.route) },
+                )
             }
         },
     ) { innerPadding ->
@@ -513,6 +511,7 @@ private fun MediarrAppContent(
                         config = config,
                         initialSessionId = sessionId,
                         onBack = { navController.popBackStack() },
+                        onOpenItem = { itemId -> navController.navigate("jellyfin_detail/$itemId") },
                     )
                 }
 
@@ -573,6 +572,9 @@ private fun MediarrAppContent(
                         onOpenDetail = { nextType, nextId ->
                             navController.navigate("jellyseerr_detail/$nextType/$nextId")
                         },
+                        onOpenJellyfinItem = { jfItemId ->
+                            navController.navigate("jellyfin_detail/$jfItemId")
+                        },
                     )
                 }
 
@@ -615,6 +617,94 @@ private fun MediarrAppContent(
                         service = service,
                         config = config,
                         onBack = { navController.popBackStack() },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CinematicBottomNavBar(
+    tabs: List<TopLevelTab>,
+    currentRoute: String?,
+    onSelectTab: (TopLevelTab) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(SurfaceDark.copy(alpha = 0.96f)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(HairlineLight),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { tab ->
+                val selected = currentRoute == tab.route
+                val tabLabel = stringResource(tab.labelRes)
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) PrimaryViolet.copy(alpha = 0.18f) else Color.Transparent,
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    label = "navPillBg",
+                )
+                val pillBorder by animateColorAsState(
+                    targetValue = if (selected) PrimaryViolet.copy(alpha = 0.36f) else Color.Transparent,
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    label = "navPillBorder",
+                )
+                val iconTint by animateColorAsState(
+                    targetValue = if (selected) PrimaryVioletSoft else TextSecondary.copy(alpha = 0.85f),
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    label = "navIconTint",
+                )
+                val labelTint by animateColorAsState(
+                    targetValue = if (selected) PrimaryVioletSoft else TextSecondary.copy(alpha = 0.80f),
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    label = "navLabelTint",
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelectTab(tab) }
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(pillBg)
+                            .border(1.dp, pillBorder, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 16.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tabLabel,
+                            tint = iconTint,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    Text(
+                        text = tabLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = labelTint,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

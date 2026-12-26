@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,8 +67,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,14 +97,21 @@ import com.mediarr.app.core.model.ServiceHealth
 import com.mediarr.app.core.model.ServiceStatus
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
+import com.mediarr.app.ui.components.CinematicCard
+import com.mediarr.app.ui.components.GlassIconButton
+import com.mediarr.app.ui.components.SectionHeader
 import com.mediarr.app.ui.components.StatusBadge
+import com.mediarr.app.ui.components.TonalFilterPill
 import com.mediarr.app.ui.components.accentColor
 import com.mediarr.app.ui.components.icon
 import com.mediarr.app.ui.theme.ObsidianBg
 import com.mediarr.app.ui.theme.OutlineSubtle
+import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.PrimaryVioletSoft
 import com.mediarr.app.ui.theme.SecondaryCyan
 import com.mediarr.app.ui.theme.SuccessGreen
 import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
 import com.mediarr.app.ui.theme.WarningAmber
 import kotlinx.coroutines.launch
@@ -191,21 +198,42 @@ fun SettingsScreen(
         containerColor = ObsidianBg,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                title = { Text(stringResource(R.string.settings_title)) },
-                actions = {
-                    val savedMsg = stringResource(R.string.settings_saved_msg)
-                    TextButton(onClick = { saveConfig(draftConfig, savedMsg) }) {
-                        Text(stringResource(R.string.action_save))
-                    }
-                },
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianBg)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBack,
+                )
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                val savedMsg = stringResource(R.string.settings_saved_msg)
+                Button(
+                    onClick = { saveConfig(draftConfig, savedMsg) },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryViolet.copy(alpha = 0.22f),
+                        contentColor = PrimaryVioletSoft,
+                    ),
+                    modifier = Modifier.height(36.dp),
+                ) {
+                    Text(stringResource(R.string.action_save), style = MaterialTheme.typography.labelLarge)
+                }
+            }
         },
     ) { padding ->
         LazyColumn(
@@ -498,10 +526,10 @@ fun SettingsScreen(
                                 "pt-BR" to stringResource(R.string.settings_language_pt_br),
                             )
                             options.forEach { (tag, label) ->
-                                FilterChip(
+                                TonalFilterPill(
+                                    label = label,
                                     selected = draftConfig.appLanguage == tag,
                                     onClick = { saveConfig(draftConfig.copy(appLanguage = tag)) },
-                                    label = { Text(label, maxLines = 1, softWrap = false) },
                                 )
                             }
                         }
@@ -510,10 +538,9 @@ fun SettingsScreen(
             }
 
             item {
-                Text(
-                    text = stringResource(R.string.settings_services_header),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 4.dp),
+                SectionHeader(
+                    title = stringResource(R.string.settings_services_header),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
 
@@ -943,15 +970,12 @@ private fun ServiceConfigAccordionCard(
     onJellyseerrSignIn: () -> Unit,
 ) {
     val accent = service.accentColor()
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    CinematicCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        accentGlow = if (expanded && svcConfig.enabled) accent else null,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp)),
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1032,8 +1056,10 @@ private fun ServiceConfigAccordionCard(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             DownloadClientType.entries.forEach { clientType ->
-                                FilterChip(
+                                TonalFilterPill(
+                                    label = clientType.displayName,
                                     selected = svcConfig.downloadClientType == clientType,
+                                    accentColor = accent,
                                     onClick = {
                                         val nextPort = if (svcConfig.port == svcConfig.downloadClientType.defaultPort) {
                                             clientType.defaultPort
@@ -1042,7 +1068,6 @@ private fun ServiceConfigAccordionCard(
                                         }
                                         onUpdate(svcConfig.copy(downloadClientType = clientType, port = nextPort))
                                     },
-                                    label = { Text(clientType.displayName, maxLines = 1, softWrap = false) },
                                 )
                             }
                         }

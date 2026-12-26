@@ -16,43 +16,37 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,12 +59,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,21 +75,36 @@ import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.formatBytes
+import com.mediarr.app.data.api.formatTicksDuration
 import com.mediarr.app.data.offline.OfflineDownloadStatus
 import com.mediarr.app.data.offline.OfflineMediaEntry
+import com.mediarr.app.ui.components.CinematicCard
+import com.mediarr.app.ui.components.CinematicEmptyState
+import com.mediarr.app.ui.components.CinematicProgressBar
+import com.mediarr.app.ui.components.CinematicSearchField
 import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.GlassIconButton
+import com.mediarr.app.ui.components.GlassMetaChip
 import com.mediarr.app.ui.components.MediarrAsyncImage
 import com.mediarr.app.ui.components.PosterSkeletonGrid
 import com.mediarr.app.ui.components.SectionHeader
 import com.mediarr.app.ui.components.ServiceNotConfiguredCard
+import com.mediarr.app.ui.components.TonalFilterPill
 import com.mediarr.app.ui.components.directionalTabTransition
+import com.mediarr.app.ui.components.heroObsidianScrim
+import com.mediarr.app.ui.theme.ErrorRose
+import com.mediarr.app.ui.theme.GlassDark
+import com.mediarr.app.ui.theme.HairlineLight
 import com.mediarr.app.ui.theme.ObsidianBg
-import com.mediarr.app.ui.theme.OutlineSubtle
 import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.PrimaryVioletSoft
+import com.mediarr.app.ui.theme.SecondaryCyan
 import com.mediarr.app.ui.theme.SuccessGreen
 import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
 import com.mediarr.app.ui.theme.WarningAmber
+import com.mediarr.app.ui.theme.tabularNums
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -139,7 +148,6 @@ fun JellyfinScreen(
 
     fun cacheKey(libraryId: String?, query: String): String = "${libraryId ?: "latest"}|${query.trim()}"
 
-    // Inline login state if user hasn't signed in yet
     var loginUser by remember(svcConfig.username) { mutableStateOf(svcConfig.username) }
     var loginPass by remember(svcConfig.password) { mutableStateOf(svcConfig.password) }
     var isLoggingIn by remember { mutableStateOf(false) }
@@ -251,7 +259,6 @@ fun JellyfinScreen(
         if (hasAuth) {
             loadContent()
         } else if (svcConfig.userId.isBlank() && (svcConfig.apiKey.isNotBlank() || svcConfig.accessToken.isNotBlank())) {
-            // Auto-resolve userId if the user entered a Jellyfin API key without signing in via password
             when (val usersRes = container.jellyfinApi.getUsers(baseUrl, svcConfig)) {
                 is ApiResult.Success -> {
                     val matched = usersRes.data.firstOrNull {
@@ -271,22 +278,36 @@ fun JellyfinScreen(
     Scaffold(
         containerColor = ObsidianBg,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
-                title = { Text("Jellyfin") },
-                actions = {
-                    if (baseUrl != null) {
-                        if (hasAuth) {
-                            IconButton(onClick = onOpenRemote) {
-                                Icon(Icons.Rounded.SettingsRemote, contentDescription = "Remote control devices")
-                            }
-                        }
-                        IconButton(onClick = onOpenWebUi) {
-                            Icon(Icons.Rounded.Language, contentDescription = "Open Jellyfin Web UI")
-                        }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianBg)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Jellyfin",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (baseUrl != null) {
+                    if (hasAuth) {
+                        GlassIconButton(
+                            icon = Icons.Rounded.SettingsRemote,
+                            contentDescription = "Remote control devices",
+                            onClick = onOpenRemote,
+                        )
                     }
-                },
-            )
+                    GlassIconButton(
+                        icon = Icons.Rounded.Language,
+                        contentDescription = "Open Jellyfin Web UI",
+                        onClick = onOpenWebUi,
+                    )
+                }
+            }
         },
     ) { padding ->
         if (baseUrl == null || !svcConfig.enabled) {
@@ -315,18 +336,22 @@ fun JellyfinScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                    CinematicCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 22.dp,
+                        accentGlow = PrimaryViolet,
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, OutlineSubtle, RoundedCornerShape(18.dp))
-                                .padding(18.dp),
+                                .padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(stringResource(R.string.jellyfin_sign_in_title), style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                stringResource(R.string.jellyfin_sign_in_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = TextPrimary,
+                            )
                             Text(
                                 text = "Connected host: $baseUrl",
                                 style = MaterialTheme.typography.bodySmall,
@@ -340,6 +365,7 @@ fun JellyfinScreen(
                                 onValueChange = { loginUser = it },
                                 label = { Text(stringResource(R.string.settings_username)) },
                                 singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             OutlinedTextField(
@@ -348,6 +374,7 @@ fun JellyfinScreen(
                                 label = { Text(stringResource(R.string.settings_password)) },
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Button(
@@ -372,14 +399,17 @@ fun JellyfinScreen(
                                     }
                                 },
                                 enabled = loginUser.isNotBlank() && !isLoggingIn,
-                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
                             ) {
                                 Text(
                                     if (isLoggingIn) {
                                         stringResource(R.string.jellyfin_signing_in)
                                     } else {
                                         stringResource(R.string.jellyfin_sign_in_button)
-                                    }
+                                    },
                                 )
                             }
                         }
@@ -397,8 +427,8 @@ fun JellyfinScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val keyboardController = LocalSoftwareKeyboardController.current
                 fun submitWatchSearch() {
@@ -414,7 +444,8 @@ fun JellyfinScreen(
                     keyboardController?.hide()
                     loadContent(targetLib, trimmed)
                 }
-                OutlinedTextField(
+
+                CinematicSearchField(
                     value = searchQuery,
                     onValueChange = { next ->
                         searchQuery = next
@@ -423,40 +454,24 @@ fun JellyfinScreen(
                             loadContent(selectedLibraryId, "")
                         }
                     },
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.jellyfin_search_placeholder),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    trailingIcon = {
-                        Row {
-                            if (searchQuery.isNotBlank()) {
-                                IconButton(onClick = {
-                                    searchQuery = ""
-                                    activeQuery = ""
-                                    loadContent(selectedLibraryId, "")
-                                }) {
-                                    Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.action_clear))
-                                }
-                            }
-                            IconButton(onClick = { submitWatchSearch() }) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.action_search))
-                            }
+                    placeholder = stringResource(R.string.jellyfin_search_placeholder),
+                    onSearch = ::submitWatchSearch,
+                    trailingAction = {
+                        IconButton(onClick = ::submitWatchSearch, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(R.string.action_search),
+                                tint = PrimaryVioletSoft,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { submitWatchSearch() }),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
-                        FilterChip(
+                        TonalFilterPill(
+                            label = stringResource(R.string.jellyfin_latest),
                             selected = selectedLibraryId == null,
                             onClick = {
                                 if (selectedLibraryId != null) {
@@ -464,57 +479,49 @@ fun JellyfinScreen(
                                     loadContent(null, activeQuery)
                                 }
                             },
-                            label = { Text(stringResource(R.string.jellyfin_latest)) },
                         )
                     }
                     item {
                         val offlineCount = offlineEntries.count { it.status == OfflineDownloadStatus.COMPLETED }
-                        FilterChip(
+                        TonalFilterPill(
+                            label = stringResource(R.string.offline_tab_label, offlineCount),
                             selected = selectedLibraryId == OFFLINE_TAB_ID,
+                            leadingIcon = Icons.Rounded.OfflinePin,
+                            accentColor = if (offlineCount > 0) SuccessGreen else PrimaryViolet,
                             onClick = { selectedLibraryId = OFFLINE_TAB_ID },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.OfflinePin,
-                                    contentDescription = null,
-                                    tint = if (offlineCount > 0) SuccessGreen else TextSecondary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = { Text(stringResource(R.string.offline_tab_label, offlineCount)) },
                         )
                     }
                     item {
-                        FilterChip(
+                        TonalFilterPill(
+                            label = stringResource(R.string.jellyfin_favorites_tab),
                             selected = selectedLibraryId == FAVORITES_TAB_ID,
+                            leadingIcon = Icons.Rounded.Favorite,
+                            accentColor = ErrorRose,
                             onClick = {
                                 if (selectedLibraryId != FAVORITES_TAB_ID) {
                                     selectedLibraryId = FAVORITES_TAB_ID
                                     loadContent(FAVORITES_TAB_ID, "")
                                 }
                             },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(15.dp))
-                            },
-                            label = { Text(stringResource(R.string.jellyfin_favorites_tab)) },
                         )
                     }
                     item {
-                        FilterChip(
+                        TonalFilterPill(
+                            label = stringResource(R.string.jellyfin_collections_tab),
                             selected = selectedLibraryId == COLLECTIONS_TAB_ID,
+                            leadingIcon = Icons.Rounded.CollectionsBookmark,
+                            accentColor = SecondaryCyan,
                             onClick = {
                                 if (selectedLibraryId != COLLECTIONS_TAB_ID) {
                                     selectedLibraryId = COLLECTIONS_TAB_ID
                                     loadContent(COLLECTIONS_TAB_ID, "")
                                 }
                             },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.CollectionsBookmark, contentDescription = null, modifier = Modifier.size(15.dp))
-                            },
-                            label = { Text(stringResource(R.string.jellyfin_collections_tab)) },
                         )
                     }
                     items(libraries, key = { it.id }) { lib ->
-                        FilterChip(
+                        TonalFilterPill(
+                            label = lib.name,
                             selected = selectedLibraryId == lib.id,
                             onClick = {
                                 if (selectedLibraryId != lib.id) {
@@ -522,7 +529,6 @@ fun JellyfinScreen(
                                     loadContent(lib.id, activeQuery)
                                 }
                             },
-                            label = { Text(lib.name) },
                         )
                     }
                 }
@@ -546,166 +552,212 @@ fun JellyfinScreen(
                     label = "jellyfinLibrarySwitch",
                     modifier = Modifier.fillMaxSize(),
                 ) { currentLibId ->
-                if (currentLibId == OFFLINE_TAB_ID) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        item {
-                            val totalBytes = container.offlineDownloads.totalOfflineBytes()
-                            val freeBytes = container.offlineDownloads.availableStorageBytes()
-                            val hasDeletable = offlineEntries.any { it.status != OfflineDownloadStatus.DOWNLOADING }
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                SectionHeader(
-                                    title = stringResource(R.string.offline_library_header, formatBytes(totalBytes)),
-                                    actionLabel = if (hasDeletable) stringResource(R.string.offline_clear_all) else null,
-                                    onAction = if (hasDeletable) ({ showClearOfflineDialog = true }) else null,
-                                )
-                                if (freeBytes > 0L) {
-                                    val totalSpace = (totalBytes + freeBytes).coerceAtLeast(1L)
-                                    val usedFrac = (totalBytes.toFloat() / totalSpace.toFloat()).coerceIn(0f, 1f)
-                                    Text(
-                                        text = stringResource(
-                                            R.string.offline_storage_summary,
-                                            formatBytes(totalBytes),
-                                            formatBytes(freeBytes),
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary,
-                                    )
-                                    LinearProgressIndicator(
-                                        progress = { usedFrac },
+                    if (currentLibId == OFFLINE_TAB_ID) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            item {
+                                val totalBytes = container.offlineDownloads.totalOfflineBytes()
+                                val freeBytes = container.offlineDownloads.availableStorageBytes()
+                                val hasDeletable = offlineEntries.any { it.status != OfflineDownloadStatus.DOWNLOADING }
+                                CinematicCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cornerRadius = 18.dp,
+                                    accentGlow = SuccessGreen,
+                                ) {
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(5.dp)
-                                            .clip(RoundedCornerShape(3.dp)),
-                                        color = PrimaryViolet,
+                                            .padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        SectionHeader(
+                                            title = stringResource(R.string.offline_library_header, formatBytes(totalBytes)),
+                                            actionLabel = if (hasDeletable) stringResource(R.string.offline_clear_all) else null,
+                                            onAction = if (hasDeletable) ({ showClearOfflineDialog = true }) else null,
+                                        )
+                                        if (freeBytes > 0L) {
+                                            val totalSpace = (totalBytes + freeBytes).coerceAtLeast(1L)
+                                            val usedFrac = (totalBytes.toFloat() / totalSpace.toFloat()).coerceIn(0f, 1f)
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.offline_storage_summary,
+                                                    formatBytes(totalBytes),
+                                                    formatBytes(freeBytes),
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall.tabularNums(),
+                                                color = TextSecondary,
+                                            )
+                                            CinematicProgressBar(
+                                                progress = usedFrac,
+                                                color = PrimaryViolet,
+                                                endColor = SecondaryCyan,
+                                                height = 6.dp,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (offlineEntries.isEmpty()) {
+                                item {
+                                    CinematicEmptyState(
+                                        icon = Icons.Rounded.OfflinePin,
+                                        title = stringResource(R.string.offline_empty_hint),
+                                        accent = SuccessGreen,
+                                    )
+                                }
+                            } else {
+                                items(offlineEntries, key = { "offline_${it.itemId}" }) { entry ->
+                                    OfflineMediaRowCard(
+                                        entry = entry,
+                                        onPlay = { onPlayItem(entry.itemId, entry.title) },
+                                        onDelete = { container.offlineDownloads.cancelOrDelete(entry.itemId) },
                                     )
                                 }
                             }
+                            item { Spacer(Modifier.height(16.dp)) }
                         }
-                        if (offlineEntries.isEmpty()) {
-                            item {
-                                Text(
-                                    text = stringResource(R.string.offline_empty_hint),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
-                                )
-                            }
-                        } else {
-                            items(offlineEntries, key = { "offline_${it.itemId}" }) { entry ->
-                                OfflineMediaRowCard(
-                                    entry = entry,
-                                    onPlay = { onPlayItem(entry.itemId, entry.title) },
-                                    onDelete = { container.offlineDownloads.cancelOrDelete(entry.itemId) },
-                                )
+                    } else {
+                        val tabItems = itemsByKey[cacheKey(currentLibId, activeQuery)]
+                        val heroItem = remember(currentLibId, activeQuery, resumeItems, nextUpItems, tabItems) {
+                            if (currentLibId == null && activeQuery.isBlank()) {
+                                resumeItems.firstOrNull() ?: nextUpItems.firstOrNull() ?: tabItems?.firstOrNull()
+                            } else {
+                                null
                             }
                         }
-                        item { Spacer(Modifier.height(16.dp)) }
-                    }
-                } else {
-                    val tabItems = itemsByKey[cacheKey(currentLibId, activeQuery)]
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        if (errorMessage != null) {
-                            item {
-                                ErrorBanner(message = errorMessage!!, onRetry = { loadContent(currentLibId, activeQuery) })
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                        ) {
+                            if (errorMessage != null) {
+                                item {
+                                    ErrorBanner(message = errorMessage!!, onRetry = { loadContent(currentLibId, activeQuery) })
+                                }
                             }
-                        }
 
-                        if (resumeItems.isNotEmpty() && currentLibId == null && activeQuery.isBlank()) {
-                            item {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SectionHeader(title = stringResource(R.string.dashboard_continue_watching))
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        items(resumeItems, key = { "resume_${it.id}" }) { item ->
-                                            ResumeRowItem(
-                                                item = item,
-                                                imageUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 360),
-                                                onPlay = { onPlayItem(item.id, item.name) },
-                                            )
+                            if (heroItem != null) {
+                                item {
+                                    val heroImage = if (heroItem.backdropImageTags.isNotEmpty()) {
+                                        container.jellyfinApi.buildBackdropImageUrl(baseUrl, heroItem.id, 960)
+                                    } else {
+                                        container.jellyfinApi.buildPrimaryImageUrl(baseUrl, heroItem.id, 720)
+                                    }
+                                    WatchHeroCard(
+                                        item = heroItem,
+                                        imageUrl = heroImage,
+                                        isResume = heroItem.playbackProgressFraction > 0f,
+                                        onPlay = {
+                                            if (heroItem.isPlayable) {
+                                                onPlayItem(heroItem.id, heroItem.name)
+                                            } else {
+                                                onOpenItem(heroItem.id)
+                                            }
+                                        },
+                                        onOpenDetails = { onOpenItem(heroItem.seriesId ?: heroItem.id) },
+                                    )
+                                }
+                            }
+
+                            val railResume = if (heroItem != null && resumeItems.firstOrNull()?.id == heroItem.id && resumeItems.size > 1) {
+                                resumeItems.drop(1)
+                            } else if (heroItem != null && resumeItems.firstOrNull()?.id == heroItem.id) {
+                                emptyList()
+                            } else {
+                                resumeItems
+                            }
+
+                            if (railResume.isNotEmpty() && currentLibId == null && activeQuery.isBlank()) {
+                                item {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        SectionHeader(title = stringResource(R.string.dashboard_continue_watching))
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            items(railResume, key = { "resume_${it.id}" }) { item ->
+                                                ResumeRowItem(
+                                                    item = item,
+                                                    imageUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 480),
+                                                    onPlay = { onPlayItem(item.id, item.name) },
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        if (nextUpItems.isNotEmpty() && currentLibId == null && activeQuery.isBlank()) {
-                            item {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SectionHeader(title = stringResource(R.string.jellyfin_next_up))
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        items(nextUpItems, key = { "nextup_${it.id}" }) { item ->
-                                            ResumeRowItem(
-                                                item = item,
-                                                imageUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 360),
-                                                onPlay = { onPlayItem(item.id, item.name) },
-                                            )
+                            if (nextUpItems.isNotEmpty() && currentLibId == null && activeQuery.isBlank()) {
+                                item {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        SectionHeader(title = stringResource(R.string.jellyfin_next_up))
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            items(nextUpItems, key = { "nextup_${it.id}" }) { item ->
+                                                ResumeRowItem(
+                                                    item = item,
+                                                    imageUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 480),
+                                                    onPlay = { onPlayItem(item.id, item.name) },
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        item {
-                            val sectionTitle = when {
-                                activeQuery.isNotBlank() -> stringResource(R.string.jellyfin_search_results)
-                                currentLibId == FAVORITES_TAB_ID -> stringResource(R.string.jellyfin_favorites_tab)
-                                currentLibId == COLLECTIONS_TAB_ID -> stringResource(R.string.jellyfin_collections_tab)
-                                currentLibId != null -> libraries.firstOrNull { it.id == currentLibId }?.name ?: "Library"
-                                else -> stringResource(R.string.jellyfin_recently_added)
-                            }
-                            SectionHeader(title = sectionTitle)
-                        }
-
-                        if (tabItems == null) {
                             item {
-                                PosterSkeletonGrid(rows = 3, columns = 3)
-                            }
-                        } else if (tabItems.isEmpty()) {
-                            item {
-                                val emptyRes = when {
-                                    activeQuery.isNotBlank() -> R.string.jellyfin_search_empty
-                                    currentLibId == FAVORITES_TAB_ID -> R.string.jellyfin_favorites_empty
-                                    currentLibId == COLLECTIONS_TAB_ID -> R.string.jellyfin_collections_empty
-                                    else -> R.string.jellyfin_library_empty
+                                val sectionTitle = when {
+                                    activeQuery.isNotBlank() -> stringResource(R.string.jellyfin_search_results)
+                                    currentLibId == FAVORITES_TAB_ID -> stringResource(R.string.jellyfin_favorites_tab)
+                                    currentLibId == COLLECTIONS_TAB_ID -> stringResource(R.string.jellyfin_collections_tab)
+                                    currentLibId != null -> libraries.firstOrNull { it.id == currentLibId }?.name ?: "Library"
+                                    else -> stringResource(R.string.jellyfin_recently_added)
                                 }
-                                Text(
-                                    text = stringResource(emptyRes),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
-                                )
+                                SectionHeader(title = sectionTitle)
                             }
-                        } else {
-                            val rows = tabItems.chunked(3)
-                            items(rows) { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    for (item in rowItems) {
-                                        JellyfinPosterTile(
-                                            item = item,
-                                            posterUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 320),
-                                            onClick = { onOpenItem(item.id) },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                    repeat(3 - rowItems.size) {
-                                        Spacer(Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
 
-                        item { Spacer(Modifier.height(16.dp)) }
+                            if (tabItems == null) {
+                                item {
+                                    PosterSkeletonGrid(rows = 3, columns = 3)
+                                }
+                            } else if (tabItems.isEmpty()) {
+                                item {
+                                    val emptyRes = when {
+                                        activeQuery.isNotBlank() -> R.string.jellyfin_search_empty
+                                        currentLibId == FAVORITES_TAB_ID -> R.string.jellyfin_favorites_empty
+                                        currentLibId == COLLECTIONS_TAB_ID -> R.string.jellyfin_collections_empty
+                                        else -> R.string.jellyfin_library_empty
+                                    }
+                                    CinematicEmptyState(
+                                        icon = Icons.Rounded.Movie,
+                                        title = stringResource(emptyRes),
+                                    )
+                                }
+                            } else {
+                                val rows = tabItems.chunked(3)
+                                items(rows) { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        for (item in rowItems) {
+                                            JellyfinPosterTile(
+                                                item = item,
+                                                posterUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 340),
+                                                onClick = { onOpenItem(item.id) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                        repeat(3 - rowItems.size) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+
+                            item { Spacer(Modifier.height(16.dp)) }
+                        }
                     }
                 }
-            }
             }
         }
     }
@@ -735,32 +787,170 @@ fun JellyfinScreen(
 }
 
 @Composable
+private fun WatchHeroCard(
+    item: JellyfinItem,
+    imageUrl: String,
+    isResume: Boolean,
+    onPlay: () -> Unit,
+    onOpenDetails: () -> Unit,
+) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(216.dp)
+            .clip(shape)
+            .background(SurfaceElevated)
+            .border(1.dp, HairlineLight, shape)
+            .clickable(onClick = onPlay),
+    ) {
+        MediarrAsyncImage(
+            model = imageUrl,
+            contentDescription = item.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(heroObsidianScrim()),
+        )
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassMetaChip(
+                text = if (isResume) {
+                    stringResource(R.string.dashboard_continue_watching)
+                } else {
+                    stringResource(R.string.jellyfin_latest)
+                },
+                tint = PrimaryVioletSoft,
+            )
+            item.communityRating?.takeIf { it > 0.0 }?.let { rating ->
+                GlassMetaChip(
+                    text = String.format(Locale.US, "%.1f", rating),
+                    icon = Icons.Rounded.Star,
+                    tint = WarningAmber,
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = item.seriesName ?: item.name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val metaParts = buildList {
+                    if (item.seriesName != null) {
+                        add("S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} • ${item.name}")
+                    } else {
+                        item.productionYear?.let { add(it.toString()) }
+                        val rt = formatTicksDuration(item.runTimeTicks)
+                        if (rt.isNotBlank()) add(rt)
+                    }
+                }
+                if (metaParts.isNotEmpty()) {
+                    Text(
+                        text = metaParts.joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (item.playbackProgressFraction > 0f) {
+                CinematicProgressBar(
+                    progress = item.playbackProgressFraction,
+                    color = PrimaryViolet,
+                    endColor = SecondaryCyan,
+                    trackColor = Color.White.copy(alpha = 0.22f),
+                    height = 4.dp,
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val resumeTicks = item.userData?.playbackPositionTicks ?: 0L
+                val ctaLabel = if (isResume && resumeTicks > 300_000_000L) {
+                    stringResource(R.string.jellyfin_resume, formatTicksDuration(resumeTicks))
+                } else {
+                    stringResource(R.string.jellyfin_play_now)
+                }
+                Button(
+                    onClick = onPlay,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryViolet,
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier.height(40.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = ctaLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                GlassIconButton(
+                    icon = Icons.Rounded.Info,
+                    contentDescription = stringResource(R.string.jellyfin_details),
+                    onClick = onOpenDetails,
+                    containerColor = GlassDark,
+                    size = 40.dp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun OfflineMediaRowCard(
     entry: OfflineMediaEntry,
     onPlay: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val isReady = entry.status == OfflineDownloadStatus.COMPLETED
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = isReady, onClick = onPlay),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    CinematicCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        onClick = if (isReady) onPlay else null,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
-                .padding(10.dp),
+                .padding(11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .width(62.dp)
                     .height(92.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF1F2937)),
             ) {
                 val posterFile = entry.localPosterPath?.let { File(it) }?.takeIf { it.exists() }
@@ -778,7 +968,7 @@ private fun OfflineMediaRowCard(
                             .align(Alignment.Center)
                             .size(30.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.6f)),
+                            .background(GlassDark),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -787,15 +977,27 @@ private fun OfflineMediaRowCard(
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    entry.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (entry.subtitle.isNotBlank()) {
-                    Text(entry.subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        entry.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 when (entry.status) {
                     OfflineDownloadStatus.COMPLETED -> {
                         Text(
                             text = stringResource(R.string.offline_saved_size, formatBytes(entry.totalBytes)),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.tabularNums(),
                             color = SuccessGreen,
                         )
                     }
@@ -813,13 +1015,14 @@ private fun OfflineMediaRowCard(
                         }
                         Text(
                             text = dlLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PrimaryViolet,
+                            style = MaterialTheme.typography.labelSmall.tabularNums(),
+                            color = PrimaryVioletSoft,
                         )
-                        LinearProgressIndicator(
-                            progress = { entry.progress },
-                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                        CinematicProgressBar(
+                            progress = entry.progress,
                             color = PrimaryViolet,
+                            endColor = SecondaryCyan,
+                            height = 4.dp,
                         )
                     }
                     OfflineDownloadStatus.FAILED -> {
@@ -838,7 +1041,7 @@ private fun OfflineMediaRowCard(
                 Icon(
                     imageVector = if (isDownloading) Icons.Rounded.Close else Icons.Rounded.Delete,
                     contentDescription = stringResource(
-                        if (isDownloading) R.string.action_cancel else R.string.action_remove
+                        if (isDownloading) R.string.action_cancel else R.string.action_remove,
                     ),
                     tint = TextSecondary,
                 )
@@ -853,67 +1056,83 @@ private fun ResumeRowItem(
     imageUrl: String,
     onPlay: () -> Unit,
 ) {
-    Card(
+    val shape = RoundedCornerShape(16.dp)
+    Box(
         modifier = Modifier
-            .width(176.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .width(204.dp)
+            .height(120.dp)
+            .clip(shape)
+            .background(SurfaceElevated)
+            .border(1.dp, HairlineLight, shape)
             .clickable(onClick = onPlay),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(100.dp)
-                    .background(Color(0xFF1F2937)),
-            ) {
-                MediarrAsyncImage(
-                    model = imageUrl,
-                    contentDescription = item.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.6f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White)
-                }
-                if (item.playbackProgressFraction > 0f) {
-                    LinearProgressIndicator(
-                        progress = { item.playbackProgressFraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .align(Alignment.BottomCenter),
-                        color = PrimaryViolet,
-                        trackColor = Color.Black.copy(alpha = 0.45f),
-                    )
-                }
+        MediarrAsyncImage(
+            model = imageUrl,
+            contentDescription = item.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Black.copy(alpha = 0.08f),
+                            0.45f to Color.Black.copy(alpha = 0.25f),
+                            1.0f to Color(0xE8090D16),
+                        ),
+                    ),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(GlassDark)
+                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 10.dp, bottom = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = item.seriesName ?: item.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val subtitle = if (item.seriesName != null) {
+                "S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} • ${item.name}"
+            } else {
+                item.productionYear?.toString().orEmpty()
             }
-            Column(modifier = Modifier.padding(8.dp)) {
+            if (subtitle.isNotBlank()) {
                 Text(
-                    text = item.seriesName ?: item.name,
-                    style = MaterialTheme.typography.labelMedium,
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = if (item.seriesName != null) {
-                    "S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} ${item.name}"
-                } else {
-                    item.productionYear?.toString().orEmpty()
-                }
-                Text(
-                    text = subtitle.ifBlank { " " },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            }
+            if (item.playbackProgressFraction > 0f) {
+                Spacer(Modifier.height(3.dp))
+                CinematicProgressBar(
+                    progress = item.playbackProgressFraction,
+                    color = PrimaryViolet,
+                    endColor = SecondaryCyan,
+                    trackColor = Color.White.copy(alpha = 0.22f),
+                    height = 3.dp,
                 )
             }
         }
@@ -928,16 +1147,17 @@ private fun JellyfinPosterTile(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = modifier.clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        val posterShape = RoundedCornerShape(14.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(SurfaceElevated),
+                .clip(posterShape)
+                .background(SurfaceElevated)
+                .border(1.dp, HairlineLight, posterShape),
         ) {
             MediarrAsyncImage(
                 model = posterUrl,
@@ -947,43 +1167,55 @@ private fun JellyfinPosterTile(
             )
             val rating = item.communityRating
             if (rating != null && rating > 0.0) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = Color.Black.copy(alpha = 0.72f),
+                GlassMetaChip(
+                    text = String.format(Locale.US, "%.1f", rating),
+                    icon = Icons.Rounded.Star,
+                    tint = WarningAmber,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(5.dp),
+                        .padding(6.dp),
+                )
+            }
+            if (item.userData?.played == true) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(GlassDark),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Star,
-                            contentDescription = null,
-                            tint = WarningAmber,
-                            modifier = Modifier.size(11.dp),
-                        )
-                        Spacer(Modifier.width(2.dp))
-                        Text(
-                            text = String.format(Locale.US, "%.1f", rating),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = SuccessGreen,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
+            }
+            if (item.playbackProgressFraction > 0f) {
+                CinematicProgressBar(
+                    progress = item.playbackProgressFraction,
+                    color = PrimaryViolet,
+                    endColor = SecondaryCyan,
+                    trackColor = Color.Black.copy(alpha = 0.45f),
+                    height = 3.dp,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
         }
         Text(
             text = item.name,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+            color = TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         item.productionYear?.let { year ->
             Text(
                 text = year.toString(),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall.tabularNums(),
                 color = TextSecondary,
             )
         }
