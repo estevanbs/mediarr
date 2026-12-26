@@ -1,5 +1,6 @@
 package com.mediarr.app.data.api
 
+import com.mediarr.app.BuildConfig
 import com.mediarr.app.core.model.JellyfinAuthRequest
 import com.mediarr.app.core.model.JellyfinAuthResponse
 import com.mediarr.app.core.model.JellyfinItem
@@ -24,7 +25,7 @@ class JellyfinApiClient(
 ) {
 
     fun buildAuthHeader(token: String? = null): String {
-        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"1.7.8\""
+        val base = "MediaBrowser Client=\"Mediarr\", Device=\"Android\", DeviceId=\"$deviceId\", Version=\"${BuildConfig.VERSION_NAME}\""
         return if (!token.isNullOrBlank()) "$base, Token=\"$token\"" else base
     }
 

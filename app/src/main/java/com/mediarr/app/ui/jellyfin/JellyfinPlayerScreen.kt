@@ -207,10 +207,11 @@ fun JellyfinPlayerScreen(
     onOpenNextEpisode: ((nextItemId: String, nextTitle: String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
     val resources = LocalResources.current
     val activity = remember(context) { context.findActivity() }
-    val audioManager = remember(context) {
-        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    val audioManager = remember(appContext) {
+        appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
     val scope = rememberCoroutineScope()
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
@@ -442,7 +443,7 @@ fun JellyfinPlayerScreen(
         }
     }
 
-    val exoPlayer = remember(context, token) {
+    val exoPlayer = remember(appContext, token) {
         val playerHttpClient = container.currentHttpClient()
             .newBuilder()
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -453,8 +454,8 @@ fun JellyfinPlayerScreen(
             .setDefaultRequestProperties(
                 mapOf("Authorization" to container.jellyfinApi.buildAuthHeader(token))
             )
-        val dataSourceFactory = DefaultDataSource.Factory(context, okHttpFactory)
-        val renderersFactory = DefaultRenderersFactory(context)
+        val dataSourceFactory = DefaultDataSource.Factory(appContext, okHttpFactory)
+        val renderersFactory = DefaultRenderersFactory(appContext)
             .setEnableDecoderFallback(true)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
@@ -469,7 +470,7 @@ fun JellyfinPlayerScreen(
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
-        ExoPlayer.Builder(context, renderersFactory)
+        ExoPlayer.Builder(appContext, renderersFactory)
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
@@ -678,6 +679,13 @@ fun JellyfinPlayerScreen(
                     audioStreams = audioStreams,
                     selectedAudioIndex = selectedAudioIndex!!,
                 )
+                Log.i(
+                    "MediarrPlayer",
+                    "AudioSelect selectedIdx=$selectedAudioIndex streams=${audioStreams.map { "${it.index}:${it.language}:${it.codec}" }} " +
+                        "exoGroups=${candidates.map { "g${it.groupIndex}t${it.trackIndex}:${it.language}:ch${it.channelCount}:sup=${it.supported}" }} " +
+                        "chosen=${chosen?.let { "g${it.groupIndex}t${it.trackIndex}:${it.language}" }} " +
+                        "activeAudio=${exoPlayer.audioFormat?.language}",
+                )
                 if (chosen != null) {
                     if (!chosen.supported) {
                         Log.w(
@@ -779,8 +787,8 @@ fun JellyfinPlayerScreen(
 
     val latestApplyState = rememberUpdatedState(::applyTrackSelections)
 
-    // Attach online media item whenever source, mode (direct vs HLS), bitrate, sidecar sub, HLS audio, or retry changes
-    LaunchedEffect(mediaSource, useTranscode, maxBitrate, activeSidecarSubIndex, activeHlsAudioIndex, reloadNonce) {
+    // Attach online media item whenever player, source, mode (direct vs HLS), bitrate, sidecar sub, HLS audio, or retry changes
+    LaunchedEffect(exoPlayer, mediaSource, useTranscode, maxBitrate, activeSidecarSubIndex, activeHlsAudioIndex, reloadNonce) {
         if (isOfflinePlayback) return@LaunchedEffect
         val src = mediaSource ?: return@LaunchedEffect
         if (baseUrl == null) return@LaunchedEffect
@@ -830,6 +838,14 @@ fun JellyfinPlayerScreen(
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     container.jellyfinApi.stopActiveEncoding(baseUrl, svcConfig, previousHlsSession)
                 }
+            }
+            val initialAudioLang = audioStreams.firstOrNull { it.index == selectedAudioIndex }?.language
+            if (!initialAudioLang.isNullOrBlank()) {
+                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                    .buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                    .setPreferredAudioLanguage(initialAudioLang)
+                    .build()
             }
             container.jellyfinApi.buildDirectStreamUrl(baseUrl, itemId, src.id, token)
         }
@@ -881,7 +897,7 @@ fun JellyfinPlayerScreen(
     }
 
     // Re-apply track overrides immediately when audio/subtitle selection changes without reloading media
-    LaunchedEffect(selectedAudioIndex, selectedOfflineAudioIdx, selectedSubtitleIndex, selectedOfflineSubIdx) {
+    LaunchedEffect(exoPlayer, selectedAudioIndex, selectedOfflineAudioIdx, selectedSubtitleIndex, selectedOfflineSubIdx) {
         applyTrackSelections(exoPlayer.currentTracks)
     }
 
@@ -1210,7 +1226,7 @@ fun JellyfinPlayerScreen(
         }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(exoPlayer) {
         onDispose {
             retryJob?.cancel()
             val src = mediaSource

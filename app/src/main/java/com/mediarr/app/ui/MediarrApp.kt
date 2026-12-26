@@ -66,6 +66,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,18 +145,25 @@ private fun LocalizedApp(
             setLocales(LocaleList(effectiveLocale))
         }
     }
-    val effectiveContext = remember(baseContext, effectiveConfig, useCustomLocale) {
+    val localizedContext = remember(baseContext, effectiveConfig, useCustomLocale) {
         Locale.setDefault(effectiveLocale)
         @Suppress("DEPRECATION")
         baseContext.resources.updateConfiguration(effectiveConfig, baseContext.resources.displayMetrics)
         if (!useCustomLocale) {
             baseContext
         } else {
-            val localized = baseContext.createConfigurationContext(effectiveConfig)
-            // Preserve baseContext chain so Activity lookup (immersive mode, rotate, PiP) keeps working
+            baseContext.createConfigurationContext(effectiveConfig)
+        }
+    }
+    val latestLocalizedContext = rememberUpdatedState(localizedContext)
+    val effectiveContext = remember(baseContext, useCustomLocale) {
+        if (!useCustomLocale) {
+            baseContext
+        } else {
+            // Stable ContextWrapper identity across orientation/insets changes so remember(context) never resets
             object : ContextWrapper(baseContext) {
-                override fun getResources(): Resources = localized.resources
-                override fun getAssets(): AssetManager = localized.assets
+                override fun getResources(): Resources = latestLocalizedContext.value.resources
+                override fun getAssets(): AssetManager = latestLocalizedContext.value.assets
             }
         }
     }
