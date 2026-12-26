@@ -10,6 +10,11 @@ import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.SonarrSeries
 import com.mediarr.app.data.api.ApiJson
 import com.mediarr.app.ui.UiStateCache
+import com.mediarr.app.ui.jellyfin.PLAYER_BUTTON_FORWARD_MS
+import com.mediarr.app.ui.jellyfin.PLAYER_BUTTON_REWIND_MS
+import com.mediarr.app.ui.jellyfin.PLAYER_DOUBLE_TAP_SEEK_MS
+import com.mediarr.app.ui.jellyfin.computeRelativeSeekTargetMs
+import com.mediarr.app.ui.jellyfin.resolveInitialBrightness
 import com.mediarr.app.ui.jellyfin.shouldShowPlayerStatusBar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -155,5 +160,23 @@ class FixesRegressionTest {
         assertFalse(shouldShowPlayerStatusBar(controlsVisible = false, isScreenLocked = false))
         assertFalse(shouldShowPlayerStatusBar(controlsVisible = true, isScreenLocked = true))
         assertFalse(shouldShowPlayerStatusBar(controlsVisible = false, isScreenLocked = true))
+    }
+
+    @Test
+    fun playerRelativeSeekAndBrightnessHelpersBehaveCorrectly() {
+        assertEquals(10_000L, PLAYER_DOUBLE_TAP_SEEK_MS)
+        assertEquals(-5_000L, PLAYER_BUTTON_REWIND_MS)
+        assertEquals(15_000L, PLAYER_BUTTON_FORWARD_MS)
+
+        assertEquals(25_000L, computeRelativeSeekTargetMs(10_000L, 15_000L, 60_000L))
+        assertEquals(0L, computeRelativeSeekTargetMs(3_000L, -5_000L, 60_000L))
+        assertEquals(60_000L, computeRelativeSeekTargetMs(55_000L, 15_000L, 60_000L))
+        // When duration is unknown (0 or C.TIME_UNSET), forward seek must not clamp to 0
+        assertEquals(20_000L, computeRelativeSeekTargetMs(10_000L, 10_000L, 0L))
+        assertEquals(0L, computeRelativeSeekTargetMs(2_000L, -10_000L, 0L))
+
+        assertEquals(0.75f, resolveInitialBrightness(windowBrightness = 0.75f, systemBrightness255 = 50), 0.001f)
+        assertEquals(128f / 255f, resolveInitialBrightness(windowBrightness = -1f, systemBrightness255 = 128), 0.001f)
+        assertEquals(0.05f, resolveInitialBrightness(windowBrightness = -1f, systemBrightness255 = 0), 0.001f)
     }
 }

@@ -8,13 +8,19 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.provider.Settings
 import android.util.Log
 import android.util.Rational
+import android.util.TypedValue
+import android.view.View
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,7 +44,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -92,8 +97,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -131,6 +144,8 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -297,6 +312,13 @@ fun JellyfinPlayerScreen(
     var isScrubbing by remember(itemId) { mutableStateOf(false) }
     var scrubTargetMs by remember(itemId) { mutableLongStateOf(0L) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    var subtitleOverlayRef by remember { mutableStateOf<SubtitleView?>(null) }
+    var activeCues by remember(itemId) { mutableStateOf<List<Cue>>(emptyList()) }
+    var playerBrightness by remember { mutableStateOf<Float?>(null) }
+    val initialScreenBrightness = remember(activity) {
+        activity?.window?.attributes?.screenBrightness
+            ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    }
     var nextEpisode by remember(itemId) { mutableStateOf<JellyfinItem?>(null) }
     var isEnded by remember(itemId) { mutableStateOf(false) }
     var isLoading by remember(itemId) { mutableStateOf(true) }
@@ -369,8 +391,8 @@ fun JellyfinPlayerScreen(
         }
     }
 
-    LaunchedEffect(playerViewRef, subtitleSizeScale, subtitleStyle) {
-        val subView = playerViewRef?.subtitleView ?: return@LaunchedEffect
+    LaunchedEffect(subtitleOverlayRef, subtitleSizeScale, subtitleStyle) {
+        val subView = subtitleOverlayRef ?: return@LaunchedEffect
         val captionStyle = if (subtitleStyle == SUBTITLE_STYLE_OUTLINE) {
             CaptionStyleCompat(
                 android.graphics.Color.WHITE,
@@ -391,8 +413,10 @@ fun JellyfinPlayerScreen(
             )
         }
         subView.setApplyEmbeddedStyles(false)
+        subView.setApplyEmbeddedFontSizes(false)
         subView.setStyle(captionStyle)
-        subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizeScale)
+        subView.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 18f * subtitleSizeScale)
+        subView.setBottomPaddingFraction(0.06f)
     }
 
     // Gesture HUD feedback state
@@ -414,6 +438,7 @@ fun JellyfinPlayerScreen(
     }
 
     // Keep bottom navigation bar immersive while player is active; sync top status bar with HUD controls
+    // and always restore system bars, orientation, and brightness when leaving the player.
     DisposableEffect(activity) {
         val window = activity?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -424,6 +449,11 @@ fun JellyfinPlayerScreen(
 
         onDispose {
             controller?.show(WindowInsetsCompat.Type.systemBars())
+            if (window != null) {
+                val lp = window.attributes
+                lp.screenBrightness = initialScreenBrightness
+                window.attributes = lp
+            }
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
@@ -711,6 +741,7 @@ fun JellyfinPlayerScreen(
         // 2. Subtitle track selection
         val wantSubsOff = if (isOfflinePlayback) selectedOfflineSubIdx == null else selectedSubtitleIndex == null
         if (wantSubsOff) {
+            activeCues = emptyList()
             if (!exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) {
                 builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                     .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -795,6 +826,7 @@ fun JellyfinPlayerScreen(
 
         errorMessage = null
         showSlowBanner = false
+        activeCues = emptyList()
         val currentPos = resolveResumePositionMs(
             livePositionMs = exoPlayer.currentPosition,
             lastKnownPositionMs = lastKnownPositionMs,
@@ -973,9 +1005,21 @@ fun JellyfinPlayerScreen(
         }
     }
 
-    // Pause and persist progress when app goes to background (unless in Picture-in-Picture mode)
+    // Pause, restore player-only brightness, and persist progress when app goes to background
     DisposableEffect(lifecycleOwner, exoPlayer, activity) {
         val observer = LifecycleEventObserver { _, event ->
+            val window = activity?.window
+            if (event == Lifecycle.Event.ON_RESUME && window != null) {
+                playerBrightness?.let { saved ->
+                    val lp = window.attributes
+                    lp.screenBrightness = saved
+                    window.attributes = lp
+                }
+            } else if (event == Lifecycle.Event.ON_PAUSE && window != null) {
+                val lp = window.attributes
+                lp.screenBrightness = initialScreenBrightness
+                window.attributes = lp
+            }
             if (event == Lifecycle.Event.ON_STOP && activity?.isInPictureInPictureMode != true) {
                 val pos = resolveResumePositionMs(exoPlayer.currentPosition, lastKnownPositionMs, initialPositionMs)
                 val dur = exoPlayer.duration.coerceAtLeast(0L)
@@ -1065,6 +1109,10 @@ fun JellyfinPlayerScreen(
                         }
                     }
                 }
+            }
+
+            override fun onCues(cueGroup: CueGroup) {
+                activeCues = cueGroup.cues
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -1276,11 +1324,15 @@ fun JellyfinPlayerScreen(
 
     fun seekRelative(deltaMs: Long) {
         val dur = exoPlayer.duration.takeIf { it > 0L } ?: durationUiMs
-        val target = (exoPlayer.currentPosition + deltaMs).coerceIn(0L, dur.coerceAtLeast(0L))
+        val target = computeRelativeSeekTargetMs(
+            currentPositionMs = exoPlayer.currentPosition,
+            deltaMs = deltaMs,
+            durationMs = dur,
+        )
         exoPlayer.seekTo(target)
         currentPositionUiMs = target
         lastKnownPositionMs = target
-        bumpControlsTimer()
+        if (controlsVisible) bumpControlsTimer()
     }
 
     val activeAudioShortLabel = remember(isOfflinePlayback, offlineAudioOptions, selectedOfflineAudioIdx, audioStreams, selectedAudioIndex) {
@@ -1301,6 +1353,12 @@ fun JellyfinPlayerScreen(
     }
 
     val upNext = nextEpisode
+    val inPipMode = activity?.isInPictureInPictureMode == true
+    val subtitlesEnabledNow = if (isOfflinePlayback) selectedOfflineSubIdx != null else selectedSubtitleIndex != null
+    val subtitleBottomPadding by animateDpAsState(
+        targetValue = if (!inPipMode && !isScreenLocked && controlsVisible) 118.dp else 36.dp,
+        label = "subtitleBottomPadding",
+    )
 
     Box(
         modifier = Modifier
@@ -1314,13 +1372,42 @@ fun JellyfinPlayerScreen(
                         player = exoPlayer
                         useController = false
                         keepScreenOn = true
-                        subtitleView?.setApplyEmbeddedStyles(false)
-                        subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizeScale)
-                        subtitleView?.setBottomPaddingFraction(0.08f)
+                        // Subtitles are rendered in an independent screen-bounded SubtitleView overlay
+                        // so Zoom / Fill aspect ratio modes never crop or hide subtitles.
+                        subtitleView?.visibility = View.GONE
                         playerViewRef = this
                     }
                 },
+                update = { pv ->
+                    if (pv.player !== exoPlayer) {
+                        pv.player = exoPlayer
+                    }
+                    if (pv.subtitleView?.visibility != View.GONE) {
+                        pv.subtitleView?.visibility = View.GONE
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
+            )
+
+            // Independent screen-bounded SubtitleView overlay: always visible in Fit/Zoom/Fill
+            // and padded comfortably above the bottom screen edge (and above HUD controls when shown).
+            AndroidView(
+                factory = { ctx ->
+                    SubtitleView(ctx).apply {
+                        setApplyEmbeddedStyles(false)
+                        setApplyEmbeddedFontSizes(false)
+                        setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 18f * subtitleSizeScale)
+                        setBottomPaddingFraction(0.06f)
+                        subtitleOverlayRef = this
+                    }
+                },
+                update = { sv ->
+                    sv.setCues(if (subtitlesEnabledNow) activeCues else emptyList())
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = subtitleBottomPadding),
             )
 
             if (isScreenLocked) {
@@ -1332,23 +1419,38 @@ fun JellyfinPlayerScreen(
                         },
                 )
             } else {
-                // Full-screen gesture canvas: single-tap toggles Cinema HUD; left/right vertical drag = brightness/volume
+                // Full-screen gesture canvas: single-tap toggles Cinema HUD;
+                // double-tap left/right seeks -10s / +10s; left/right vertical drag = player brightness / volume.
                 Row(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
                             .weight(0.35f)
                             .fillMaxHeight()
                             .pointerInput(Unit) {
-                                detectTapGestures(onTap = { toggleCinemaControls() })
+                                detectTapGestures(
+                                    onTap = { toggleCinemaControls() },
+                                    onDoubleTap = {
+                                        seekRelative(-PLAYER_DOUBLE_TAP_SEEK_MS)
+                                        showHud("seek_back", "-10s")
+                                    },
+                                )
                             }
-                            .pointerInput(activity) {
+                            .pointerInput(activity, appContext) {
                                 detectVerticalDragGestures { _, dragAmount ->
                                     val win = activity?.window ?: return@detectVerticalDragGestures
                                     val lp = win.attributes
-                                    val current = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
+                                    val sysBright = runCatching {
+                                        Settings.System.getInt(
+                                            appContext.contentResolver,
+                                            Settings.System.SCREEN_BRIGHTNESS,
+                                            128,
+                                        )
+                                    }.getOrDefault(128)
+                                    val current = resolveInitialBrightness(lp.screenBrightness, sysBright)
                                     val updated = (current - dragAmount / 600f).coerceIn(0.05f, 1.0f)
                                     lp.screenBrightness = updated
                                     win.attributes = lp
+                                    playerBrightness = updated
                                     showHud("brightness", "${(updated * 100).toInt()}%")
                                 }
                             },
@@ -1366,7 +1468,13 @@ fun JellyfinPlayerScreen(
                             .weight(0.35f)
                             .fillMaxHeight()
                             .pointerInput(Unit) {
-                                detectTapGestures(onTap = { toggleCinemaControls() })
+                                detectTapGestures(
+                                    onTap = { toggleCinemaControls() },
+                                    onDoubleTap = {
+                                        seekRelative(PLAYER_DOUBLE_TAP_SEEK_MS)
+                                        showHud("seek_fwd", "+10s")
+                                    },
+                                )
                             }
                             .pointerInput(audioManager) {
                                 var accumulated = 0f
@@ -1391,7 +1499,7 @@ fun JellyfinPlayerScreen(
 
         // Custom Jetpack Compose Cinema HUD (top gradient bar + center transport + bottom scrub & quick-actions deck)
         AnimatedVisibility(
-            visible = !isScreenLocked && (controlsVisible || errorMessage != null || isLoading),
+            visible = !inPipMode && !isScreenLocked && (controlsVisible || errorMessage != null || isLoading),
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
@@ -1488,6 +1596,7 @@ fun JellyfinPlayerScreen(
                             icon = Icons.Rounded.PictureInPictureAlt,
                             contentDescription = stringResource(R.string.player_pip),
                             onClick = {
+                                controlsVisible = false
                                 runCatching {
                                     val params = PictureInPictureParams.Builder()
                                         .setAspectRatio(Rational(16, 9))
@@ -1511,7 +1620,7 @@ fun JellyfinPlayerScreen(
                     }
                 }
 
-                // Center Cinema Transport Cluster (-10s • Play/Pause • +10s)
+                // Center Cinema Transport Cluster (-5s • Play/Pause • +15s)
                 if (!isLoading && errorMessage == null) {
                     Row(
                         modifier = Modifier.align(Alignment.Center),
@@ -1524,15 +1633,10 @@ fun JellyfinPlayerScreen(
                                 .clip(CircleShape)
                                 .background(GlassDark)
                                 .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                                .clickable { seekRelative(-10_000L) },
+                                .clickable { seekRelative(PLAYER_BUTTON_REWIND_MS) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Replay10,
-                                contentDescription = "-10s",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp),
-                            )
+                            SeekStepIcon(seconds = 5, forward = false, contentDescription = "-5s")
                         }
 
                         Box(
@@ -1583,15 +1687,10 @@ fun JellyfinPlayerScreen(
                                 .clip(CircleShape)
                                 .background(GlassDark)
                                 .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                                .clickable { seekRelative(10_000L) },
+                                .clickable { seekRelative(PLAYER_BUTTON_FORWARD_MS) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Forward10,
-                                contentDescription = "+10s",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp),
-                            )
+                            SeekStepIcon(seconds = 15, forward = true, contentDescription = "+15s")
                         }
                     }
 
@@ -1863,12 +1962,15 @@ fun JellyfinPlayerScreen(
             }
         }
 
-        // Center gesture HUD pill (Brightness / Volume / Info)
+        // Top-centered gesture HUD pill (Seek / Brightness / Volume / Info) — never overlaps center Play/Pause
         AnimatedVisibility(
-            visible = hudLabel != null,
+            visible = !inPipMode && hudLabel != null,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+                .padding(top = 72.dp),
         ) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
@@ -1882,6 +1984,8 @@ fun JellyfinPlayerScreen(
                 ) {
                     val icon = when (hudKind) {
                         "brightness" -> Icons.Rounded.Brightness6
+                        "seek_back" -> Icons.Rounded.Replay10
+                        "seek_fwd" -> Icons.Rounded.Forward10
                         "info" -> Icons.Rounded.Info
                         else -> Icons.AutoMirrored.Rounded.VolumeUp
                     }
@@ -1904,12 +2008,12 @@ fun JellyfinPlayerScreen(
 
         // Reconnecting pill
         AnimatedVisibility(
-            visible = reconnectingAttempt > 0 && errorMessage == null && !isLoading,
+            visible = !inPipMode && reconnectingAttempt > 0 && errorMessage == null && !isLoading,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
                 .padding(top = 68.dp, start = 24.dp, end = 24.dp),
         ) {
             Surface(
@@ -2061,13 +2165,14 @@ fun JellyfinPlayerScreen(
         }
 
         // Stats for Nerds glass card
-        if (showStats && statsText.isNotBlank() && !isScreenLocked) {
+        val canShowStats = !inPipMode && !isScreenLocked
+        if (canShowStats && showStats && statsText.isNotBlank()) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = GlassDark,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .statusBarsPadding()
+                    .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
                     .padding(start = 14.dp, top = 66.dp)
                     .border(1.dp, HairlineLight, RoundedCornerShape(12.dp)),
             ) {
@@ -2644,5 +2749,74 @@ private fun formatPlayerClock(ms: Long): String {
         String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
     } else {
         String.format(Locale.US, "%02d:%02d", mins, secs)
+    }
+}
+
+@Composable
+private fun SeekStepIcon(
+    seconds: Int,
+    forward: Boolean,
+    contentDescription: String,
+) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 2.1.dp.toPx()
+            val inset = strokePx + 1.5.dp.toPx()
+            val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+            val topLeft = Offset(inset, inset)
+            if (forward) {
+                drawArc(
+                    color = Color.White,
+                    startAngle = -90f,
+                    sweepAngle = 280f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+                val tipX = size.width * 0.5f + 2.dp.toPx()
+                val tipY = inset
+                val arrow = Path().apply {
+                    moveTo(tipX, tipY)
+                    lineTo(tipX - 4.5.dp.toPx(), tipY - 3.dp.toPx())
+                    lineTo(tipX - 4.5.dp.toPx(), tipY + 3.dp.toPx())
+                    close()
+                }
+                drawPath(arrow, color = Color.White)
+            } else {
+                drawArc(
+                    color = Color.White,
+                    startAngle = -90f,
+                    sweepAngle = -280f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+                val tipX = size.width * 0.5f - 2.dp.toPx()
+                val tipY = inset
+                val arrow = Path().apply {
+                    moveTo(tipX, tipY)
+                    lineTo(tipX + 4.5.dp.toPx(), tipY - 3.dp.toPx())
+                    lineTo(tipX + 4.5.dp.toPx(), tipY + 3.dp.toPx())
+                    close()
+                }
+                drawPath(arrow, color = Color.White)
+            }
+        }
+        Text(
+            text = seconds.toString(),
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall.tabularNums().copy(
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }

@@ -9,6 +9,9 @@ const val PLAYER_BUFFER_FOR_PLAYBACK_MS = 2_500
 const val PLAYER_BUFFER_FOR_REBUFFER_MS = 5_000
 
 const val PLAYER_MAX_AUTO_RETRIES = 3
+const val PLAYER_DOUBLE_TAP_SEEK_MS = 10_000L
+const val PLAYER_BUTTON_REWIND_MS = -5_000L
+const val PLAYER_BUTTON_FORWARD_MS = 15_000L
 const val STALL_HARD_DIRECT_MS = 12_000L
 const val STALL_HARD_HLS_MS = 16_000L
 const val SLOW_BUFFER_HINT_MS = 8_000L
@@ -388,3 +391,29 @@ fun shouldShowPlayerStatusBar(
     controlsVisible: Boolean,
     isScreenLocked: Boolean,
 ): Boolean = controlsVisible && !isScreenLocked
+
+/**
+ * Computes a safe relative seek target, clamping to [0, durationMs] when duration is known,
+ * or >= 0 when duration has not yet been reported.
+ */
+fun computeRelativeSeekTargetMs(
+    currentPositionMs: Long,
+    deltaMs: Long,
+    durationMs: Long,
+): Long {
+    val raw = currentPositionMs.coerceAtLeast(0L) + deltaMs
+    return if (durationMs > 0L) raw.coerceIn(0L, durationMs) else raw.coerceAtLeast(0L)
+}
+
+/**
+ * Resolves the starting normalized brightness [0.05..1.0] for the player's vertical brightness gesture.
+ * Uses the window override when set; otherwise reads the device's current system brightness (0..255).
+ */
+fun resolveInitialBrightness(
+    windowBrightness: Float,
+    systemBrightness255: Int,
+): Float = if (windowBrightness >= 0f) {
+    windowBrightness.coerceIn(0.05f, 1.0f)
+} else {
+    (systemBrightness255.coerceIn(0, 255) / 255f).coerceIn(0.05f, 1.0f)
+}
