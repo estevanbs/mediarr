@@ -1,6 +1,5 @@
 package com.mediarr.app.ui.arr
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,21 +22,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +42,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,15 +54,23 @@ import com.mediarr.app.core.model.LingarrTranslationRequest
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
+import com.mediarr.app.ui.components.CinematicCard
+import com.mediarr.app.ui.components.CinematicEmptyState
+import com.mediarr.app.ui.components.CinematicProgressBar
+import com.mediarr.app.ui.components.CinematicSearchField
 import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.GlassIconButton
+import com.mediarr.app.ui.components.GlassMetaChip
 import com.mediarr.app.ui.components.MetricPill
+import com.mediarr.app.ui.components.SegmentedControlRow
 import com.mediarr.app.ui.components.ServiceNotConfiguredCard
+import com.mediarr.app.ui.components.TonalFilterPill
 import com.mediarr.app.ui.theme.ErrorRose
-import com.mediarr.app.ui.theme.OutlineSubtle
 import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.PrimaryVioletSoft
 import com.mediarr.app.ui.theme.SecondaryCyan
 import com.mediarr.app.ui.theme.SuccessGreen
-import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
 import com.mediarr.app.ui.theme.WarningAmber
 import kotlinx.coroutines.launch
@@ -181,31 +181,28 @@ internal fun LingarrPanel(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
-                    selected = subTab == 0,
-                    onClick = { subTab = 0 },
-                    label = { Text(stringResource(R.string.arr_queue), maxLines = 1, softWrap = false) },
+                SegmentedControlRow(
+                    labels = listOf(
+                        stringResource(R.string.arr_queue),
+                        stringResource(R.string.arr_movies),
+                        stringResource(R.string.arr_series),
+                    ),
+                    selectedIndex = subTab,
+                    onSelect = { subTab = it },
+                    accentColor = SuccessGreen,
+                    modifier = Modifier.weight(1f),
                 )
-                FilterChip(
-                    selected = subTab == 1,
-                    onClick = { subTab = 1 },
-                    label = { Text(stringResource(R.string.arr_movies), maxLines = 1, softWrap = false) },
-                )
-                FilterChip(
-                    selected = subTab == 2,
-                    onClick = { subTab = 2 },
-                    label = { Text(stringResource(R.string.arr_series), maxLines = 1, softWrap = false) },
-                )
-                Spacer(Modifier.weight(1f))
-                IconButton(
+                GlassIconButton(
+                    icon = Icons.Rounded.Sync,
+                    contentDescription = "Sync libraries",
                     onClick = {
                         scope.launch {
                             val r = container.lingarrApi.syncLibraries(baseUrl, svcConfig)
@@ -214,14 +211,14 @@ internal fun LingarrPanel(
                                     resources.getString(R.string.lingarr_sync_started)
                                 } else {
                                     (r as ApiResult.Error).message
-                                }
+                                },
                             )
                         }
                     },
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(Icons.Rounded.Sync, contentDescription = "Sync libraries", modifier = Modifier.size(20.dp))
-                }
+                    tint = SuccessGreen,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                )
             }
         }
 
@@ -249,7 +246,7 @@ internal fun LingarrPanel(
                         MetricPill(
                             label = stringResource(R.string.lingarr_lines_translated),
                             value = st.totalLinesTranslated.toString(),
-                            accent = PrimaryViolet,
+                            accent = PrimaryVioletSoft,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -274,17 +271,17 @@ internal fun LingarrPanel(
                             .padding(32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator()
+                        CircularProgressIndicator(color = PrimaryViolet)
                     }
                 }
             }
 
             if (!isLoading && requests.isEmpty() && errorMessage == null) {
                 item {
-                    Text(
-                        text = stringResource(R.string.lingarr_no_requests),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+                    CinematicEmptyState(
+                        icon = Icons.Rounded.Translate,
+                        title = stringResource(R.string.lingarr_no_requests),
+                        accent = SuccessGreen,
                     )
                 }
             }
@@ -300,7 +297,7 @@ internal fun LingarrPanel(
                                     resources.getString(R.string.lingarr_request_cancelled)
                                 } else {
                                     (r as ApiResult.Error).message
-                                }
+                                },
                             )
                             load()
                         }
@@ -313,7 +310,7 @@ internal fun LingarrPanel(
                                     resources.getString(R.string.lingarr_request_retried)
                                 } else {
                                     (r as ApiResult.Error).message
-                                }
+                                },
                             )
                             load()
                         }
@@ -326,7 +323,7 @@ internal fun LingarrPanel(
                                     resources.getString(R.string.lingarr_request_removed)
                                 } else {
                                     (r as ApiResult.Error).message
-                                }
+                                },
                             )
                             load()
                         }
@@ -335,29 +332,19 @@ internal fun LingarrPanel(
             }
         } else {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CinematicSearchField(
                         value = searchQuery,
                         onValueChange = { next ->
                             searchQuery = next
                             load(query = next)
                         },
-                        placeholder = {
-                            Text(
-                                text = stringResource(
-                                    if (subTab == 1) R.string.lingarr_filter_movies else R.string.lingarr_filter_shows
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = stringResource(
+                            if (subTab == 1) R.string.lingarr_filter_movies else R.string.lingarr_filter_shows,
+                        ),
                     )
                     LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         item {
@@ -365,14 +352,15 @@ internal fun LingarrPanel(
                                 text = stringResource(R.string.lingarr_target_lang),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextSecondary,
-                                modifier = Modifier.padding(end = 4.dp),
+                                modifier = Modifier.padding(end = 2.dp),
                             )
                         }
                         items(LINGARR_TARGET_PRESETS) { code ->
-                            FilterChip(
+                            TonalFilterPill(
+                                label = code,
                                 selected = targetLanguage == code,
+                                accentColor = SuccessGreen,
                                 onClick = { targetLanguage = code },
-                                label = { Text(code, maxLines = 1, softWrap = false) },
                             )
                         }
                     }
@@ -388,7 +376,7 @@ internal fun LingarrPanel(
                                 .padding(32.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator()
+                            CircularProgressIndicator(color = PrimaryViolet)
                         }
                     }
                 }
@@ -413,7 +401,7 @@ internal fun LingarrPanel(
                                         resources.getString(R.string.lingarr_translate_queued, movie.title, targetLanguage)
                                     } else {
                                         (r as ApiResult.Error).message
-                                    }
+                                    },
                                 )
                             }
                         },
@@ -428,7 +416,7 @@ internal fun LingarrPanel(
                                 .padding(32.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator()
+                            CircularProgressIndicator(color = PrimaryViolet)
                         }
                     }
                 }
@@ -453,7 +441,7 @@ internal fun LingarrPanel(
                                         resources.getString(R.string.lingarr_translate_queued, show.title, targetLanguage)
                                     } else {
                                         (r as ApiResult.Error).message
-                                    }
+                                    },
                                 )
                             }
                         },
@@ -477,25 +465,26 @@ private fun LingarrRequestCard(
         request.isFailed -> ErrorRose
         else -> WarningAmber
     }
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    CinematicCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = request.title.ifBlank { "${request.mediaType} #${request.mediaId}" },
                         style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -509,29 +498,21 @@ private fun LingarrRequestCard(
                         color = TextSecondary,
                     )
                 }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = badgeColor.copy(alpha = 0.16f),
-                ) {
-                    Text(
-                        text = request.status,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = badgeColor,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
+                GlassMetaChip(
+                    text = request.status,
+                    tint = badgeColor,
+                    containerColor = badgeColor.copy(alpha = 0.16f),
+                )
             }
 
             val pct = request.progress
             if (request.isActive && pct != null) {
                 val fraction = (if (pct > 1f) pct / 100f else pct).coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp)),
+                CinematicProgressBar(
+                    progress = fraction,
                     color = SecondaryCyan,
+                    endColor = PrimaryViolet,
+                    height = 5.dp,
                 )
             }
 
@@ -565,7 +546,7 @@ private fun LingarrRequestCard(
                         Icon(
                             Icons.Rounded.Refresh,
                             contentDescription = stringResource(R.string.action_retry),
-                            tint = PrimaryViolet,
+                            tint = PrimaryVioletSoft,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -589,21 +570,18 @@ private fun LingarrMovieCard(
     targetLanguage: String,
     onTranslate: () -> Unit,
 ) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
-    ) {
+    CinematicCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
-                .padding(12.dp),
+                .padding(13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = movie.title,
                     style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -619,9 +597,14 @@ private fun LingarrMovieCard(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(
+            Button(
                 onClick = onTranslate,
+                shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SuccessGreen.copy(alpha = 0.20f),
+                    contentColor = SuccessGreen,
+                ),
                 modifier = Modifier.height(34.dp),
             ) {
                 Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -643,28 +626,30 @@ private fun LingarrShowCard(
     targetLanguage: String,
     onTranslate: () -> Unit,
 ) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
-    ) {
+    CinematicCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
-                .padding(12.dp),
+                .padding(13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = show.title,
                 style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(
+            Button(
                 onClick = onTranslate,
+                shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SuccessGreen.copy(alpha = 0.20f),
+                    contentColor = SuccessGreen,
+                ),
                 modifier = Modifier.height(34.dp),
             ) {
                 Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(15.dp))

@@ -1,7 +1,9 @@
 package com.mediarr.app.ui.downloads
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,38 +15,35 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,8 +55,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
@@ -71,19 +72,27 @@ import com.mediarr.app.data.api.DownloadsSnapshot
 import com.mediarr.app.data.api.formatBytes
 import com.mediarr.app.data.api.formatEta
 import com.mediarr.app.data.api.formatSpeed
+import com.mediarr.app.ui.components.CinematicCard
+import com.mediarr.app.ui.components.CinematicEmptyState
+import com.mediarr.app.ui.components.CinematicProgressBar
 import com.mediarr.app.ui.components.ErrorBanner
+import com.mediarr.app.ui.components.GlassIconButton
+import com.mediarr.app.ui.components.GlassMetaChip
 import com.mediarr.app.ui.components.MediaListSkeleton
-import com.mediarr.app.ui.components.MetricPill
+import com.mediarr.app.ui.components.SegmentedControlRow
 import com.mediarr.app.ui.components.ServiceNotConfiguredCard
 import com.mediarr.app.ui.theme.ErrorRose
+import com.mediarr.app.ui.theme.HairlineLight
 import com.mediarr.app.ui.theme.ObsidianBg
-import com.mediarr.app.ui.theme.OutlineSubtle
 import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.PrimaryVioletSoft
 import com.mediarr.app.ui.theme.SecondaryCyan
 import com.mediarr.app.ui.theme.SuccessGreen
-import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.SurfaceHighlight
+import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
 import com.mediarr.app.ui.theme.WarningAmber
+import com.mediarr.app.ui.theme.tabularNums
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -142,7 +151,6 @@ fun DownloadsScreen(
         }
     }
 
-    // Auto-refresh every 5 seconds while screen is open
     LaunchedEffect(baseUrl, svcConfig.downloadClientType, svcConfig.username, svcConfig.apiKey) {
         if (baseUrl == null || !svcConfig.enabled) return@LaunchedEffect
         load(showSpinner = true)
@@ -156,17 +164,29 @@ fun DownloadsScreen(
         containerColor = ObsidianBg,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
-                title = { Text(svcConfig.downloadClientType.displayName) },
-                actions = {
-                    if (baseUrl != null) {
-                        IconButton(onClick = onOpenWebUi) {
-                            Icon(Icons.Rounded.Language, contentDescription = "Open Web UI")
-                        }
-                    }
-                },
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianBg)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = svcConfig.downloadClientType.displayName,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (baseUrl != null) {
+                    GlassIconButton(
+                        icon = Icons.Rounded.Language,
+                        contentDescription = "Open Web UI",
+                        onClick = onOpenWebUi,
+                    )
+                }
+            }
         },
         floatingActionButton = {
             if (baseUrl != null && svcConfig.enabled) {
@@ -175,7 +195,9 @@ fun DownloadsScreen(
                         newMagnetOrUrl = ""
                         showAddDialog = true
                     },
+                    shape = RoundedCornerShape(18.dp),
                     containerColor = PrimaryViolet,
+                    contentColor = Color.White,
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Add download")
                 }
@@ -218,132 +240,213 @@ fun DownloadsScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-            snapshot?.summary?.let { summary ->
+                // Unified Live Throughput & Control Hero Card
                 item {
-                    Row(
+                    val summary = snapshot?.summary
+                    CinematicCard(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        cornerRadius = 20.dp,
+                        accentGlow = if ((summary?.downloadSpeedBps ?: 0L) > 0L) SuccessGreen else SecondaryCyan,
                     ) {
-                        MetricPill(
-                            label = stringResource(R.string.downloads_download),
-                            value = formatSpeed(summary.downloadSpeedBps),
-                            accent = SuccessGreen,
-                            modifier = Modifier.weight(1f),
-                        )
-                        MetricPill(
-                            label = stringResource(R.string.downloads_upload),
-                            value = formatSpeed(summary.uploadSpeedBps),
-                            accent = SecondaryCyan,
-                            modifier = Modifier.weight(1f),
-                        )
-                        MetricPill(
-                            label = stringResource(R.string.downloads_active),
-                            value = "${summary.activeCount}/${summary.totalCount}",
-                            accent = PrimaryViolet,
-                            modifier = Modifier.weight(0.85f),
-                        )
-                    }
-                }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                val r = container.downloadApi.pauseAll(baseUrl, svcConfig)
-                                snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) resources.getString(R.string.msg_downloads_paused_all)
-                                    else (r as ApiResult.Error).message
-                                )
-                                load()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Download,
+                                            contentDescription = null,
+                                            tint = SuccessGreen,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.downloads_download),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary,
+                                        )
+                                    }
+                                    Text(
+                                        text = formatSpeed(summary?.downloadSpeedBps ?: 0L),
+                                        style = MaterialTheme.typography.headlineSmall.tabularNums(),
+                                        color = SuccessGreen,
+                                    )
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Upload,
+                                            contentDescription = null,
+                                            tint = SecondaryCyan,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.downloads_upload),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary,
+                                        )
+                                    }
+                                    Text(
+                                        text = formatSpeed(summary?.uploadSpeedBps ?: 0L),
+                                        style = MaterialTheme.typography.headlineSmall.tabularNums(),
+                                        color = SecondaryCyan,
+                                    )
+                                }
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.downloads_active),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                    )
+                                    Text(
+                                        text = "${summary?.activeCount ?: 0}/${summary?.totalCount ?: items.size}",
+                                        style = MaterialTheme.typography.headlineSmall.tabularNums(),
+                                        color = PrimaryVioletSoft,
+                                    )
+                                }
                             }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.downloads_pause_all))
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                val r = container.downloadApi.resumeAll(baseUrl, svcConfig)
-                                snackbarHostState.showSnackbar(
-                                    if (r is ApiResult.Success) resources.getString(R.string.msg_downloads_resumed_all)
-                                    else (r as ApiResult.Error).message
-                                )
-                                load()
+
+                            HorizontalDivider(color = HairlineLight)
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(SurfaceHighlight)
+                                        .border(1.dp, HairlineLight, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            scope.launch {
+                                                val r = container.downloadApi.pauseAll(baseUrl, svcConfig)
+                                                snackbarHostState.showSnackbar(
+                                                    if (r is ApiResult.Success) {
+                                                        resources.getString(R.string.msg_downloads_paused_all)
+                                                    } else {
+                                                        (r as ApiResult.Error).message
+                                                    },
+                                                )
+                                                load()
+                                            }
+                                        },
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.Pause, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        stringResource(R.string.downloads_pause_all),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = TextPrimary,
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(SurfaceHighlight)
+                                        .border(1.dp, HairlineLight, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            scope.launch {
+                                                val r = container.downloadApi.resumeAll(baseUrl, svcConfig)
+                                                snackbarHostState.showSnackbar(
+                                                    if (r is ApiResult.Success) {
+                                                        resources.getString(R.string.msg_downloads_resumed_all)
+                                                    } else {
+                                                        (r as ApiResult.Error).message
+                                                    },
+                                                )
+                                                load()
+                                            }
+                                        },
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        stringResource(R.string.downloads_resume_all),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = TextPrimary,
+                                    )
+                                }
                             }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.downloads_resume_all))
+                        }
                     }
                 }
-            }
 
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(DownloadFilter.entries) { f ->
-                        FilterChip(
-                            selected = filter == f,
-                            onClick = { filter = f },
-                            label = { Text(stringResource(f.labelRes), maxLines = 1, softWrap = false) },
-                        )
-                    }
-                }
-            }
-
-            if (errorMessage != null) {
-                item { ErrorBanner(message = errorMessage!!, onRetry = { load(showSpinner = true) }) }
-            }
-
-            if (snapshot == null && isLoading) {
                 item {
-                    MediaListSkeleton(count = 4)
-                }
-            } else if (snapshot != null && filtered.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.downloads_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+                    SegmentedControlRow(
+                        labels = DownloadFilter.entries.map { stringResource(it.labelRes) },
+                        selectedIndex = filter.ordinal,
+                        onSelect = { filter = DownloadFilter.entries[it] },
                     )
                 }
-            }
 
-            items(filtered, key = { it.id }) { item ->
-                DownloadItemCard(
-                    item = item,
-                    onTogglePause = {
-                        scope.launch {
-                            val r = if (item.state == DownloadState.PAUSED) {
-                                container.downloadApi.resumeItem(baseUrl, svcConfig, item.id)
-                            } else {
-                                container.downloadApi.pauseItem(baseUrl, svcConfig, item.id)
+                if (errorMessage != null) {
+                    item { ErrorBanner(message = errorMessage!!, onRetry = { load(showSpinner = true) }) }
+                }
+
+                if (snapshot == null && isLoading) {
+                    item {
+                        MediaListSkeleton(count = 4)
+                    }
+                } else if (snapshot != null && filtered.isEmpty()) {
+                    item {
+                        CinematicEmptyState(
+                            icon = Icons.Rounded.Download,
+                            title = stringResource(R.string.downloads_empty),
+                            accent = SecondaryCyan,
+                        )
+                    }
+                }
+
+                items(filtered, key = { it.id }) { item ->
+                    DownloadItemCard(
+                        item = item,
+                        onTogglePause = {
+                            scope.launch {
+                                val r = if (item.state == DownloadState.PAUSED) {
+                                    container.downloadApi.resumeItem(baseUrl, svcConfig, item.id)
+                                } else {
+                                    container.downloadApi.pauseItem(baseUrl, svcConfig, item.id)
+                                }
+                                if (r is ApiResult.Error) snackbarHostState.showSnackbar(r.message)
+                                load()
                             }
-                            if (r is ApiResult.Error) snackbarHostState.showSnackbar(r.message)
-                            load()
-                        }
-                    },
-                    onDelete = {
-                        deleteWithFiles = false
-                        deleteTarget = item
-                    },
-                )
-            }
+                        },
+                        onDelete = {
+                            deleteWithFiles = false
+                            deleteTarget = item
+                        },
+                    )
+                }
 
-            item { Spacer(Modifier.height(64.dp)) }
-        }
+                item { Spacer(Modifier.height(72.dp)) }
+            }
         }
     }
 
@@ -358,6 +461,7 @@ fun DownloadsScreen(
                     label = { Text(stringResource(R.string.downloads_add_label)) },
                     minLines = 2,
                     maxLines = 4,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
@@ -374,7 +478,7 @@ fun DownloadsScreen(
                                     resources.getString(R.string.msg_downloads_added, svcConfig.downloadClientType.displayName)
                                 } else {
                                     (r as ApiResult.Error).message
-                                }
+                                },
                             )
                             load()
                         }
@@ -410,8 +514,11 @@ fun DownloadsScreen(
                     scope.launch {
                         val r = container.downloadApi.deleteItem(url, svcConfig, target.id, deleteWithFiles)
                         snackbarHostState.showSnackbar(
-                            if (r is ApiResult.Success) resources.getString(R.string.msg_downloads_removed, target.name)
-                            else (r as ApiResult.Error).message
+                            if (r is ApiResult.Success) {
+                                resources.getString(R.string.msg_downloads_removed, target.name)
+                            } else {
+                                (r as ApiResult.Error).message
+                            },
                         )
                         load()
                     }
@@ -439,62 +546,95 @@ private fun DownloadItemCard(
         DownloadState.ERROR -> ErrorRose
         else -> PrimaryViolet
     }
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+    val endColor = when (item.state) {
+        DownloadState.DOWNLOADING -> SecondaryCyan
+        else -> barColor
+    }
+    val stateLabel = item.state.name.lowercase().replaceFirstChar { it.uppercase() }
+
+    CinematicCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(
                     modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onTogglePause, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = if (item.state == DownloadState.PAUSED) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        contentDescription = "Pause/Resume",
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    GlassMetaChip(
+                        text = stateLabel,
                         tint = barColor,
+                        containerColor = barColor.copy(alpha = 0.14f),
                     )
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = TextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(barColor.copy(alpha = 0.14f))
+                            .clickable(onClick = onTogglePause),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (item.state == DownloadState.PAUSED) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                            contentDescription = "Pause/Resume",
+                            tint = barColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = "Delete",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { item.progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(3.dp)),
+            CinematicProgressBar(
+                progress = item.progress,
                 color = barColor,
+                endColor = endColor,
+                height = 6.dp,
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "${(item.progress * 100).toInt()}% • ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.sizeBytes)}",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.tabularNums(),
                     color = TextSecondary,
                 )
                 Text(
                     text = when {
                         item.downloadSpeedBps > 0 -> "↓ ${formatSpeed(item.downloadSpeedBps)} • ${formatEta(item.etaSeconds)}"
                         item.uploadSpeedBps > 0 -> "↑ ${formatSpeed(item.uploadSpeedBps)}"
-                        else -> item.state.name.lowercase().replaceFirstChar { it.uppercase() }
+                        else -> stateLabel
                     },
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabularNums(),
                     color = barColor,
                 )
             }

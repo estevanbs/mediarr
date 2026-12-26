@@ -10,13 +10,13 @@ import android.media.AudioManager
 import android.net.Uri
 import android.util.Log
 import android.util.Rational
-import android.view.View
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -31,12 +31,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -47,14 +50,19 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Hd
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.OfflinePin
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
@@ -64,19 +72,25 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -139,9 +153,19 @@ import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.offline.OfflineDownloadStatus
+import com.mediarr.app.ui.components.GlassIconButton
+import com.mediarr.app.ui.components.TonalFilterPill
+import com.mediarr.app.ui.theme.GlassDark
+import com.mediarr.app.ui.theme.HairlineLight
 import com.mediarr.app.ui.theme.PrimaryViolet
+import com.mediarr.app.ui.theme.PrimaryVioletSoft
+import com.mediarr.app.ui.theme.SecondaryCyan
 import com.mediarr.app.ui.theme.SuccessGreen
+import com.mediarr.app.ui.theme.SurfaceDark
+import com.mediarr.app.ui.theme.SurfaceElevated
+import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
+import com.mediarr.app.ui.theme.tabularNums
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -169,7 +193,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 private val PLAYBACK_SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 
 @OptIn(UnstableApi::class)
-@kotlin.OptIn(ExperimentalLayoutApi::class)
+@kotlin.OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun JellyfinPlayerScreen(
     container: AppContainer,
@@ -260,6 +284,14 @@ fun JellyfinPlayerScreen(
     var nextCountdownSec by remember(itemId) { mutableIntStateOf(5) }
     var isLandscapeLocked by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
+    var controlsInteractionNonce by remember { mutableIntStateOf(0) }
+    var isPlayingUi by remember(itemId) { mutableStateOf(false) }
+    var isBufferingUi by remember(itemId) { mutableStateOf(true) }
+    var currentPositionUiMs by remember(itemId) { mutableLongStateOf(0L) }
+    var durationUiMs by remember(itemId) { mutableLongStateOf(0L) }
+    var bufferedUiMs by remember(itemId) { mutableLongStateOf(0L) }
+    var isScrubbing by remember(itemId) { mutableStateOf(false) }
+    var scrubTargetMs by remember(itemId) { mutableLongStateOf(0L) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var nextEpisode by remember(itemId) { mutableStateOf<JellyfinItem?>(null) }
     var isEnded by remember(itemId) { mutableStateOf(false) }
@@ -304,14 +336,25 @@ fun JellyfinPlayerScreen(
 
     LaunchedEffect(playerViewRef, isScreenLocked) {
         val pv = playerViewRef ?: return@LaunchedEffect
-        pv.useController = !isScreenLocked
+        pv.useController = false
         if (isScreenLocked) {
-            pv.hideController()
             controlsVisible = false
             showUnlockButton = true
         } else {
             showUnlockButton = false
-            pv.showController()
+            controlsVisible = true
+            controlsInteractionNonce++
+        }
+    }
+
+    val anyOverlaySheetOpen = showAudioDialog || showSubtitleDialog || showSpeedDialog || showQualityDialog || showManualSubDialog
+
+    // Auto-hide custom Cinema HUD after 4 seconds while playing
+    LaunchedEffect(controlsVisible, controlsInteractionNonce, isPlayingUi, isScrubbing, anyOverlaySheetOpen, isScreenLocked) {
+        val canAutoHide = controlsVisible && !isScreenLocked && isPlayingUi
+        if (canAutoHide && !isScrubbing && !anyOverlaySheetOpen) {
+            delay(4_000L)
+            controlsVisible = false
         }
     }
 
@@ -416,6 +459,21 @@ fun JellyfinPlayerScreen(
             .apply {
                 playWhenReady = true
             }
+    }
+
+    // Live playback clock + play/buffer state sync for the custom Cinema HUD
+    LaunchedEffect(exoPlayer) {
+        while (isActive) {
+            isPlayingUi = exoPlayer.isPlaying
+            isBufferingUi = exoPlayer.playbackState == Player.STATE_BUFFERING
+            val dur = exoPlayer.duration
+            if (dur > 0L) durationUiMs = dur
+            if (!isScrubbing) {
+                currentPositionUiMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            }
+            bufferedUiMs = exoPlayer.bufferedPosition.coerceAtLeast(0L)
+            delay(350L)
+        }
     }
 
     // Load offline file OR fetch Jellyfin playback info + next episode + intro segments
@@ -1172,40 +1230,59 @@ fun JellyfinPlayerScreen(
         }
     }
 
+    fun bumpControlsTimer() {
+        controlsInteractionNonce++
+    }
+
+    fun toggleCinemaControls() {
+        controlsVisible = !controlsVisible
+        if (controlsVisible) bumpControlsTimer()
+    }
+
+    fun seekRelative(deltaMs: Long) {
+        val dur = exoPlayer.duration.takeIf { it > 0L } ?: durationUiMs
+        val target = (exoPlayer.currentPosition + deltaMs).coerceIn(0L, dur.coerceAtLeast(0L))
+        exoPlayer.seekTo(target)
+        currentPositionUiMs = target
+        lastKnownPositionMs = target
+        bumpControlsTimer()
+    }
+
+    val activeAudioShortLabel = remember(isOfflinePlayback, offlineAudioOptions, selectedOfflineAudioIdx, audioStreams, selectedAudioIndex) {
+        val raw = if (isOfflinePlayback) {
+            offlineAudioOptions.getOrNull(selectedOfflineAudioIdx)?.language
+        } else {
+            audioStreams.firstOrNull { it.index == selectedAudioIndex }?.language
+        }
+        normalizeLanguageCode(raw).uppercase(Locale.ROOT).takeIf { it.isNotBlank() }
+    }
+    val activeSubShortLabel = remember(isOfflinePlayback, offlineSubtitles, selectedOfflineSubIdx, subtitleStreams, selectedSubtitleIndex) {
+        val raw = if (isOfflinePlayback) {
+            selectedOfflineSubIdx?.let { offlineSubtitles.getOrNull(it)?.language }
+        } else {
+            selectedSubtitleIndex?.let { idxVal -> subtitleStreams.firstOrNull { it.index == idxVal }?.language }
+        }
+        normalizeLanguageCode(raw).uppercase(Locale.ROOT).takeIf { it.isNotBlank() }
+    }
+
+    val upNext = nextEpisode
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),
     ) {
         if (!isLoading && errorMessage == null) {
-            fun toggleController() {
-                val pv = playerViewRef ?: return
-                if (pv.isControllerFullyVisible) {
-                    pv.hideController()
-                } else {
-                    pv.showController()
-                }
-            }
-
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         player = exoPlayer
-                        useController = true
-                        controllerShowTimeoutMs = 4000
+                        useController = false
                         keepScreenOn = true
-                        setShowSubtitleButton(false)
-                        findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
-                        subtitleView?.setApplyEmbeddedStyles(true)
-                        subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.15f)
+                        subtitleView?.setApplyEmbeddedStyles(false)
+                        subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizeScale)
                         subtitleView?.setBottomPaddingFraction(0.08f)
-                        setControllerVisibilityListener(
-                            PlayerView.ControllerVisibilityListener { visibility ->
-                                controlsVisible = visibility == View.VISIBLE
-                            },
-                        )
                         playerViewRef = this
-                        showController()
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -1220,19 +1297,14 @@ fun JellyfinPlayerScreen(
                         },
                 )
             } else {
-                // Side gesture zones (single-tap toggles controls, vertical swipe brightness/volume)
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 104.dp, bottom = 108.dp),
-                ) {
-                    // Left zone: tap toggles controls, vertical swipe = brightness
+                // Full-screen gesture canvas: single-tap toggles Cinema HUD; left/right vertical drag = brightness/volume
+                Row(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
                             .weight(0.35f)
                             .fillMaxHeight()
                             .pointerInput(Unit) {
-                                detectTapGestures(onTap = { toggleController() })
+                                detectTapGestures(onTap = { toggleCinemaControls() })
                             }
                             .pointerInput(activity) {
                                 detectVerticalDragGestures { _, dragAmount ->
@@ -1246,14 +1318,20 @@ fun JellyfinPlayerScreen(
                                 }
                             },
                     )
-                    Spacer(Modifier.weight(0.3f))
-                    // Right zone: tap toggles controls, vertical swipe = volume
+                    Box(
+                        modifier = Modifier
+                            .weight(0.30f)
+                            .fillMaxHeight()
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = { toggleCinemaControls() })
+                            },
+                    )
                     Box(
                         modifier = Modifier
                             .weight(0.35f)
                             .fillMaxHeight()
                             .pointerInput(Unit) {
-                                detectTapGestures(onTap = { toggleController() })
+                                detectTapGestures(onTap = { toggleCinemaControls() })
                             }
                             .pointerInput(audioManager) {
                                 var accumulated = 0f
@@ -1276,7 +1354,481 @@ fun JellyfinPlayerScreen(
             }
         }
 
-        // Center gesture HUD pill
+        // Custom Jetpack Compose Cinema HUD (top gradient bar + center transport + bottom scrub & quick-actions deck)
+        AnimatedVisibility(
+            visible = !isScreenLocked && (controlsVisible || errorMessage != null || isLoading),
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Soft top vignette scrim
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(128.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Black.copy(alpha = 0.80f), Color.Transparent),
+                            ),
+                        ),
+                )
+
+                // Soft bottom vignette scrim
+                if (!isLoading && errorMessage == null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(190.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.90f)),
+                                ),
+                            ),
+                    )
+                }
+
+                // Top Cinema Bar
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GlassIconButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
+                        onClick = onBack,
+                        containerColor = GlassDark,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val modeSubtitle = when {
+                            isOfflinePlayback -> stringResource(R.string.offline_badge)
+                            useTranscode -> "${stringResource(R.string.jellyfin_hls_transcode)} • ${formatBitrateLabel(maxBitrate)}"
+                            else -> stringResource(R.string.jellyfin_direct_play)
+                        }
+                        Text(
+                            text = modeSubtitle,
+                            color = Color.White.copy(alpha = 0.68f),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    GlassIconButton(
+                        icon = Icons.Rounded.Lock,
+                        contentDescription = stringResource(R.string.player_lock_screen),
+                        onClick = { isScreenLocked = true },
+                        containerColor = GlassDark,
+                    )
+                    GlassIconButton(
+                        icon = Icons.Rounded.ScreenRotation,
+                        contentDescription = stringResource(R.string.player_rotate),
+                        onClick = {
+                            isLandscapeLocked = !isLandscapeLocked
+                            activity?.requestedOrientation = if (isLandscapeLocked) {
+                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            } else {
+                                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            }
+                            bumpControlsTimer()
+                        },
+                        tint = if (isLandscapeLocked) PrimaryVioletSoft else Color.White,
+                        containerColor = if (isLandscapeLocked) PrimaryViolet.copy(alpha = 0.30f) else GlassDark,
+                    )
+                    if (activity != null) {
+                        GlassIconButton(
+                            icon = Icons.Rounded.PictureInPictureAlt,
+                            contentDescription = stringResource(R.string.player_pip),
+                            onClick = {
+                                runCatching {
+                                    val params = PictureInPictureParams.Builder()
+                                        .setAspectRatio(Rational(16, 9))
+                                        .build()
+                                    activity.enterPictureInPictureMode(params)
+                                }
+                            },
+                            containerColor = GlassDark,
+                        )
+                    }
+                    if (upNext != null && onOpenNextEpisode != null) {
+                        GlassIconButton(
+                            icon = Icons.Rounded.SkipNext,
+                            contentDescription = stringResource(R.string.player_next_episode),
+                            onClick = {
+                                val nextTitle = "${upNext.seriesName ?: ""} • S${upNext.parentIndexNumber ?: 0}E${upNext.indexNumber ?: 0} ${upNext.name}"
+                                onOpenNextEpisode(upNext.id, nextTitle)
+                            },
+                            containerColor = GlassDark,
+                        )
+                    }
+                }
+
+                // Center Cinema Transport Cluster (-10s • Play/Pause • +10s)
+                if (!isLoading && errorMessage == null) {
+                    Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(CircleShape)
+                                .background(GlassDark)
+                                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                                .clickable { seekRelative(-10_000L) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Replay10,
+                                contentDescription = "-10s",
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isPlayingUi) Color.White.copy(alpha = 0.18f) else PrimaryViolet,
+                                )
+                                .border(
+                                    1.5.dp,
+                                    if (isPlayingUi) Color.White.copy(alpha = 0.35f) else PrimaryVioletSoft,
+                                    CircleShape,
+                                )
+                                .clickable {
+                                    if (exoPlayer.isPlaying) {
+                                        exoPlayer.pause()
+                                    } else {
+                                        if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                                            exoPlayer.seekTo(0L)
+                                        }
+                                        exoPlayer.play()
+                                    }
+                                    isPlayingUi = exoPlayer.playWhenReady
+                                    bumpControlsTimer()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isBufferingUi) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(30.dp),
+                                    strokeWidth = 3.dp,
+                                    color = Color.White,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (isPlayingUi) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (isPlayingUi) "Pause" else "Play",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(38.dp),
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(CircleShape)
+                                .background(GlassDark)
+                                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                                .clickable { seekRelative(10_000L) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Forward10,
+                                contentDescription = "+10s",
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                    }
+
+                    // Bottom Cinema Scrubbing & Action Deck
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val safeDuration = durationUiMs.coerceAtLeast(1L)
+                        val displayPosMs = if (isScrubbing) scrubTargetMs else currentPositionUiMs
+                        val posFraction = (displayPosMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+                        val bufFraction = (bufferedUiMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+                        val remainingMs = (durationUiMs - displayPosMs).coerceAtLeast(0L)
+
+                        // Time labels row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = formatPlayerClock(displayPosMs),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium.tabularNums().copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                text = if (durationUiMs > 0L) {
+                                    "-${formatPlayerClock(remainingMs)}  •  ${formatPlayerClock(durationUiMs)}"
+                                } else {
+                                    "--:--"
+                                },
+                                color = Color.White.copy(alpha = 0.72f),
+                                style = MaterialTheme.typography.labelSmall.tabularNums(),
+                            )
+                        }
+
+                        // Interactive Slim Cinema Scrub Slider with buffered underlay & glowing thumb
+                        val scrubSliderState = remember { SliderState(value = 0f) }
+                        LaunchedEffect(posFraction, isScrubbing) {
+                            if (!isScrubbing) {
+                                scrubSliderState.value = posFraction
+                            }
+                        }
+                        Slider(
+                            state = scrubSliderState,
+                            onValueChange = { frac ->
+                                scrubSliderState.value = frac
+                                isScrubbing = true
+                                scrubTargetMs = (frac * safeDuration).toLong()
+                                bumpControlsTimer()
+                            },
+                            onValueChangeFinished = {
+                                val target = scrubTargetMs.coerceIn(0L, safeDuration)
+                                exoPlayer.seekTo(target)
+                                currentPositionUiMs = target
+                                lastKnownPositionMs = target
+                                isScrubbing = false
+                                bumpControlsTimer()
+                            },
+                            thumb = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White)
+                                        .border(2.5.dp, PrimaryViolet, CircleShape),
+                                )
+                            },
+                            track = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color.White.copy(alpha = 0.20f)),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(bufFraction)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(Color.White.copy(alpha = 0.36f)),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(posFraction)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    colors = listOf(PrimaryViolet, SecondaryCyan),
+                                                ),
+                                            ),
+                                    )
+                                }
+                            },
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = PrimaryViolet,
+                                inactiveTrackColor = Color.Transparent,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(26.dp),
+                        )
+
+                        // Bottom Quick-Action Pill Bar (Audio & Subtitles front-and-center, side by side)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val hasAudioTracks = if (isOfflinePlayback) {
+                                offlineAudioOptions.isNotEmpty()
+                            } else {
+                                audioStreams.isNotEmpty()
+                            }
+                            if (hasAudioTracks) {
+                                val audioBtnLabel = if (activeAudioShortLabel != null) {
+                                    "${stringResource(R.string.player_audio)} • $activeAudioShortLabel"
+                                } else {
+                                    stringResource(R.string.player_audio)
+                                }
+                                CinemaControlPill(
+                                    icon = Icons.Rounded.Audiotrack,
+                                    label = audioBtnLabel,
+                                    active = false,
+                                    onClick = {
+                                        showAudioDialog = true
+                                        bumpControlsTimer()
+                                    },
+                                )
+                            }
+
+                            val hasOfflineSub = isOfflinePlayback && offlineSubtitles.isNotEmpty()
+                            val canSearchRemoteSubs = !isOfflinePlayback && (
+                                config.isConfigured(ServiceType.BAZARR) || config.isConfigured(ServiceType.LINGARR)
+                            )
+                            val hasOnlineSubControls = !isOfflinePlayback && (subtitleStreams.isNotEmpty() || canSearchRemoteSubs)
+                            if (hasOnlineSubControls || hasOfflineSub) {
+                                val subActive = if (isOfflinePlayback) selectedOfflineSubIdx != null else selectedSubtitleIndex != null
+                                val subBtnLabel = if (subActive && activeSubShortLabel != null) {
+                                    "${stringResource(R.string.jellyfin_subtitles)} • $activeSubShortLabel"
+                                } else {
+                                    stringResource(R.string.jellyfin_subtitles)
+                                }
+                                CinemaControlPill(
+                                    icon = Icons.Rounded.Subtitles,
+                                    label = subBtnLabel,
+                                    active = subActive,
+                                    onClick = {
+                                        subActionStatus = null
+                                        showSubtitleDialog = true
+                                        bumpControlsTimer()
+                                    },
+                                )
+                            }
+
+                            CinemaControlPill(
+                                icon = Icons.Rounded.Speed,
+                                label = "${playbackSpeed}x",
+                                active = playbackSpeed != 1.0f,
+                                onClick = {
+                                    showSpeedDialog = true
+                                    bumpControlsTimer()
+                                },
+                            )
+
+                            if (isOfflinePlayback) {
+                                CinemaControlPill(
+                                    icon = Icons.Rounded.OfflinePin,
+                                    label = stringResource(R.string.offline_badge),
+                                    active = true,
+                                    accentColor = SuccessGreen,
+                                    onClick = { bumpControlsTimer() },
+                                )
+                            } else {
+                                CinemaControlPill(
+                                    icon = Icons.Rounded.Tune,
+                                    label = if (useTranscode) {
+                                        stringResource(R.string.jellyfin_hls_transcode)
+                                    } else {
+                                        stringResource(R.string.jellyfin_direct_play)
+                                    },
+                                    active = useTranscode,
+                                    onClick = {
+                                        retryJob?.cancel()
+                                        reconnectingAttempt = 0
+                                        consecutiveRetries = 0
+                                        val next = !useTranscode
+                                        useTranscode = next
+                                        if (!next) maxBitrate = 0
+                                        bumpControlsTimer()
+                                    },
+                                )
+                            }
+
+                            val aspectLabel = when (aspectModeIndex) {
+                                1 -> stringResource(R.string.player_aspect_zoom)
+                                2 -> stringResource(R.string.player_aspect_fill)
+                                else -> stringResource(R.string.player_aspect_fit)
+                            }
+                            CinemaControlPill(
+                                icon = Icons.Rounded.AspectRatio,
+                                label = aspectLabel,
+                                active = aspectModeIndex != 0,
+                                onClick = {
+                                    aspectModeIndex = (aspectModeIndex + 1) % 3
+                                    bumpControlsTimer()
+                                },
+                            )
+
+                            if (!isOfflinePlayback) {
+                                CinemaControlPill(
+                                    icon = Icons.Rounded.Hd,
+                                    label = formatBitrateLabel(maxBitrate),
+                                    active = maxBitrate > 0,
+                                    onClick = {
+                                        showQualityDialog = true
+                                        bumpControlsTimer()
+                                    },
+                                )
+                            }
+
+                            CinemaControlPill(
+                                icon = Icons.Rounded.Info,
+                                label = stringResource(R.string.player_stats),
+                                active = showStats,
+                                onClick = {
+                                    showStats = !showStats
+                                    bumpControlsTimer()
+                                },
+                            )
+
+                            if (!isOfflinePlayback && baseUrl != null && mediaSource != null) {
+                                CinemaControlPill(
+                                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    label = stringResource(R.string.player_external),
+                                    active = false,
+                                    onClick = {
+                                        val srcId = mediaSource?.id ?: return@CinemaControlPill
+                                        val directUrl = container.jellyfinApi.buildDirectStreamUrl(baseUrl, itemId, srcId, token)
+                                        val extIntent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(Uri.parse(directUrl), "video/*")
+                                            putExtra("title", title)
+                                        }
+                                        exoPlayer.pause()
+                                        runCatching { context.startActivity(extIntent) }.onFailure {
+                                            Toast.makeText(
+                                                context,
+                                                resources.getString(R.string.player_external_unavailable),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Center gesture HUD pill (Brightness / Volume / Info)
         AnimatedVisibility(
             visible = hudLabel != null,
             enter = fadeIn(),
@@ -1285,10 +1837,11 @@ fun JellyfinPlayerScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = Color.Black.copy(alpha = 0.72f),
+                color = GlassDark,
+                modifier = Modifier.border(1.dp, HairlineLight, RoundedCornerShape(999.dp)),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -1297,21 +1850,24 @@ fun JellyfinPlayerScreen(
                         "info" -> Icons.Rounded.Info
                         else -> Icons.AutoMirrored.Rounded.VolumeUp
                     }
-                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    Icon(icon, contentDescription = null, tint = PrimaryVioletSoft, modifier = Modifier.size(22.dp))
                     Text(
                         text = hudLabel.orEmpty(),
                         color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.tabularNums(),
                     )
                 }
             }
         }
 
         if (isLoading) {
-            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+            CircularProgressIndicator(
+                color = PrimaryViolet,
+                modifier = Modifier.align(Alignment.Center),
+            )
         }
 
-        // Reconnecting banner while transient network auto-retry is in progress
+        // Reconnecting pill
         AnimatedVisibility(
             visible = reconnectingAttempt > 0 && errorMessage == null && !isLoading,
             enter = fadeIn(),
@@ -1319,43 +1875,46 @@ fun JellyfinPlayerScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(top = 108.dp, start = 24.dp, end = 24.dp),
+                .padding(top = 68.dp, start = 24.dp, end = 24.dp),
         ) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = Color(0xE6111827),
+                color = GlassDark,
+                modifier = Modifier.border(1.dp, PrimaryViolet.copy(alpha = 0.45f), RoundedCornerShape(999.dp)),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
                         color = PrimaryViolet,
                     )
                     Text(
                         text = stringResource(R.string.player_reconnecting, reconnectingAttempt, PLAYER_MAX_AUTO_RETRIES),
                         color = Color.White,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
         }
 
-        // Non-blocking slow-connection pill with one-tap Lower Quality action
+        // Non-blocking slow-connection pill
         AnimatedVisibility(
             visible = showSlowBanner && reconnectingAttempt == 0 && errorMessage == null && !isLoading && !isScreenLocked,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 92.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = if (controlsVisible) 138.dp else 28.dp),
         ) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = Color(0xD9111827),
+                color = GlassDark,
+                modifier = Modifier.border(1.dp, HairlineLight, RoundedCornerShape(999.dp)),
             ) {
                 Row(
                     modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
@@ -1365,7 +1924,7 @@ fun JellyfinPlayerScreen(
                     Icon(
                         imageVector = Icons.Rounded.Warning,
                         contentDescription = null,
-                        tint = PrimaryViolet,
+                        tint = PrimaryVioletSoft,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -1387,7 +1946,7 @@ fun JellyfinPlayerScreen(
                         ) {
                             Text(
                                 text = stringResource(R.string.player_lower_quality, formatBitrateLabel(lowerBps)),
-                                color = PrimaryViolet,
+                                color = PrimaryVioletSoft,
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
@@ -1396,105 +1955,119 @@ fun JellyfinPlayerScreen(
             }
         }
 
+        // Error overlay with Retry & Lower Quality recovery actions
         if (errorMessage != null) {
-            Column(
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = GlassDark,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(24.dp)
+                    .border(1.dp, HairlineLight, RoundedCornerShape(22.dp)),
             ) {
-                Text(
-                    text = errorMessage!!,
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Button(
-                        onClick = {
-                            retryJob?.cancel()
-                            errorMessage = null
-                            consecutiveRetries = 0
-                            reconnectingAttempt = 0
-                            if (isOfflinePlayback || mediaSource == null) {
-                                infoReloadNonce++
-                            } else {
-                                reloadNonce++
-                            }
-                        },
+                    Text(
+                        text = errorMessage!!,
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_retry))
-                    }
-                    val lowerOnErr = if (!isOfflinePlayback && mediaSource != null) nextLowerBitrate(maxBitrate) else null
-                    if (lowerOnErr != null) {
-                        OutlinedButton(
+                        Button(
                             onClick = {
                                 retryJob?.cancel()
                                 errorMessage = null
                                 consecutiveRetries = 0
                                 reconnectingAttempt = 0
-                                maxBitrate = lowerOnErr
-                                useTranscode = true
-                                reloadNonce++
+                                if (isOfflinePlayback || mediaSource == null) {
+                                    infoReloadNonce++
+                                } else {
+                                    reloadNonce++
+                                }
                             },
+                            shape = RoundedCornerShape(14.dp),
                         ) {
-                            Text(
-                                text = stringResource(R.string.player_lower_quality, formatBitrateLabel(lowerOnErr)),
-                                color = Color.White,
-                            )
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.action_retry))
                         }
-                    }
-                    TextButton(onClick = onBack) {
-                        Text(stringResource(R.string.jellyfin_go_back))
+                        val lowerOnErr = if (!isOfflinePlayback && mediaSource != null) nextLowerBitrate(maxBitrate) else null
+                        if (lowerOnErr != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    retryJob?.cancel()
+                                    errorMessage = null
+                                    consecutiveRetries = 0
+                                    reconnectingAttempt = 0
+                                    maxBitrate = lowerOnErr
+                                    useTranscode = true
+                                    reloadNonce++
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.player_lower_quality, formatBitrateLabel(lowerOnErr)),
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                        TextButton(onClick = onBack) {
+                            Text(stringResource(R.string.jellyfin_go_back), color = TextSecondary)
+                        }
                     }
                 }
             }
         }
 
-        // Stats for Nerds overlay
+        // Stats for Nerds glass card
         if (showStats && statsText.isNotBlank() && !isScreenLocked) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = Color.Black.copy(alpha = 0.68f),
+                shape = RoundedCornerShape(12.dp),
+                color = GlassDark,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
-                    .padding(start = 12.dp, top = 96.dp),
+                    .padding(start = 14.dp, top = 66.dp)
+                    .border(1.dp, HairlineLight, RoundedCornerShape(12.dp)),
             ) {
                 Text(
                     text = statsText,
                     color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelSmall.tabularNums(),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
         }
 
-        // Screen Unlock floating button when locked
+        // Screen Unlock floating pill
         AnimatedVisibility(
             visible = isScreenLocked && showUnlockButton,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 36.dp),
+                .navigationBarsPadding()
+                .padding(bottom = 32.dp),
         ) {
             Button(
                 onClick = { isScreenLocked = false },
                 shape = RoundedCornerShape(999.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = GlassDark, contentColor = Color.White),
+                modifier = Modifier.border(1.dp, PrimaryViolet.copy(alpha = 0.55f), RoundedCornerShape(999.dp)),
             ) {
-                Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Rounded.LockOpen, contentDescription = null, tint = PrimaryVioletSoft, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.player_unlock_screen))
             }
         }
 
-        // Skip Intro / Skip Outro floating pill when inside a media segment
+        // Skip Intro / Skip Outro floating pill positioned cleanly above the bottom deck
         val introNow = activeIntro
         AnimatedVisibility(
             visible = introNow != null && !isEnded && !isLoading && errorMessage == null && !isScreenLocked,
@@ -1502,7 +2075,8 @@ fun JellyfinPlayerScreen(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 84.dp),
+                .navigationBarsPadding()
+                .padding(end = 18.dp, bottom = if (controlsVisible) 136.dp else 28.dp),
         ) {
             if (introNow != null) {
                 val isOutro = introNow.type.equals("Outro", ignoreCase = true)
@@ -1512,31 +2086,34 @@ fun JellyfinPlayerScreen(
                         activeIntro = null
                     },
                     shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = GlassDark, contentColor = Color.White),
+                    modifier = Modifier.border(1.dp, PrimaryViolet.copy(alpha = 0.65f), RoundedCornerShape(999.dp)),
                 ) {
-                    Icon(Icons.Rounded.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.FastForward, contentDescription = null, tint = PrimaryVioletSoft, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         stringResource(
-                            if (isOutro) R.string.player_skip_outro else R.string.player_skip_intro
-                        )
+                            if (isOutro) R.string.player_skip_outro else R.string.player_skip_intro,
+                        ),
                     )
                 }
             }
         }
 
-        // Next Episode auto-play countdown overlay when an episode finishes
-        val upNext = nextEpisode
+        // Next Episode auto-play countdown card
         if (isEnded && upNext != null && onOpenNextEpisode != null) {
             val nextTitle = "${upNext.seriesName ?: ""} • S${upNext.parentIndexNumber ?: 0}E${upNext.indexNumber ?: 0} ${upNext.name}"
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xE6111827),
+                shape = RoundedCornerShape(20.dp),
+                color = GlassDark,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = 84.dp),
+                    .navigationBarsPadding()
+                    .padding(end = 18.dp, bottom = if (controlsVisible) 136.dp else 28.dp)
+                    .border(1.dp, PrimaryViolet.copy(alpha = 0.45f), RoundedCornerShape(20.dp)),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -1545,8 +2122,8 @@ fun JellyfinPlayerScreen(
                         } else {
                             stringResource(R.string.player_next_episode)
                         },
-                        color = PrimaryViolet,
-                        style = MaterialTheme.typography.labelMedium,
+                        color = PrimaryVioletSoft,
+                        style = MaterialTheme.typography.labelMedium.tabularNums(),
                     )
                     Text(
                         text = "S${upNext.parentIndexNumber ?: 0}E${upNext.indexNumber ?: 0} • ${upNext.name}",
@@ -1556,7 +2133,10 @@ fun JellyfinPlayerScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onOpenNextEpisode(upNext.id, nextTitle) }) {
+                        Button(
+                            onClick = { onOpenNextEpisode(upNext.id, nextTitle) },
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
                             Icon(Icons.Rounded.SkipNext, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.player_play_now))
@@ -1570,474 +2150,126 @@ fun JellyfinPlayerScreen(
                 }
             }
         }
+    }
 
-        // Top overlay toolbar (2-row layout so the title is always readable in portrait & landscape)
-        AnimatedVisibility(
-            visible = !isScreenLocked && (controlsVisible || errorMessage != null || isLoading),
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter),
+    // Modern Modal Bottom Sheets for Speed, Audio, Subtitles, and Quality
+    if (showSpeedDialog) {
+        ModalBottomSheet(
+            onDismissRequest = { showSpeedDialog = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = SurfaceDark,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.62f))
-                    .statusBarsPadding()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Row(
+                Text(
+                    text = stringResource(R.string.player_speed),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary,
+                )
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = Color.White,
-                        )
-                    }
-                    Text(
-                        text = title,
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = { isScreenLocked = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = stringResource(R.string.player_lock_screen),
-                            tint = Color.White,
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            isLandscapeLocked = !isLandscapeLocked
-                            activity?.requestedOrientation = if (isLandscapeLocked) {
-                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                            } else {
-                                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                            }
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ScreenRotation,
-                            contentDescription = stringResource(R.string.player_rotate),
-                            tint = if (isLandscapeLocked) PrimaryViolet else Color.White,
-                        )
-                    }
-                    if (activity != null) {
-                        IconButton(
+                    PLAYBACK_SPEEDS.forEach { spd ->
+                        TonalFilterPill(
+                            label = "${spd}x",
+                            selected = playbackSpeed == spd,
                             onClick = {
-                                runCatching {
-                                    val params = PictureInPictureParams.Builder()
-                                        .setAspectRatio(Rational(16, 9))
-                                        .build()
-                                    activity.enterPictureInPictureMode(params)
-                                }
+                                playbackSpeed = spd
+                                exoPlayer.playbackParameters = PlaybackParameters(spd)
+                                showSpeedDialog = false
                             },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PictureInPictureAlt,
-                                contentDescription = stringResource(R.string.player_pip),
-                                tint = Color.White,
-                            )
-                        }
-                    }
-                    if (upNext != null && onOpenNextEpisode != null) {
-                        IconButton(
-                            onClick = {
-                                val nextTitle = "${upNext.seriesName ?: ""} • S${upNext.parentIndexNumber ?: 0}E${upNext.indexNumber ?: 0} ${upNext.name}"
-                                onOpenNextEpisode(upNext.id, nextTitle)
-                            },
-                        ) {
-                            Icon(
-                                Icons.Rounded.SkipNext,
-                                contentDescription = stringResource(R.string.player_next_episode),
-                                tint = Color.White,
-                            )
-                        }
+                        )
                     }
                 }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(start = 12.dp, end = 12.dp, bottom = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (isOfflinePlayback) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = SuccessGreen.copy(alpha = 0.25f),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Rounded.OfflinePin, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.offline_badge), color = SuccessGreen, style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.16f),
-                            onClick = {
-                                retryJob?.cancel()
-                                reconnectingAttempt = 0
-                                consecutiveRetries = 0
-                                val next = !useTranscode
-                                useTranscode = next
-                                if (!next) {
-                                    maxBitrate = 0
-                                }
-                            },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Rounded.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = if (useTranscode) {
-                                        stringResource(R.string.jellyfin_hls_transcode)
-                                    } else {
-                                        stringResource(R.string.jellyfin_direct_play)
-                                    },
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (playbackSpeed != 1.0f) PrimaryViolet.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
-                        onClick = { showSpeedDialog = true },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Speed,
-                                contentDescription = stringResource(R.string.player_speed),
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text("${playbackSpeed}x", color = Color.White, style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-
-                    val hasAudioTracks = if (isOfflinePlayback) {
-                        offlineAudioOptions.isNotEmpty()
-                    } else {
-                        audioStreams.isNotEmpty()
-                    }
-                    if (hasAudioTracks) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.16f),
-                            onClick = { showAudioDialog = true },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Audiotrack,
-                                    contentDescription = stringResource(R.string.player_audio),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = stringResource(R.string.player_audio),
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
-
-                    val hasOfflineSub = isOfflinePlayback && offlineSubtitles.isNotEmpty()
-                    val canSearchRemoteSubs = !isOfflinePlayback && (
-                        config.isConfigured(ServiceType.BAZARR) || config.isConfigured(ServiceType.LINGARR)
-                    )
-                    val hasOnlineSubControls = !isOfflinePlayback && (subtitleStreams.isNotEmpty() || canSearchRemoteSubs)
-                    if (hasOnlineSubControls || hasOfflineSub) {
-                        val subActive = if (isOfflinePlayback) selectedOfflineSubIdx != null else selectedSubtitleIndex != null
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (subActive) PrimaryViolet.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
-                            onClick = {
-                                subActionStatus = null
-                                showSubtitleDialog = true
-                            },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Subtitles,
-                                    contentDescription = stringResource(R.string.jellyfin_subtitles),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = stringResource(R.string.jellyfin_subtitles),
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
-
-                    // Aspect Ratio chip (Fit / Zoom / Fill)
-                    val aspectLabel = when (aspectModeIndex) {
-                        1 -> stringResource(R.string.player_aspect_zoom)
-                        2 -> stringResource(R.string.player_aspect_fill)
-                        else -> stringResource(R.string.player_aspect_fit)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (aspectModeIndex != 0) PrimaryViolet.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
-                        onClick = { aspectModeIndex = (aspectModeIndex + 1) % 3 },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.AspectRatio, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(aspectLabel, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
-                        }
-                    }
-
-                    // Bitrate / Quality chip (online)
-                    if (!isOfflinePlayback) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (maxBitrate > 0) PrimaryViolet.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
-                            onClick = { showQualityDialog = true },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Rounded.Hd, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = formatBitrateLabel(maxBitrate),
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
-
-                    // Stats for Nerds chip
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (showStats) PrimaryViolet.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
-                        onClick = { showStats = !showStats },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.player_stats),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-
-                    // External Player chip (online)
-                    if (!isOfflinePlayback && baseUrl != null && mediaSource != null) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.16f),
-                            onClick = {
-                                val srcId = mediaSource?.id ?: return@Surface
-                                val directUrl = container.jellyfinApi.buildDirectStreamUrl(baseUrl, itemId, srcId, token)
-                                val extIntent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(Uri.parse(directUrl), "video/*")
-                                    putExtra("title", title)
-                                }
-                                exoPlayer.pause()
-                                runCatching { context.startActivity(extIntent) }.onFailure {
-                                    Toast.makeText(
-                                        context,
-                                        resources.getString(R.string.player_external_unavailable),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                            },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = stringResource(R.string.player_external),
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
-                }
+                Spacer(Modifier.height(10.dp))
             }
         }
     }
 
-    if (showSpeedDialog) {
-        AlertDialog(
-            onDismissRequest = { showSpeedDialog = false },
-            title = { Text(stringResource(R.string.player_speed)) },
-            text = {
-                Column {
-                    PLAYBACK_SPEEDS.forEach { spd ->
-                        val onPickSpeed = {
-                            playbackSpeed = spd
-                            exoPlayer.playbackParameters = PlaybackParameters(spd)
-                            showSpeedDialog = false
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = onPickSpeed),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = playbackSpeed == spd,
-                                onClick = onPickSpeed,
-                            )
-                            Text("${spd}x")
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSpeedDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
-        )
-    }
-
     if (showAudioDialog) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showAudioDialog = false },
-            title = { Text(stringResource(R.string.remote_audio_track)) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    if (isOfflinePlayback) {
-                        offlineAudioOptions.forEachIndexed { idx, opt ->
-                            val onPickOffline = {
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = SurfaceDark,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.remote_audio_track),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary,
+                )
+                Spacer(Modifier.height(2.dp))
+                if (isOfflinePlayback) {
+                    offlineAudioOptions.forEachIndexed { idx, opt ->
+                        CinemaSheetOptionRow(
+                            label = opt.label,
+                            selected = selectedOfflineAudioIdx == idx,
+                            onClick = {
                                 selectedOfflineAudioIdx = idx
                                 persistAudioLanguage(opt.language)
                                 showAudioDialog = false
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(onClick = onPickOffline),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(
-                                    selected = selectedOfflineAudioIdx == idx,
-                                    onClick = onPickOffline,
-                                )
-                                Text(
-                                    text = opt.label,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    } else {
-                        audioStreams.forEach { track ->
-                            val onPickAudio = {
+                            },
+                        )
+                    }
+                } else {
+                    audioStreams.forEach { track ->
+                        CinemaSheetOptionRow(
+                            label = track.displayTitle ?: track.title ?: track.language ?: "Track ${track.index}",
+                            selected = selectedAudioIndex == track.index,
+                            onClick = {
                                 selectedAudioIndex = track.index
                                 persistAudioLanguage(track.language)
                                 showAudioDialog = false
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(onClick = onPickAudio),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(
-                                    selected = selectedAudioIndex == track.index,
-                                    onClick = onPickAudio,
-                                )
-                                Text(
-                                    text = track.displayTitle ?: track.title ?: track.language ?: "Track ${track.index}",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                            },
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAudioDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
-        )
+                Spacer(Modifier.height(10.dp))
+            }
+        }
     }
 
     if (showSubtitleDialog) {
         val bazarrReady = !isOfflinePlayback && config.isConfigured(ServiceType.BAZARR)
         val lingarrReady = !isOfflinePlayback && config.isConfigured(ServiceType.LINGARR)
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showSubtitleDialog = false },
-            title = { Text(stringResource(R.string.jellyfin_subtitles)) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val onPickOff = {
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = SurfaceDark,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.jellyfin_subtitles),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary,
+                )
+                CinemaSheetOptionRow(
+                    label = stringResource(R.string.jellyfin_off),
+                    selected = if (isOfflinePlayback) selectedOfflineSubIdx == null else selectedSubtitleIndex == null,
+                    onClick = {
                         if (isOfflinePlayback) {
                             selectedOfflineSubIdx = null
                         } else {
@@ -2046,115 +2278,88 @@ fun JellyfinPlayerScreen(
                         }
                         persistSubtitlePreference(SUBTITLE_PREF_OFF)
                         showSubtitleDialog = false
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onPickOff),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = if (isOfflinePlayback) selectedOfflineSubIdx == null else selectedSubtitleIndex == null,
-                            onClick = onPickOff,
-                        )
-                        Text(stringResource(R.string.jellyfin_off))
-                    }
-                    if (isOfflinePlayback) {
-                        offlineSubtitles.forEachIndexed { idx, sub ->
-                            val onPickOfflineSub = {
+                    },
+                )
+                if (isOfflinePlayback) {
+                    offlineSubtitles.forEachIndexed { idx, sub ->
+                        CinemaSheetOptionRow(
+                            label = sub.label,
+                            selected = selectedOfflineSubIdx == idx,
+                            onClick = {
                                 selectedOfflineSubIdx = idx
                                 persistSubtitlePreference(normalizeLanguageCode(sub.language.ifBlank { sub.label }))
                                 showSubtitleDialog = false
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(onClick = onPickOfflineSub),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(
-                                    selected = selectedOfflineSubIdx == idx,
-                                    onClick = onPickOfflineSub,
-                                )
-                                Text(
-                                    text = sub.label,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    } else {
-                        subtitleStreams.forEach { sub ->
-                            val onPickSub = {
+                            },
+                        )
+                    }
+                } else {
+                    subtitleStreams.forEach { sub ->
+                        CinemaSheetOptionRow(
+                            label = sub.displayTitle ?: sub.title ?: sub.language ?: "Track ${sub.index}",
+                            selected = selectedSubtitleIndex == sub.index,
+                            onClick = {
                                 selectedSubtitleIndex = sub.index
                                 forceSidecarSubIndex = null
                                 persistSubtitlePreference(normalizeLanguageCode(sub.language))
                                 showSubtitleDialog = false
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(onClick = onPickSub),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(
-                                    selected = selectedSubtitleIndex == sub.index,
-                                    onClick = onPickSub,
-                                )
-                                Text(
-                                    text = sub.displayTitle ?: sub.title ?: sub.language ?: "Track ${sub.index}",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                            },
+                        )
                     }
+                }
 
-                    HorizontalDivider()
+                HorizontalDivider(color = HairlineLight)
 
-                    Text(
-                        text = stringResource(R.string.player_sub_appearance),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            SUBTITLE_SIZE_SMALL to R.string.player_sub_size_small,
-                            SUBTITLE_SIZE_MEDIUM to R.string.player_sub_size_medium,
-                            SUBTITLE_SIZE_LARGE to R.string.player_sub_size_large,
-                        ).forEach { (scale, labelRes) ->
-                            FilterChip(
-                                selected = kotlin.math.abs(subtitleSizeScale - scale) < 0.05f,
-                                onClick = { persistSubtitleAppearance(scale, subtitleStyle) },
-                                label = { Text(stringResource(labelRes)) },
-                            )
-                        }
+                Text(
+                    text = stringResource(R.string.player_sub_appearance),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextSecondary,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        SUBTITLE_SIZE_SMALL to R.string.player_sub_size_small,
+                        SUBTITLE_SIZE_MEDIUM to R.string.player_sub_size_medium,
+                        SUBTITLE_SIZE_LARGE to R.string.player_sub_size_large,
+                    ).forEach { (scale, labelRes) ->
+                        TonalFilterPill(
+                            label = stringResource(labelRes),
+                            selected = kotlin.math.abs(subtitleSizeScale - scale) < 0.05f,
+                            onClick = { persistSubtitleAppearance(scale, subtitleStyle) },
+                        )
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            SUBTITLE_STYLE_BOX to R.string.player_sub_style_box,
-                            SUBTITLE_STYLE_OUTLINE to R.string.player_sub_style_outline,
-                        ).forEach { (styleKey, labelRes) ->
-                            FilterChip(
-                                selected = subtitleStyle == styleKey,
-                                onClick = { persistSubtitleAppearance(subtitleSizeScale, styleKey) },
-                                label = { Text(stringResource(labelRes)) },
-                            )
-                        }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        SUBTITLE_STYLE_BOX to R.string.player_sub_style_box,
+                        SUBTITLE_STYLE_OUTLINE to R.string.player_sub_style_outline,
+                    ).forEach { (styleKey, labelRes) ->
+                        TonalFilterPill(
+                            label = stringResource(labelRes),
+                            selected = subtitleStyle == styleKey,
+                            onClick = { persistSubtitleAppearance(subtitleSizeScale, styleKey) },
+                        )
                     }
+                }
 
-                    if (bazarrReady || lingarrReady) {
-                        HorizontalDivider()
-                        val mediaTitle = loadedItem?.name ?: title
-                        val isEp = loadedItem?.type.equals("Episode", ignoreCase = true)
-                        val seriesName = loadedItem?.seriesName
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            if (bazarrReady) {
-                                OutlinedButton(
-                                    enabled = !subActionBusy,
-                                    onClick = {
+                if (bazarrReady || lingarrReady) {
+                    HorizontalDivider(color = HairlineLight)
+                    val mediaTitle = loadedItem?.name ?: title
+                    val isEp = loadedItem?.type.equals("Episode", ignoreCase = true)
+                    val seriesName = loadedItem?.seriesName
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (bazarrReady) {
+                            TonalFilterPill(
+                                label = if (subActionBusy) {
+                                    stringResource(R.string.sub_action_searching)
+                                } else {
+                                    stringResource(R.string.sub_action_bazarr)
+                                },
+                                selected = false,
+                                leadingIcon = Icons.Rounded.Search,
+                                onClick = {
+                                    if (!subActionBusy) {
                                         subActionBusy = true
                                         subActionStatus = null
                                         scope.launch {
@@ -2169,21 +2374,16 @@ fun JellyfinPlayerScreen(
                                             )
                                             subActionBusy = false
                                         }
-                                    },
-                                ) {
-                                    Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = if (subActionBusy) {
-                                            stringResource(R.string.sub_action_searching)
-                                        } else {
-                                            stringResource(R.string.sub_action_bazarr)
-                                        },
-                                    )
-                                }
-                                OutlinedButton(
-                                    enabled = !subActionBusy,
-                                    onClick = {
+                                    }
+                                },
+                            )
+                            TonalFilterPill(
+                                label = stringResource(R.string.sub_action_sync_bazarr),
+                                selected = false,
+                                leadingIcon = Icons.Rounded.Sync,
+                                accentColor = SecondaryCyan,
+                                onClick = {
+                                    if (!subActionBusy) {
                                         subActionBusy = true
                                         subActionStatus = null
                                         scope.launch {
@@ -2200,28 +2400,29 @@ fun JellyfinPlayerScreen(
                                             )
                                             subActionBusy = false
                                         }
-                                    },
-                                ) {
-                                    Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.sub_action_sync_bazarr))
-                                }
-                                OutlinedButton(
-                                    enabled = !subActionBusy,
-                                    onClick = {
+                                    }
+                                },
+                            )
+                            TonalFilterPill(
+                                label = stringResource(R.string.sub_action_pick_bazarr),
+                                selected = false,
+                                leadingIcon = Icons.AutoMirrored.Rounded.List,
+                                onClick = {
+                                    if (!subActionBusy) {
                                         showSubtitleDialog = false
                                         showManualSubDialog = true
-                                    },
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.List, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.sub_action_pick_bazarr))
-                                }
-                            }
-                            if (lingarrReady) {
-                                OutlinedButton(
-                                    enabled = !subActionBusy,
-                                    onClick = {
+                                    }
+                                },
+                            )
+                        }
+                        if (lingarrReady) {
+                            TonalFilterPill(
+                                label = stringResource(R.string.sub_action_lingarr),
+                                selected = false,
+                                leadingIcon = Icons.Rounded.Translate,
+                                accentColor = SuccessGreen,
+                                onClick = {
+                                    if (!subActionBusy) {
                                         subActionBusy = true
                                         subActionStatus = null
                                         scope.launch {
@@ -2239,45 +2440,52 @@ fun JellyfinPlayerScreen(
                                             )
                                             subActionBusy = false
                                         }
-                                    },
-                                ) {
-                                    Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.sub_action_lingarr))
-                                }
-                            }
-                        }
-                        if (!subActionStatus.isNullOrBlank()) {
-                            Text(
-                                text = subActionStatus!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
+                                    }
+                                },
                             )
                         }
                     }
+                    if (!subActionStatus.isNullOrBlank()) {
+                        Text(
+                            text = subActionStatus!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                    }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSubtitleDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
-        )
+                Spacer(Modifier.height(10.dp))
+            }
+        }
     }
 
     if (showQualityDialog) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showQualityDialog = false },
-            title = { Text(stringResource(R.string.player_quality)) },
-            text = {
-                Column {
-                    STREAMING_BITRATE_OPTIONS.forEach { bps ->
-                        val label = if (bps == 0) {
-                            stringResource(R.string.player_quality_original)
-                        } else {
-                            formatBitrateLabel(bps)
-                        }
-                        val onPickQuality = {
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = SurfaceDark,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.player_quality),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary,
+                )
+                STREAMING_BITRATE_OPTIONS.forEach { bps ->
+                    val label = if (bps == 0) {
+                        stringResource(R.string.player_quality_original)
+                    } else {
+                        formatBitrateLabel(bps)
+                    }
+                    CinemaSheetOptionRow(
+                        label = label,
+                        selected = maxBitrate == bps,
+                        onClick = {
                             retryJob?.cancel()
                             reconnectingAttempt = 0
                             consecutiveRetries = 0
@@ -2288,25 +2496,12 @@ fun JellyfinPlayerScreen(
                                 container.configRepository.update { it.copy(maxStreamingBitrate = bps) }
                             }
                             showQualityDialog = false
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = onPickQuality),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = maxBitrate == bps, onClick = onPickQuality)
-                            Text(label)
-                        }
-                    }
+                        },
+                    )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showQualityDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
-        )
+                Spacer(Modifier.height(10.dp))
+            }
+        }
     }
 
     if (showManualSubDialog) {
@@ -2323,5 +2518,96 @@ fun JellyfinPlayerScreen(
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             },
         )
+    }
+}
+
+@Composable
+private fun CinemaControlPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    accentColor: Color = PrimaryViolet,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    val bg = if (active) accentColor.copy(alpha = 0.28f) else GlassDark
+    val border = if (active) accentColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.16f)
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, border, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (active) Color.White else Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(15.dp),
+        )
+        Text(
+            text = label,
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun CinemaSheetOptionRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    val bg = if (selected) PrimaryViolet.copy(alpha = 0.18f) else SurfaceElevated
+    val border = if (selected) PrimaryViolet.copy(alpha = 0.55f) else HairlineLight
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, border, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+            color = if (selected) TextPrimary else TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = PrimaryVioletSoft,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+private fun formatPlayerClock(ms: Long): String {
+    val totalSec = (ms / 1_000L).coerceAtLeast(0L)
+    val hours = totalSec / 3_600L
+    val mins = (totalSec % 3_600L) / 60L
+    val secs = totalSec % 60L
+    return if (hours > 0L) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
+    } else {
+        String.format(Locale.US, "%02d:%02d", mins, secs)
     }
 }
