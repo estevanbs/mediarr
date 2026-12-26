@@ -120,6 +120,7 @@ fun JellyfinRemoteScreen(
     config: ServerConfig,
     initialSessionId: String? = null,
     onBack: () -> Unit,
+    onOpenItem: (String) -> Unit = {},
 ) {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -370,7 +371,14 @@ fun JellyfinRemoteScreen(
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 if (nowPlaying != null) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val targetDetailId = nowPlaying.seriesId?.takeIf { it.isNotBlank() } ?: nowPlaying.id
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { onOpenItem(targetDetailId) },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
                                         MediarrAsyncImage(
                                             model = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, nowPlaying.id, 260),
                                             contentDescription = nowPlaying.name,
@@ -418,6 +426,12 @@ fun JellyfinRemoteScreen(
                                                 )
                                             }
                                         }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = "Open media details",
+                                            tint = TextSecondary,
+                                            modifier = Modifier.size(22.dp),
+                                        )
                                     }
 
                                     val totalTicks = nowPlaying.runTimeTicks ?: 0L

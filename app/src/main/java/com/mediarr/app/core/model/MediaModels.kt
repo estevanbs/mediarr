@@ -54,6 +54,7 @@ data class JellyfinItem(
     @SerialName("IndexNumber") val indexNumber: Int? = null,
     @SerialName("ParentIndexNumber") val parentIndexNumber: Int? = null,
     @SerialName("Genres") val genres: List<String> = emptyList(),
+    @SerialName("Studios") val studios: List<JellyfinStudio> = emptyList(),
     @SerialName("Taglines") val taglines: List<String> = emptyList(),
     @SerialName("People") val people: List<JellyfinPerson> = emptyList(),
     @SerialName("ImageTags") val imageTags: Map<String, String> = emptyMap(),
@@ -154,6 +155,11 @@ data class JellyfinItem(
         return grouped.values.take(limit)
     }
 }
+
+@Serializable
+data class JellyfinStudio(
+    @SerialName("Name") val name: String = "",
+)
 
 @Serializable
 data class JellyfinPerson(
@@ -306,7 +312,17 @@ data class JellyseerrMediaResult(
     val displayTitle: String get() = title ?: name ?: "Untitled"
     val year: String? get() = (releaseDate ?: firstAirDate)?.take(4)?.takeIf { it.length == 4 }
     val tmdbPosterUrl: String? get() = posterPath?.let { "https://image.tmdb.org/t/p/w342$it" }
+    val tmdbBackdropUrl: String? get() = backdropPath?.let { "https://image.tmdb.org/t/p/w780$it" }
 }
+
+@Serializable
+data class JellyseerrRequestSummary(
+    val id: Int = 0,
+    val status: Int = 1,
+    val is4k: Boolean = false,
+    val createdAt: String? = null,
+    val requestedBy: JellyseerrUser? = null,
+)
 
 @Serializable
 data class JellyseerrMediaInfo(
@@ -314,6 +330,8 @@ data class JellyseerrMediaInfo(
     val tmdbId: Int = 0,
     val mediaType: String = "movie",
     val status: Int = 1, // 1=Unknown, 2=Pending, 3=Processing, 4=PartiallyAvailable, 5=Available, 6=Blacklisted, 7=Deleted
+    val jellyfinMediaId: String? = null,
+    val requests: List<JellyseerrRequestSummary> = emptyList(),
 ) {
     val canRequest: Boolean
         get() = status != 5 && status != 6
@@ -385,8 +403,35 @@ data class JellyseerrCastMember(
 }
 
 @Serializable
+data class JellyseerrCrewMember(
+    val id: Int = 0,
+    val name: String = "",
+    val job: String? = null,
+    val department: String? = null,
+)
+
+@Serializable
+data class JellyseerrCompany(
+    val id: Int = 0,
+    val name: String = "",
+)
+
+@Serializable
+data class JellyseerrCreator(
+    val id: Int = 0,
+    val name: String = "",
+)
+
+@Serializable
+data class JellyseerrExternalIds(
+    val imdbId: String? = null,
+    val tvdbId: Int? = null,
+)
+
+@Serializable
 data class JellyseerrCredits(
     val cast: List<JellyseerrCastMember> = emptyList(),
+    val crew: List<JellyseerrCrewMember> = emptyList(),
 )
 
 @Serializable
@@ -410,7 +455,11 @@ data class JellyseerrSeasonInfo(
     val name: String = "",
     val episodeCount: Int = 0,
     val airDate: String? = null,
-)
+    val overview: String? = null,
+    val posterPath: String? = null,
+) {
+    val posterUrl: String? get() = posterPath?.let { "https://image.tmdb.org/t/p/w185$it" }
+}
 
 @Serializable
 data class JellyseerrMediaDetail(
@@ -419,14 +468,25 @@ data class JellyseerrMediaDetail(
     val name: String? = null,
     val tagline: String? = null,
     val overview: String? = null,
+    val status: String? = null,
+    val originalLanguage: String? = null,
     val runtime: Int? = null,
     val numberOfSeasons: Int? = null,
+    val numberOfEpisodes: Int? = null,
     val releaseDate: String? = null,
     val firstAirDate: String? = null,
+    val lastAirDate: String? = null,
     val voteAverage: Double? = null,
+    val voteCount: Int? = null,
+    val budget: Long? = null,
+    val revenue: Long? = null,
     val posterPath: String? = null,
     val backdropPath: String? = null,
     val genres: List<JellyseerrGenre> = emptyList(),
+    val productionCompanies: List<JellyseerrCompany> = emptyList(),
+    val networks: List<JellyseerrCompany> = emptyList(),
+    val createdBy: List<JellyseerrCreator> = emptyList(),
+    val externalIds: JellyseerrExternalIds? = null,
     val credits: JellyseerrCredits? = null,
     val relatedVideos: List<JellyseerrRelatedVideo> = emptyList(),
     val seasons: List<JellyseerrSeasonInfo> = emptyList(),
@@ -436,6 +496,21 @@ data class JellyseerrMediaDetail(
     val year: String? get() = (releaseDate ?: firstAirDate)?.take(4)?.takeIf { it.length == 4 }
     val posterUrl: String? get() = posterPath?.let { "https://image.tmdb.org/t/p/w342$it" }
     val backdropUrl: String? get() = backdropPath?.let { "https://image.tmdb.org/t/p/w780$it" }
+    val directorsOrCreators: List<String>
+        get() {
+            val directors = credits?.crew.orEmpty()
+                .filter { it.job.equals("Director", ignoreCase = true) && it.name.isNotBlank() }
+                .map { it.name }
+                .distinct()
+            if (directors.isNotEmpty()) return directors.take(3)
+            return createdBy.map { it.name }.filter { it.isNotBlank() }.distinct().take(3)
+        }
+    val studioNames: List<String>
+        get() = (networks + productionCompanies)
+            .map { it.name }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(3)
     val primaryTrailer: JellyseerrRelatedVideo?
         get() = relatedVideos.firstOrNull {
             it.type.equals("Trailer", ignoreCase = true) && it.watchUrl != null

@@ -53,7 +53,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -79,6 +81,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -143,6 +146,7 @@ fun JellyfinDetailScreen(
     var seasons by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
     var selectedSeasonId by remember { mutableStateOf<String?>(null) }
     var episodes by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var similarItems by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var togglingPlayed by remember { mutableStateOf(false) }
@@ -268,6 +272,10 @@ fun JellyfinDetailScreen(
                         selectedSeasonId = firstId
                         loadEpisodes(itemId, firstId)
                     }
+                }
+                val simRes = container.jellyfinApi.getSimilarItems(baseUrl, svcConfig, svcConfig.userId, itemId)
+                if (simRes is ApiResult.Success) {
+                    similarItems = simRes.data.filter { it.id != itemId }.take(12)
                 }
             }
             is ApiResult.Error -> errorMessage = detail.message
@@ -739,18 +747,33 @@ fun JellyfinDetailScreen(
 
                 if (!media.overview.isNullOrBlank()) {
                     item {
-                        Text(
-                            text = media.overview,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
-                            maxLines = if (overviewExpanded) Int.MAX_VALUE else 4,
-                            overflow = TextOverflow.Ellipsis,
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
                                 .animateContentSize()
                                 .clickable { overviewExpanded = !overviewExpanded },
-                        )
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = media.overview,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                                maxLines = if (overviewExpanded) Int.MAX_VALUE else 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (media.overview.length > 180) {
+                                Text(
+                                    text = if (overviewExpanded) {
+                                        stringResource(R.string.seerr_show_less)
+                                    } else {
+                                        stringResource(R.string.seerr_read_more)
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = PrimaryVioletSoft,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1045,6 +1068,157 @@ fun JellyfinDetailScreen(
                                         tint = TextSecondary,
                                         modifier = Modifier.size(18.dp),
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Technical & Studio Media Info Card (gives movies & shows structured depth)
+                val directors = media.people
+                    .filter { it.type.equals("Director", ignoreCase = true) && it.name.isNotBlank() }
+                    .map { it.name }
+                    .distinct()
+                    .take(3)
+                val studioList = media.studios.map { it.name }.filter { it.isNotBlank() }.distinct().take(3)
+                val primarySource = media.mediaSources.firstOrNull()
+                val audioLangs = primarySource?.mediaStreams.orEmpty()
+                    .filter { it.type.equals("Audio", ignoreCase = true) }
+                    .mapNotNull { it.language?.trim()?.uppercase()?.takeIf { l -> l.isNotEmpty() && l != "UND" } }
+                    .distinct()
+                val subLangs = primarySource?.mediaStreams.orEmpty()
+                    .filter { it.type.equals("Subtitle", ignoreCase = true) }
+                    .mapNotNull { it.language?.trim()?.uppercase()?.takeIf { l -> l.isNotEmpty() && l != "UND" } }
+                    .distinct()
+                val mediaFacts = buildList {
+                    if (directors.isNotEmpty()) {
+                        add(resources.getString(R.string.jellyfin_director) to directors.joinToString(", "))
+                    }
+                    if (studioList.isNotEmpty()) {
+                        add(resources.getString(R.string.jellyfin_studio) to studioList.joinToString(", "))
+                    }
+                    primarySource?.container?.takeIf { it.isNotBlank() }?.let {
+                        add(resources.getString(R.string.jellyfin_container) to it.uppercase())
+                    }
+                    media.primaryFileSizeBytes?.takeIf { it > 0L }?.let {
+                        add(resources.getString(R.string.jellyfin_file_size) to formatBytes(it))
+                    }
+                    if (audioLangs.isNotEmpty()) {
+                        add(resources.getString(R.string.jellyfin_audio_tracks) to audioLangs.take(5).joinToString(", "))
+                    }
+                    if (subLangs.isNotEmpty()) {
+                        val suffix = if (subLangs.size > 5) " +${subLangs.size - 5}" else ""
+                        add(resources.getString(R.string.jellyfin_subtitle_tracks) to subLangs.take(5).joinToString(", ") + suffix)
+                    }
+                }
+                if (mediaFacts.isNotEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SectionHeader(title = stringResource(R.string.jellyfin_media_details))
+                            CinematicCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    mediaFacts.chunked(2).forEachIndexed { idx, pair ->
+                                        if (idx > 0) HorizontalDivider(color = HairlineLight)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        ) {
+                                            pair.forEach { (label, value) ->
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                ) {
+                                                    Text(
+                                                        text = label,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TextSecondary,
+                                                    )
+                                                    Text(
+                                                        text = value,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                        color = TextPrimary,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // More Like This Similar Titles Rail
+                if (similarItems.isNotEmpty()) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionHeader(
+                                title = stringResource(R.string.jellyfin_more_like_this),
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(similarItems, key = { "sim_${it.id}" }) { sim ->
+                                    Column(
+                                        modifier = Modifier
+                                            .width(112.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable { onOpenItem(sim.id) },
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(112.dp)
+                                                .height(166.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(SurfaceElevated)
+                                                .border(1.dp, HairlineLight, RoundedCornerShape(14.dp)),
+                                        ) {
+                                            MediarrAsyncImage(
+                                                model = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, sim.id, 300),
+                                                contentDescription = sim.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            sim.communityRating?.takeIf { it > 0.0 }?.let { score ->
+                                                GlassMetaChip(
+                                                    text = String.format(Locale.US, "%.1f", score),
+                                                    icon = Icons.Rounded.Star,
+                                                    tint = WarningAmber,
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(6.dp),
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = sim.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        sim.productionYear?.let { yr ->
+                                            Text(
+                                                text = yr.toString(),
+                                                style = MaterialTheme.typography.labelSmall.tabularNums(),
+                                                color = TextSecondary,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

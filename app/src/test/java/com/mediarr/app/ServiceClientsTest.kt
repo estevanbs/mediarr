@@ -157,6 +157,63 @@ class ServiceClientsTest {
     }
 
     @Test
+    fun jellyseerrRichDetailRecommendationsAndJellyfinSimilar() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """{
+                    "id": 27205,
+                    "title": "Inception",
+                    "status": "Released",
+                    "originalLanguage": "en",
+                    "voteAverage": 8.4,
+                    "voteCount": 35000,
+                    "budget": 160000000,
+                    "revenue": 836800000,
+                    "productionCompanies": [{"id": 1, "name": "Legendary Pictures"}],
+                    "externalIds": {"imdbId": "tt1375666"},
+                    "credits": {
+                        "cast": [{"id": 1, "name": "Leonardo DiCaprio", "character": "Cobb"}],
+                        "crew": [{"id": 2, "name": "Christopher Nolan", "job": "Director"}]
+                    },
+                    "mediaInfo": {
+                        "id": 10,
+                        "tmdbId": 27205,
+                        "status": 5,
+                        "jellyfinMediaId": "jf-inception",
+                        "requests": [{"id": 77, "status": 2, "is4k": false, "requestedBy": {"displayName": "Alice"}}]
+                    }
+                }"""
+            )
+        )
+        // Empty recommendations triggers /similar fallback
+        server.enqueue(MockResponse().setBody("""{"results": []}"""))
+        server.enqueue(MockResponse().setBody("""{"results": [{"id": 157336, "mediaType": "movie", "title": "Interstellar"}]}"""))
+        server.enqueue(MockResponse().setBody("""{"Items": [{"Id": "jf-sim-1", "Name": "Memento", "Type": "Movie"}]}"""))
+
+        val seerr = JellyseerrApiClient({ okHttp })
+        val seerrCfg = ServiceEndpointConfig(port = 5055, apiKey = "seerr-key")
+        val detail = (seerr.getMediaDetail(baseUrl, seerrCfg, "movie", 27205) as ApiResult.Success).data
+        assertEquals("Released", detail.status)
+        assertEquals(listOf("Christopher Nolan"), detail.directorsOrCreators)
+        assertEquals(listOf("Legendary Pictures"), detail.studioNames)
+        assertEquals("tt1375666", detail.externalIds?.imdbId)
+        assertEquals("jf-inception", detail.mediaInfo?.jellyfinMediaId)
+        assertEquals(1, detail.mediaInfo?.requests?.size)
+        server.takeRequest()
+
+        val recs = (seerr.getRecommendations(baseUrl, seerrCfg, "movie", 27205) as ApiResult.Success).data
+        assertEquals("Interstellar", recs.single().displayTitle)
+        assertEquals("/api/v1/movie/27205/recommendations?page=1", server.takeRequest().path)
+        assertEquals("/api/v1/movie/27205/similar?page=1", server.takeRequest().path)
+
+        val jf = JellyfinApiClient({ okHttp })
+        val jfCfg = ServiceEndpointConfig(port = 8096, accessToken = "tok", userId = "u1")
+        val similar = (jf.getSimilarItems(baseUrl, jfCfg, "u1", "jf-inception") as ApiResult.Success).data
+        assertEquals("Memento", similar.single().name)
+        assertTrue(server.takeRequest().path!!.startsWith("/Items/jf-inception/Similar?"))
+    }
+
+    @Test
     fun sonarrRadarrBazarrProwlarrParseResponses() = runTest {
         // Sonarr
         server.enqueue(MockResponse().setBody("""[{"id":1,"title":"Severance","year":2022,"status":"continuing","monitored":true,"tvdbId":371980}]"""))

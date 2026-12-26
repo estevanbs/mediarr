@@ -1,5 +1,8 @@
 package com.mediarr.app.ui.downloads
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
@@ -38,6 +42,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -56,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +95,7 @@ import com.mediarr.app.ui.theme.PrimaryViolet
 import com.mediarr.app.ui.theme.PrimaryVioletSoft
 import com.mediarr.app.ui.theme.SecondaryCyan
 import com.mediarr.app.ui.theme.SuccessGreen
+import com.mediarr.app.ui.theme.SurfaceDark
 import com.mediarr.app.ui.theme.SurfaceHighlight
 import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
@@ -96,6 +104,7 @@ import com.mediarr.app.ui.theme.tabularNums
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 private enum class DownloadFilter(@StringRes val labelRes: Int) {
     ALL(R.string.downloads_filter_all),
@@ -112,6 +121,7 @@ fun DownloadsScreen(
     onOpenSettings: () -> Unit,
     onOpenWebUi: () -> Unit,
 ) {
+    val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -129,6 +139,7 @@ fun DownloadsScreen(
     var newMagnetOrUrl by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<DownloadItem?>(null) }
     var deleteWithFiles by remember { mutableStateOf(false) }
+    var inspectedItem by remember { mutableStateOf<DownloadItem?>(null) }
 
     fun load(showSpinner: Boolean = false, userPull: Boolean = false) {
         if (baseUrl == null) {
@@ -427,6 +438,7 @@ fun DownloadsScreen(
                 items(filtered, key = { it.id }) { item ->
                     DownloadItemCard(
                         item = item,
+                        onClick = { inspectedItem = item },
                         onTogglePause = {
                             scope.launch {
                                 val r = if (item.state == DownloadState.PAUSED) {
@@ -494,6 +506,169 @@ fun DownloadsScreen(
         )
     }
 
+    inspectedItem?.let { target ->
+        val liveItem = snapshot?.items.orEmpty().firstOrNull { it.id == target.id } ?: target
+        val barColor = when (liveItem.state) {
+            DownloadState.DOWNLOADING -> SuccessGreen
+            DownloadState.SEEDING, DownloadState.COMPLETED -> SecondaryCyan
+            DownloadState.PAUSED, DownloadState.QUEUED -> WarningAmber
+            DownloadState.ERROR -> ErrorRose
+            else -> PrimaryViolet
+        }
+        val stateLabel = liveItem.state.name.lowercase().replaceFirstChar { it.uppercase() }
+        ModalBottomSheet(
+            onDismissRequest = { inspectedItem = null },
+            containerColor = SurfaceDark,
+            contentColor = TextPrimary,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.downloads_inspector_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TextPrimary,
+                    )
+                    GlassMetaChip(
+                        text = stateLabel,
+                        tint = barColor,
+                        containerColor = barColor.copy(alpha = 0.16f),
+                    )
+                }
+
+                Text(
+                    text = liveItem.name,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = TextPrimary,
+                )
+
+                CinematicProgressBar(
+                    progress = liveItem.progress,
+                    color = barColor,
+                    endColor = if (liveItem.state == DownloadState.DOWNLOADING) SecondaryCyan else barColor,
+                    height = 7.dp,
+                )
+
+                val statsPairs = buildList {
+                    add(
+                        resources.getString(R.string.downloads_progress_label) to
+                            "${(liveItem.progress * 100).toInt()}% • ${formatBytes(liveItem.downloadedBytes)} / ${formatBytes(liveItem.sizeBytes)}",
+                    )
+                    add(resources.getString(R.string.downloads_download) to formatSpeed(liveItem.downloadSpeedBps))
+                    add(resources.getString(R.string.downloads_upload) to formatSpeed(liveItem.uploadSpeedBps))
+                    add(
+                        "ETA" to if (liveItem.etaSeconds in 1L..864_000L) formatEta(liveItem.etaSeconds) else "—",
+                    )
+                    add(
+                        resources.getString(R.string.downloads_ratio) to
+                            String.format(Locale.US, "%.2f", liveItem.ratio.coerceAtLeast(0.0)),
+                    )
+                    if (liveItem.category.isNotBlank()) {
+                        add(resources.getString(R.string.downloads_category) to liveItem.category)
+                    }
+                }
+
+                CinematicCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        statsPairs.chunked(2).forEachIndexed { idx, row ->
+                            if (idx > 0) HorizontalDivider(color = HairlineLight)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                row.forEach { (label, value) ->
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                        Text(
+                                            value,
+                                            style = MaterialTheme.typography.bodyMedium.tabularNums(),
+                                            color = TextPrimary,
+                                        )
+                                    }
+                                }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = {
+                            val url = baseUrl ?: return@Button
+                            scope.launch {
+                                val r = if (liveItem.state == DownloadState.PAUSED) {
+                                    container.downloadApi.resumeItem(url, svcConfig, liveItem.id)
+                                } else {
+                                    container.downloadApi.pauseItem(url, svcConfig, liveItem.id)
+                                }
+                                if (r is ApiResult.Error) snackbarHostState.showSnackbar(r.message)
+                                load()
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = if (liveItem.state == DownloadState.PAUSED) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (liveItem.state == DownloadState.PAUSED) {
+                                stringResource(R.string.downloads_resume_all).substringBefore(" ")
+                            } else {
+                                stringResource(R.string.downloads_pause_all).substringBefore(" ")
+                            },
+                            maxLines = 1,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("Torrent", liveItem.name))
+                            val copiedMsg = resources.getString(R.string.downloads_name_copied)
+                            inspectedItem = null
+                            scope.launch { snackbarHostState.showSnackbar(copiedMsg) }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.downloads_copy_name), maxLines = 1)
+                    }
+                    IconButton(
+                        onClick = {
+                            inspectedItem = null
+                            deleteWithFiles = false
+                            deleteTarget = liveItem
+                        },
+                    ) {
+                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_remove), tint = ErrorRose)
+                    }
+                }
+            }
+        }
+    }
+
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
@@ -536,6 +711,7 @@ fun DownloadsScreen(
 @Composable
 private fun DownloadItemCard(
     item: DownloadItem,
+    onClick: () -> Unit,
     onTogglePause: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -555,6 +731,7 @@ private fun DownloadItemCard(
     CinematicCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 18.dp,
+        onClick = onClick,
     ) {
         Column(
             modifier = Modifier

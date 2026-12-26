@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
 import com.mediarr.app.R
+import com.mediarr.app.core.model.JellyseerrMediaDetail
 import com.mediarr.app.core.model.JellyseerrMediaResult
 import com.mediarr.app.core.model.JellyseerrRequest
 import com.mediarr.app.core.model.ServerConfig
@@ -125,6 +127,7 @@ fun JellyseerrScreen(
         mutableStateOf<Map<String, List<JellyseerrMediaResult>>>(cache.seerrResultsByKey.toMap())
     }
     var requests by remember { mutableStateOf<List<JellyseerrRequest>?>(cache.seerrRequests) }
+    var requestDetailsByKey by remember { mutableStateOf<Map<String, JellyseerrMediaDetail>>(emptyMap()) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isPullRefreshing by remember { mutableStateOf(false) }
 
@@ -197,6 +200,27 @@ fun JellyseerrScreen(
     LaunchedEffect(baseUrl, svcConfig.apiKey, selectedTab, selectedFeed) {
         if (baseUrl == null || !svcConfig.enabled) return@LaunchedEffect
         if (selectedTab == 0) loadDiscover() else loadRequests()
+    }
+
+    // Hydrate request cards with real movie/show title, poster, and year from Jellyseerr
+    LaunchedEffect(baseUrl, requests) {
+        val url = baseUrl ?: return@LaunchedEffect
+        val reqList = requests.orEmpty()
+        reqList.forEach { req ->
+            val tmdbId = req.media?.tmdbId ?: 0
+            if (tmdbId > 0) {
+                val mediaType = if (req.type.equals("tv", ignoreCase = true)) "tv" else "movie"
+                val key = "${mediaType}_$tmdbId"
+                if (key !in requestDetailsByKey) {
+                    launch {
+                        val res = container.jellyseerrApi.getMediaDetail(url, svcConfig, mediaType, tmdbId)
+                        if (res is ApiResult.Success) {
+                            requestDetailsByKey = requestDetailsByKey + (key to res.data)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     Scaffold(
@@ -399,8 +423,17 @@ fun JellyseerrScreen(
                                 }
                             } else {
                                 items(reqList, key = { it.id }) { req ->
+                                    val resolvedType = if (req.type.equals("tv", ignoreCase = true)) "tv" else "movie"
+                                    val tmdbId = req.media?.tmdbId ?: 0
+                                    val detailKey = "${resolvedType}_$tmdbId"
                                     JellyseerrRequestCard(
                                         request = req,
+                                        mediaDetail = requestDetailsByKey[detailKey],
+                                        onOpenDetail = if (tmdbId > 0) {
+                                            { onOpenDetail(resolvedType, tmdbId) }
+                                        } else {
+                                            null
+                                        },
                                         onApprove = {
                                             scope.launch {
                                                 when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = true)) {
@@ -516,7 +549,7 @@ private fun DiscoverSpotlightCard(
             .clickable(onClick = onOpenDetail),
     ) {
         MediarrAsyncImage(
-            model = media.tmdbPosterUrl,
+            model = media.tmdbBackdropUrl ?: media.tmdbPosterUrl,
             contentDescription = media.displayTitle,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -722,6 +755,8 @@ private fun JellyseerrResultCard(
 @Composable
 private fun JellyseerrRequestCard(
     request: JellyseerrRequest,
+    mediaDetail: JellyseerrMediaDetail? = null,
+    onOpenDetail: (() -> Unit)? = null,
     onApprove: () -> Unit,
     onDecline: () -> Unit,
     onDelete: () -> Unit,
@@ -740,72 +775,141 @@ private fun JellyseerrRequestCard(
         5 -> stringResource(R.string.seerr_status_completed)
         else -> request.statusLabel
     }
+    val typeLabel = if (request.type.equals("tv", ignoreCase = true)) {
+        stringResource(R.string.seerr_type_tv)
+    } else {
+        stringResource(R.string.seerr_type_movie)
+    }
+    val mediaStatus = request.media?.status ?: 0
+    val mediaStatusColor = when (mediaStatus) {
+        5 -> SuccessGreen
+        3, 4 -> PrimaryVioletSoft
+        2 -> WarningAmber
+        else -> TextSecondary
+    }
+
     CinematicCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 16.dp,
         accentGlow = badgeColor,
+        onClick = onOpenDetail,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val typeLabel = if (request.type.equals("tv", ignoreCase = true)) {
-                        stringResource(R.string.seerr_type_tv)
-                    } else {
-                        stringResource(R.string.seerr_type_movie)
-                    }
-                    Text(
-                        text = "${typeLabel.uppercase()} • TMDB #${request.media?.tmdbId ?: request.id}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                    )
-                    Text(
-                        text = stringResource(R.string.seerr_requested_by, request.requestedBy?.label ?: "User") +
-                            if (request.is4k) " • 4K" else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                if (mediaDetail?.posterUrl != null) {
+                    MediarrAsyncImage(
+                        model = mediaDetail.posterUrl,
+                        contentDescription = mediaDetail.displayTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .width(52.dp)
+                            .height(76.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SurfaceElevated),
                     )
                 }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = mediaDetail?.displayTitle
+                            ?: "${typeLabel.uppercase()} • TMDB #${request.media?.tmdbId ?: request.id}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val metaLine = listOfNotNull(
+                        typeLabel,
+                        mediaDetail?.year,
+                        if (request.is4k) "4K" else null,
+                        request.createdAt?.take(10),
+                    ).joinToString(" • ")
+                    Text(
+                        text = metaLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PrimaryVioletSoft,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.seerr_requested_by, request.requestedBy?.label ?: "User"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (onOpenDetail != null) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "View details",
+                        tint = TextSecondary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 GlassMetaChip(
                     text = localizedStatus,
                     tint = badgeColor,
                     containerColor = badgeColor.copy(alpha = 0.16f),
                 )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (request.status == 1) {
-                    Button(
-                        onClick = onApprove,
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.height(34.dp),
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.seerr_approve), style = MaterialTheme.typography.labelMedium)
-                    }
-                    OutlinedButton(
-                        onClick = onDecline,
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.height(34.dp),
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.seerr_decline), style = MaterialTheme.typography.labelMedium)
-                    }
+                if (mediaStatus >= 3) {
+                    GlassMetaChip(
+                        text = request.media?.statusLabel ?: "",
+                        tint = mediaStatusColor,
+                        containerColor = mediaStatusColor.copy(alpha = 0.14f),
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
                     Icon(Icons.Rounded.Delete, contentDescription = "Delete request", tint = TextSecondary)
+                }
+            }
+
+            if (request.status == 1) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = onApprove,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp),
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.seerr_approve), style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(
+                        onClick = onDecline,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp),
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.seerr_decline), style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }

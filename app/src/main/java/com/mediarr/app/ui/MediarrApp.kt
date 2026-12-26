@@ -511,6 +511,7 @@ private fun MediarrAppContent(
                         config = config,
                         initialSessionId = sessionId,
                         onBack = { navController.popBackStack() },
+                        onOpenItem = { itemId -> navController.navigate("jellyfin_detail/$itemId") },
                     )
                 }
 
@@ -570,6 +571,9 @@ private fun MediarrAppContent(
                         onBack = { navController.popBackStack() },
                         onOpenDetail = { nextType, nextId ->
                             navController.navigate("jellyseerr_detail/$nextType/$nextId")
+                        },
+                        onOpenJellyfinItem = { jfItemId ->
+                            navController.navigate("jellyfin_detail/$jfItemId")
                         },
                     )
                 }

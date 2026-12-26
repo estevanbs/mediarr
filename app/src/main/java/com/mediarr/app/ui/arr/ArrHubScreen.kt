@@ -332,6 +332,7 @@ private fun SonarrPanel(
     var seriesReleases by remember { mutableStateOf<List<ArrRelease>?>(null) }
     var isLoadingReleases by remember { mutableStateOf(false) }
     var deleteQueueTarget by remember { mutableStateOf<ArrQueueItem?>(null) }
+    var inspectedQueueItem by remember { mutableStateOf<ArrQueueItem?>(null) }
 
     fun load() {
         val hasCached = when (subTab) {
@@ -516,7 +517,11 @@ private fun SonarrPanel(
                 item { Text(stringResource(R.string.arr_sonarr_queue_empty), color = TextSecondary) }
             }
             items(queue, key = { it.id }) { q ->
-                QueueItemCard(item = q, onDelete = { deleteQueueTarget = q })
+                QueueItemCard(
+                    item = q,
+                    onClick = { inspectedQueueItem = q },
+                    onDelete = { deleteQueueTarget = q },
+                )
             }
         } else {
             if (isLoading && calendar.isEmpty()) {
@@ -526,7 +531,29 @@ private fun SonarrPanel(
                 item { Text(stringResource(R.string.arr_sonarr_calendar_empty), color = TextSecondary) }
             }
             items(calendar, key = { it.id }) { ep ->
-                CinematicCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                CinematicCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    onClick = {
+                        val parent = seriesList.firstOrNull { it.id == ep.seriesId }
+                        if (parent != null) {
+                            selectedSeries = parent
+                            seriesReleases = null
+                            isLoadingReleases = false
+                        } else if (ep.seriesId > 0) {
+                            scope.launch {
+                                val r = container.sonarrApi.triggerSeriesSearch(baseUrl, svcConfig, ep.seriesId)
+                                snackbarHostState.showSnackbar(
+                                    if (r is ApiResult.Success) {
+                                        resources.getString(R.string.arr_search_started, ep.series?.title ?: ep.title)
+                                    } else {
+                                        (r as ApiResult.Error).message
+                                    },
+                                )
+                            }
+                        }
+                    },
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -681,6 +708,17 @@ private fun SonarrPanel(
         )
     }
 
+    inspectedQueueItem?.let { qItem ->
+        ArrQueueDetailDialog(
+            item = qItem,
+            onRemove = {
+                inspectedQueueItem = null
+                deleteQueueTarget = qItem
+            },
+            onDismiss = { inspectedQueueItem = null },
+        )
+    }
+
     deleteQueueTarget?.let { target ->
         val removedMsg = stringResource(R.string.arr_queue_removed)
         ArrQueueDeleteDialog(
@@ -741,6 +779,7 @@ private fun RadarrPanel(
     var movieReleases by remember { mutableStateOf<List<ArrRelease>?>(null) }
     var isLoadingReleases by remember { mutableStateOf(false) }
     var deleteQueueTarget by remember { mutableStateOf<ArrQueueItem?>(null) }
+    var inspectedQueueItem by remember { mutableStateOf<ArrQueueItem?>(null) }
 
     fun load() {
         val hasCached = if (subTab == 2) cache.radarrQueue != null else cache.radarrMovies != null
@@ -832,7 +871,11 @@ private fun RadarrPanel(
                 item { Text(stringResource(R.string.arr_radarr_queue_empty), color = TextSecondary) }
             }
             items(queue, key = { it.id }) { q ->
-                QueueItemCard(item = q, onDelete = { deleteQueueTarget = q })
+                QueueItemCard(
+                    item = q,
+                    onClick = { inspectedQueueItem = q },
+                    onDelete = { deleteQueueTarget = q },
+                )
             }
         } else {
             item {
@@ -1024,6 +1067,17 @@ private fun RadarrPanel(
         )
     }
 
+    inspectedQueueItem?.let { qItem ->
+        ArrQueueDetailDialog(
+            item = qItem,
+            onRemove = {
+                inspectedQueueItem = null
+                deleteQueueTarget = qItem
+            },
+            onDismiss = { inspectedQueueItem = null },
+        )
+    }
+
     deleteQueueTarget?.let { target ->
         val removedMsg = stringResource(R.string.arr_queue_removed)
         ArrQueueDeleteDialog(
@@ -1078,6 +1132,7 @@ private fun BazarrPanel(
     var history by remember { mutableStateOf(cache.bazarrHistory.orEmpty()) }
     var isLoading by remember { mutableStateOf(cache.bazarrWantedMovies == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var selectedProvider by remember { mutableStateOf<BazarrProviderUsage?>(null) }
 
     fun load() {
         val hasCached = when (subTab) {
@@ -1198,7 +1253,29 @@ private fun BazarrPanel(
                     item { Text(stringResource(R.string.arr_bazarr_no_missing_movies), color = SuccessGreen) }
                 }
                 items(wantedMovies, key = { it.radarrId }) { movie ->
-                    CinematicCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                    val firstLang = movie.missingSubtitles.firstOrNull()
+                    CinematicCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 16.dp,
+                        onClick = if (firstLang != null) {
+                            {
+                                scope.launch {
+                                    val r = container.bazarrApi.searchMovieSubtitle(
+                                        baseUrl, svcConfig, movie.radarrId, firstLang.code2, firstLang.hi, firstLang.forced,
+                                    )
+                                    snackbarHostState.showSnackbar(
+                                        if (r is ApiResult.Success) {
+                                            "Searched ${firstLang.name} subtitle for ${movie.title}"
+                                        } else {
+                                            (r as ApiResult.Error).message
+                                        },
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1239,7 +1316,29 @@ private fun BazarrPanel(
                     item { Text(stringResource(R.string.arr_bazarr_no_missing_episodes), color = SuccessGreen) }
                 }
                 items(wantedEpisodes, key = { it.sonarrEpisodeId }) { ep ->
-                    CinematicCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                    val firstLang = ep.missingSubtitles.firstOrNull()
+                    CinematicCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 16.dp,
+                        onClick = if (firstLang != null) {
+                            {
+                                scope.launch {
+                                    val r = container.bazarrApi.searchEpisodeSubtitle(
+                                        baseUrl, svcConfig, ep.sonarrSeriesId, ep.sonarrEpisodeId, firstLang.code2, firstLang.hi, firstLang.forced,
+                                    )
+                                    snackbarHostState.showSnackbar(
+                                        if (r is ApiResult.Success) {
+                                            "Searched ${firstLang.name} subtitle for ${ep.seriesTitle}"
+                                        } else {
+                                            (r as ApiResult.Error).message
+                                        },
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1362,6 +1461,7 @@ private fun BazarrPanel(
                             totalInPeriod = overview.totalDownloads,
                             maxProviderCount = maxProviderCount,
                             timeFrameLabel = selectedTimeFrame.label,
+                            onClick = { selectedProvider = usage },
                         )
                     }
                 }
@@ -1389,6 +1489,70 @@ private fun BazarrPanel(
                 }
             }
         }
+    }
+
+    selectedProvider?.let { usage ->
+        val totalPeriod = providersOverview?.totalDownloads ?: 0
+        val sharePct = if (totalPeriod > 0) (usage.totalDownloads * 100) / totalPeriod else 0
+        AlertDialog(
+            onDismissRequest = { selectedProvider = null },
+            title = { Text(usage.provider.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "${stringResource(R.string.seerr_fact_status)}: " +
+                            if (usage.provider.isGood) stringResource(R.string.arr_bazarr_good) else usage.provider.status.ifBlank { "Unknown" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (usage.provider.isGood) SuccessGreen else WarningAmber,
+                    )
+                    if (usage.provider.hasRetryWindow) {
+                        Text(
+                            text = stringResource(R.string.arr_bazarr_retry, usage.provider.retry.orEmpty()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarningAmber,
+                        )
+                    }
+                    Text(
+                        text = "${usage.totalDownloads} subs (${selectedTimeFrame.label}) • $sharePct%",
+                        style = MaterialTheme.typography.bodyMedium.tabularNums(),
+                    )
+                    val movLabel = stringResource(R.string.arr_movies)
+                    val epLabel = stringResource(R.string.arr_episodes)
+                    Text(
+                        text = "$movLabel: ${usage.movieDownloads} • $epLabel: ${usage.episodeDownloads}",
+                        style = MaterialTheme.typography.bodySmall.tabularNums(),
+                        color = TextSecondary,
+                    )
+                }
+            },
+            confirmButton = {
+                if (!usage.provider.isGood) {
+                    Button(
+                        onClick = {
+                            selectedProvider = null
+                            scope.launch {
+                                val r = container.bazarrApi.resetProviders(baseUrl, svcConfig)
+                                snackbarHostState.showSnackbar(
+                                    if (r is ApiResult.Success) {
+                                        resources.getString(R.string.arr_bazarr_providers_reset)
+                                    } else {
+                                        (r as ApiResult.Error).message
+                                    },
+                                )
+                                load()
+                            }
+                        },
+                    ) { Text(stringResource(R.string.arr_reset)) }
+                } else {
+                    TextButton(onClick = { selectedProvider = null }) { Text(stringResource(R.string.action_close)) }
+                }
+            },
+            dismissButton = if (!usage.provider.isGood) {
+                { TextButton(onClick = { selectedProvider = null }) { Text(stringResource(R.string.action_close)) } }
+            } else {
+                null
+            },
+        )
     }
 }
 
@@ -1426,6 +1590,8 @@ private fun ProwlarrPanel(
     var searchResults by remember { mutableStateOf<List<ProwlarrSearchResult>>(emptyList()) }
     var isLoading by remember { mutableStateOf(cache.prowlarrIndexers == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var selectedIndexer by remember { mutableStateOf<ProwlarrIndexer?>(null) }
+    var selectedRelease by remember { mutableStateOf<ProwlarrSearchResult?>(null) }
 
     fun loadIndexers() {
         if (cache.prowlarrIndexers == null) isLoading = true
@@ -1530,7 +1696,11 @@ private fun ProwlarrPanel(
                 }
             }
             items(indexers, key = { it.id }) { idx ->
-                CinematicCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                CinematicCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    onClick = { selectedIndexer = idx },
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1585,7 +1755,11 @@ private fun ProwlarrPanel(
                 item { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = PrimaryViolet) } }
             }
             itemsIndexed(searchResults, key = { idx, rel -> "${idx}_${rel.indexerId}_${rel.guid}" }) { _, rel ->
-                CinematicCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                CinematicCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    onClick = { selectedRelease = rel },
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1620,6 +1794,81 @@ private fun ProwlarrPanel(
             }
         }
     }
+
+    selectedIndexer?.let { idx ->
+        AlertDialog(
+            onDismissRequest = { selectedIndexer = null },
+            title = { Text(idx.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "${idx.protocol.uppercase()} • ${idx.privacy} • Priority ${idx.priority}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = if (idx.enable) stringResource(R.string.arr_enabled) else stringResource(R.string.arr_disabled),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (idx.enable) SuccessGreen else ErrorRose,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        selectedIndexer = null
+                        subTab = 1
+                    },
+                ) { Text(stringResource(R.string.arr_search_in_prowlarr)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedIndexer = null }) { Text(stringResource(R.string.action_close)) }
+            },
+        )
+    }
+
+    selectedRelease?.let { rel ->
+        AlertDialog(
+            onDismissRequest = { selectedRelease = null },
+            title = { Text(stringResource(R.string.arr_release_details)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(rel.title, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                    val peerInfo = buildList {
+                        rel.seeders?.let { add("Seeders: $it") }
+                        rel.leechers?.let { add("Leechers: $it") }
+                    }.joinToString(" • ")
+                    Text(
+                        text = "${rel.indexer} • ${formatBytes(rel.size)} • ${rel.age}d",
+                        style = MaterialTheme.typography.bodySmall.tabularNums(),
+                        color = TextSecondary,
+                    )
+                    if (peerInfo.isNotBlank()) {
+                        Text(peerInfo, style = MaterialTheme.typography.labelMedium.tabularNums(), color = SuccessGreen)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        selectedRelease = null
+                        scope.launch {
+                            val r = container.prowlarrApi.grabRelease(baseUrl, svcConfig, rel.guid, rel.indexerId)
+                            snackbarHostState.showSnackbar(
+                                if (r is ApiResult.Success) {
+                                    resources.getString(R.string.arr_release_grabbed)
+                                } else {
+                                    (r as ApiResult.Error).message
+                                },
+                            )
+                        }
+                    },
+                ) { Text(stringResource(R.string.arr_grab_release)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedRelease = null }) { Text(stringResource(R.string.action_close)) }
+            },
+        )
+    }
 }
 
 @Composable
@@ -1628,6 +1877,7 @@ private fun BazarrProviderCard(
     totalInPeriod: Int,
     maxProviderCount: Int,
     timeFrameLabel: String,
+    onClick: () -> Unit = {},
 ) {
     val provider = usage.provider
     val statusColor = when {
@@ -1644,6 +1894,7 @@ private fun BazarrProviderCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 16.dp,
         borderColor = if (provider.isGood) HairlineLight else statusColor.copy(alpha = 0.45f),
+        onClick = onClick,
     ) {
         Column(
             modifier = Modifier
@@ -1721,9 +1972,14 @@ private fun BazarrProviderCard(
 @Composable
 private fun QueueItemCard(
     item: ArrQueueItem,
+    onClick: () -> Unit = {},
     onDelete: () -> Unit,
 ) {
-    CinematicCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+    CinematicCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        onClick = onClick,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1771,4 +2027,37 @@ private fun QueueItemCard(
             )
         }
     }
+}
+
+@Composable
+private fun ArrQueueDetailDialog(
+    item: ArrQueueItem,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.arr_queue_details)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(item.title, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                Text(
+                    text = listOfNotNull(item.status, item.downloadClient).joinToString(" • "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+                Text(
+                    text = "${(item.progress * 100).toInt()}% ${item.timeleft?.let { "• $it" }.orEmpty()}",
+                    style = MaterialTheme.typography.labelMedium.tabularNums(),
+                    color = SecondaryCyan,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onRemove) { Text(stringResource(R.string.action_remove)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        },
+    )
 }

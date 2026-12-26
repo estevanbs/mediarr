@@ -155,6 +155,35 @@ class JellyseerrApiClient(
         }
     }
 
+    suspend fun getRecommendations(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        mediaType: String,
+        mediaId: Int,
+        page: Int = 1,
+    ): ApiResult<List<JellyseerrMediaResult>> {
+        val segment = if (mediaType.equals("tv", ignoreCase = true)) "tv" else "movie"
+        val recReq = Request.Builder()
+            .url("$baseUrl/api/v1/$segment/$mediaId/recommendations?page=$page")
+            .withSeerrAuth(config)
+            .get()
+            .build()
+        val recRes = clientProvider().executeApiCall(recReq) { _, body ->
+            ApiJson.instance.decodeFromString<JellyseerrPagedResults>(body).results
+        }
+        if (recRes is ApiResult.Success && recRes.data.isNotEmpty()) {
+            return recRes
+        }
+        val simReq = Request.Builder()
+            .url("$baseUrl/api/v1/$segment/$mediaId/similar?page=$page")
+            .withSeerrAuth(config)
+            .get()
+            .build()
+        return clientProvider().executeApiCall(simReq) { _, body ->
+            ApiJson.instance.decodeFromString<JellyseerrPagedResults>(body).results
+        }
+    }
+
     suspend fun getPersonCredits(
         baseUrl: String,
         config: ServiceEndpointConfig,
