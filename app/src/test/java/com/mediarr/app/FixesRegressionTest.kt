@@ -2,7 +2,9 @@ package com.mediarr.app
 
 import com.mediarr.app.core.model.ArrImage
 import com.mediarr.app.core.model.BazarrProviderStatus
+import com.mediarr.app.core.model.JellyfinChapter
 import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.JellyfinMediaSegment
 import com.mediarr.app.core.model.JellyseerrMediaInfo
 import com.mediarr.app.core.model.JellyseerrRequest
 import com.mediarr.app.core.model.RadarrMovie
@@ -13,9 +15,14 @@ import com.mediarr.app.ui.UiStateCache
 import com.mediarr.app.ui.jellyfin.PLAYER_BUTTON_FORWARD_MS
 import com.mediarr.app.ui.jellyfin.PLAYER_BUTTON_REWIND_MS
 import com.mediarr.app.ui.jellyfin.PLAYER_DOUBLE_TAP_SEEK_MS
+import com.mediarr.app.ui.jellyfin.activeMediaSegment
+import com.mediarr.app.ui.jellyfin.classifyChapterSegmentType
 import com.mediarr.app.ui.jellyfin.computeRelativeSeekTargetMs
 import com.mediarr.app.ui.jellyfin.computeVisibleVideoBounds
+import com.mediarr.app.ui.jellyfin.deriveSegmentsFromChapters
+import com.mediarr.app.ui.jellyfin.mergeMediaSegments
 import com.mediarr.app.ui.jellyfin.resolveInitialBrightness
+import com.mediarr.app.ui.jellyfin.shouldShowEndingNextEpisodePrompt
 import com.mediarr.app.ui.jellyfin.shouldShowPlayerStatusBar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -194,5 +201,117 @@ class FixesRegressionTest {
         // Zoom (1) and Fill (2) -> fill full screen viewport without clipping subtitles off-screen
         assertEquals(800f to 360f, computeVisibleVideoBounds(800f, 360f, 16f / 9f, aspectModeIndex = 1))
         assertEquals(800f to 360f, computeVisibleVideoBounds(800f, 360f, 16f / 9f, aspectModeIndex = 2))
+    }
+
+    @Test
+    fun chapterDerivationAndEndingNextEpisodePromptWorkForAnimeAndTv() {
+        // Word-boundary safety: avoid false positives like "Operation" or "Red"
+        assertEquals("Intro", classifyChapterSegmentType("Opening"))
+        assertEquals("Intro", classifyChapterSegmentType("OP 1"))
+        assertEquals("Intro", classifyChapterSegmentType("Title Sequence"))
+        assertEquals("Intro", classifyChapterSegmentType("Abertura"))
+        assertEquals("Outro", classifyChapterSegmentType("Ending"))
+        assertEquals("Outro", classifyChapterSegmentType("ED"))
+        assertEquals("Outro", classifyChapterSegmentType("End Credits"))
+        assertEquals("Outro", classifyChapterSegmentType("Credits"))
+        assertNull(classifyChapterSegmentType("Operation Trost"))
+        assertNull(classifyChapterSegmentType("Red Swan"))
+        assertNull(classifyChapterSegmentType("Prologue"))
+        assertNull(classifyChapterSegmentType("Preview"))
+
+        // Attack on Titan S01E08 real chapter structure
+        val aotChapters = listOf(
+            JellyfinChapter(startPositionTicks = 0L, name = "Prologue"),
+            JellyfinChapter(startPositionTicks = 601_850_000L, name = "Opening"),
+            JellyfinChapter(startPositionTicks = 1_522_770_000L, name = "Part A"),
+            JellyfinChapter(startPositionTicks = 6_341_340_000L, name = "Part B"),
+            JellyfinChapter(startPositionTicks = 13_420_910_000L, name = "Ending"),
+            JellyfinChapter(startPositionTicks = 14_321_810_000L, name = "Preview"),
+        )
+        val runtimeTicks = 14_479_890_000L
+        val derived = deriveSegmentsFromChapters(aotChapters, runtimeTicks, itemId = "ep8")
+        assertEquals(2, derived.size)
+        assertEquals("Intro", derived[0].type)
+        assertEquals(60_185L, derived[0].startMs)
+        assertEquals(152_277L, derived[0].endMs)
+        assertEquals("Outro", derived[1].type)
+        assertEquals(1_342_091L, derived[1].startMs)
+        assertEquals(1_432_181L, derived[1].endMs)
+
+        // Server MediaSegments take precedence per type while chapters fill missing types
+        val serverIntro = JellyfinMediaSegment(
+            id = "srv_intro",
+            itemId = "ep8",
+            type = "Intro",
+            startTicks = 610_000_000L,
+            endTicks = 1_510_000_000L,
+        )
+        val merged = mergeMediaSegments(listOf(serverIntro), derived)
+        assertEquals(2, merged.size)
+        assertEquals("srv_intro", merged[0].id)
+        assertEquals("Outro", merged[1].type)
+
+        // Ending Next Episode prompt: active during Ending credits and short Preview tail
+        val durMs = runtimeTicks / 10_000L
+        val endingSeg = activeMediaSegment(derived, 1_360_000L)
+        assertEquals("Outro", endingSeg?.type)
+        assertTrue(
+            shouldShowEndingNextEpisodePrompt(
+                activeSegment = endingSeg,
+                segments = derived,
+                hasNextEpisode = true,
+                positionMs = 1_360_000L,
+                durationMs = durMs,
+            ),
+        )
+        // Preview right after Ending (15s remaining) keeps Next Episode available
+        assertTrue(
+            shouldShowEndingNextEpisodePrompt(
+                activeSegment = activeMediaSegment(derived, 1_435_000L),
+                segments = derived,
+                hasNextEpisode = true,
+                positionMs = 1_435_000L,
+                durationMs = durMs,
+            ),
+        )
+        // Mid-episode: must NOT show Next Episode
+        assertFalse(
+            shouldShowEndingNextEpisodePrompt(
+                activeSegment = null,
+                segments = derived,
+                hasNextEpisode = true,
+                positionMs = 500_000L,
+                durationMs = durMs,
+            ),
+        )
+        // Movie / finale without next episode: must NOT show Next Episode
+        assertFalse(
+            shouldShowEndingNextEpisodePrompt(
+                activeSegment = endingSeg,
+                segments = derived,
+                hasNextEpisode = false,
+                positionMs = 1_360_000L,
+                durationMs = durMs,
+            ),
+        )
+        // Smart 30s fallback when show has no Outro segment or chapters
+        assertTrue(
+            shouldShowEndingNextEpisodePrompt(
+                activeSegment = null,
+                segments = emptyList(),
+                hasNextEpisode = true,
+                positionMs = 1_420_000L,
+                durationMs = 1_440_000L,
+            ),
+        )
+        assertFalse(
+            shouldShowEndingNextEpisodePrompt(
+                activeSegment = null,
+                segments = emptyList(),
+                hasNextEpisode = true,
+                positionMs = 1_390_000L,
+                durationMs = 1_440_000L,
+            ),
+        )
     }
 }

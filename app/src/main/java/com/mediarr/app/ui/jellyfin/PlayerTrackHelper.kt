@@ -1,5 +1,6 @@
 package com.mediarr.app.ui.jellyfin
 
+import com.mediarr.app.core.model.JellyfinChapter
 import com.mediarr.app.core.model.JellyfinMediaSegment
 import com.mediarr.app.core.model.JellyfinMediaStream
 import java.util.Locale
@@ -170,6 +171,99 @@ fun activeMediaSegment(
         val supported = seg.type.equals("Intro", ignoreCase = true) || seg.type.equals("Outro", ignoreCase = true)
         supported && seg.endMs > seg.startMs && positionMs in seg.startMs until seg.endMs
     }
+}
+
+private const val MIN_CHAPTER_SEGMENT_MS = 5_000L
+private const val MAX_CHAPTER_SEGMENT_MS = 600_000L
+const val ENDING_FALLBACK_WINDOW_MS = 30_000L
+const val ENDING_FALLBACK_MIN_DURATION_MS = 120_000L
+
+private val INTRO_CHAPTER_REGEX = Regex(
+    "^(?:intro(?:duction)?|opening(?:\\s+(?:credits?|theme|sequence|song))?|" +
+        "op(?:\\s*\\d+)?|title\\s+sequence|main\\s+titles?|theme\\s+song|abertura)(?:\\s*\\d+)?$",
+    RegexOption.IGNORE_CASE,
+)
+
+private val OUTRO_CHAPTER_REGEX = Regex(
+    "^(?:outro|ending(?:\\s+(?:credits?|theme|sequence|song))?|ed(?:\\s*\\d+)?|" +
+        "(?:end(?:ing)?|closing)\\s+credits?|credits|closing(?:\\s+(?:theme|sequence|song))?|encerramento)(?:\\s*\\d+)?$",
+    RegexOption.IGNORE_CASE,
+)
+
+fun classifyChapterSegmentType(chapterName: String?): String? {
+    val clean = chapterName?.trim().orEmpty()
+    if (clean.isEmpty()) return null
+    return when {
+        INTRO_CHAPTER_REGEX.matches(clean) -> "Intro"
+        OUTRO_CHAPTER_REGEX.matches(clean) -> "Outro"
+        else -> null
+    }
+}
+
+fun deriveSegmentsFromChapters(
+    chapters: List<JellyfinChapter>,
+    runtimeTicks: Long?,
+    itemId: String = "",
+): List<JellyfinMediaSegment> {
+    if (chapters.isEmpty()) return emptyList()
+    val sorted = chapters.sortedBy { it.startPositionTicks }
+    val result = mutableListOf<JellyfinMediaSegment>()
+    for (i in sorted.indices) {
+        val chapter = sorted[i]
+        val segType = classifyChapterSegmentType(chapter.name) ?: continue
+        val startTicks = chapter.startPositionTicks.coerceAtLeast(0L)
+        val nextStart = sorted.getOrNull(i + 1)?.startPositionTicks
+        val endTicks = nextStart ?: (runtimeTicks ?: 0L)
+        if (endTicks <= startTicks) continue
+        val durationMs = (endTicks - startTicks) / 10_000L
+        if (durationMs !in MIN_CHAPTER_SEGMENT_MS..MAX_CHAPTER_SEGMENT_MS) continue
+        result.add(
+            JellyfinMediaSegment(
+                id = "chapter_${segType.lowercase()}_$i",
+                itemId = itemId,
+                type = segType,
+                startTicks = startTicks,
+                endTicks = endTicks,
+            ),
+        )
+    }
+    return result
+}
+
+fun mergeMediaSegments(
+    serverSegments: List<JellyfinMediaSegment>,
+    chapterSegments: List<JellyfinMediaSegment>,
+): List<JellyfinMediaSegment> {
+    val validServer = serverSegments.filter { it.endMs > it.startMs }
+    val serverTypes = validServer.map { it.type.lowercase() }.toSet()
+    val fallback = chapterSegments.filter {
+        it.endMs > it.startMs && it.type.lowercase() !in serverTypes
+    }
+    return (validServer + fallback).sortedBy { it.startTicks }
+}
+
+fun shouldShowEndingNextEpisodePrompt(
+    activeSegment: JellyfinMediaSegment?,
+    segments: List<JellyfinMediaSegment>,
+    hasNextEpisode: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+): Boolean {
+    if (!hasNextEpisode || positionMs < 0L) return false
+    if (activeSegment != null && activeSegment.type.equals("Outro", ignoreCase = true)) {
+        return true
+    }
+    val outroSegments = segments.filter {
+        it.type.equals("Outro", ignoreCase = true) && it.endMs > it.startMs
+    }
+    if (outroSegments.isNotEmpty()) {
+        val lastOutroEndMs = outroSegments.maxOf { it.endMs }
+        val nearEnd = durationMs > 0L && durationMs - positionMs <= ENDING_FALLBACK_WINDOW_MS
+        return positionMs >= lastOutroEndMs && nearEnd
+    }
+    val longEnough = durationMs >= ENDING_FALLBACK_MIN_DURATION_MS
+    val inTailWindow = positionMs >= durationMs - ENDING_FALLBACK_WINDOW_MS && positionMs < durationMs
+    return longEnough && inTailWindow
 }
 
 val STREAMING_BITRATE_OPTIONS: List<Int> = listOf(

@@ -61,6 +61,7 @@ data class JellyfinItem(
     @SerialName("BackdropImageTags") val backdropImageTags: List<String> = emptyList(),
     @SerialName("UserData") val userData: JellyfinUserData? = null,
     @SerialName("MediaSources") val mediaSources: List<JellyfinMediaSource> = emptyList(),
+    @SerialName("Chapters") val chapters: List<JellyfinChapter> = emptyList(),
 ) {
     val isPlayable: Boolean
         get() = type.equals("Movie", ignoreCase = true) ||
@@ -168,6 +169,12 @@ data class JellyfinPerson(
     @SerialName("Role") val role: String? = null,
     @SerialName("Type") val type: String = "",
     @SerialName("PrimaryImageTag") val primaryImageTag: String? = null,
+)
+
+@Serializable
+data class JellyfinChapter(
+    @SerialName("StartPositionTicks") val startPositionTicks: Long = 0L,
+    @SerialName("Name") val name: String? = null,
 )
 
 @Serializable

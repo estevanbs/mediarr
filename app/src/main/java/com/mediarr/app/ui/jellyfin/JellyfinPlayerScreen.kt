@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Hd
@@ -301,6 +302,7 @@ fun JellyfinPlayerScreen(
     var subActionStatus by remember { mutableStateOf<String?>(null) }
     var introSegments by remember { mutableStateOf<List<JellyfinMediaSegment>>(emptyList()) }
     var activeIntro by remember { mutableStateOf<JellyfinMediaSegment?>(null) }
+    var dismissedNextPrompt by remember(itemId) { mutableStateOf(false) }
     var autoPlayCancelled by remember(itemId) { mutableStateOf(false) }
     var nextCountdownSec by remember(itemId) { mutableIntStateOf(5) }
     var isLandscapeLocked by remember { mutableStateOf(false) }
@@ -535,6 +537,7 @@ fun JellyfinPlayerScreen(
     LaunchedEffect(itemId, baseUrl, isOfflinePlayback, infoReloadNonce) {
         isEnded = false
         autoPlayCancelled = false
+        dismissedNextPrompt = false
         nextCountdownSec = 5
         introSegments = emptyList()
         activeIntro = null
@@ -609,9 +612,13 @@ fun JellyfinPlayerScreen(
         }
 
         val introRes = container.jellyfinApi.getMediaSegments(baseUrl, svcConfig, itemId)
-        if (introRes is ApiResult.Success) {
-            introSegments = introRes.data
-        }
+        val serverSegments = (introRes as? ApiResult.Success)?.data.orEmpty()
+        val chapterSegments = deriveSegmentsFromChapters(
+            chapters = loadedItem?.chapters.orEmpty(),
+            runtimeTicks = loadedItem?.runTimeTicks,
+            itemId = itemId,
+        )
+        introSegments = mergeMediaSegments(serverSegments, chapterSegments)
 
         when (val pbRes = container.jellyfinApi.getPlaybackInfo(baseUrl, svcConfig, svcConfig.userId, itemId)) {
             is ApiResult.Success -> {
@@ -2237,36 +2244,122 @@ fun JellyfinPlayerScreen(
             }
         }
 
-        // Skip Intro / Skip Outro floating pill positioned cleanly above the bottom deck
+        // Skip Intro, Ending Next Episode, or Skip Outro floating pill above the bottom deck
         val introNow = activeIntro
+        val overlayReady = !inPipMode && !isEnded && !isScreenLocked
+        val playbackReady = !isLoading && errorMessage == null
+        val canShowSegmentPill = overlayReady && playbackReady
+        val isActiveIntro = introNow != null && introNow.type.equals("Intro", ignoreCase = true)
+        val isActiveOutro = introNow != null && introNow.type.equals("Outro", ignoreCase = true)
+        val canOpenNext = upNext != null && onOpenNextEpisode != null
+        val showSkipIntroPill = canShowSegmentPill && isActiveIntro
+        val inEndingPromptWindow = shouldShowEndingNextEpisodePrompt(
+            activeSegment = introNow,
+            segments = introSegments,
+            hasNextEpisode = canOpenNext,
+            positionMs = currentPositionUiMs,
+            durationMs = durationUiMs,
+        )
+        val canShowEndingNext = canShowSegmentPill && !isActiveIntro && !dismissedNextPrompt
+        val showEndingNextPill = canShowEndingNext && inEndingPromptWindow
+        val showSkipOutroPill = canShowSegmentPill && isActiveOutro && !canOpenNext
+        val segmentPillModifier = Modifier
+            .align(Alignment.BottomEnd)
+            .navigationBarsPadding()
+            .padding(end = 18.dp, bottom = if (controlsVisible) 154.dp else 68.dp)
+
         AnimatedVisibility(
-            visible = introNow != null && !isEnded && !isLoading && errorMessage == null && !isScreenLocked,
+            visible = showSkipIntroPill,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 18.dp, bottom = if (controlsVisible) 136.dp else 28.dp),
+            modifier = segmentPillModifier,
         ) {
-            if (introNow != null) {
-                val isOutro = introNow.type.equals("Outro", ignoreCase = true)
-                Button(
-                    onClick = {
-                        exoPlayer.seekTo(introNow.endMs)
+            val targetEndMs = introNow?.endMs
+            Button(
+                onClick = {
+                    if (targetEndMs != null) {
+                        exoPlayer.seekTo(targetEndMs)
                         activeIntro = null
-                    },
-                    shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = GlassDark, contentColor = Color.White),
-                    modifier = Modifier.border(1.dp, PrimaryViolet.copy(alpha = 0.65f), RoundedCornerShape(999.dp)),
+                    }
+                },
+                shape = RoundedCornerShape(999.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = GlassDark, contentColor = Color.White),
+                modifier = Modifier.border(1.dp, PrimaryViolet.copy(alpha = 0.65f), RoundedCornerShape(999.dp)),
+            ) {
+                Icon(Icons.Rounded.FastForward, contentDescription = null, tint = PrimaryVioletSoft, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.player_skip_intro))
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showEndingNextPill,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = segmentPillModifier,
+        ) {
+            if (upNext != null && onOpenNextEpisode != null) {
+                val nextCode = if (upNext.parentIndexNumber != null && upNext.indexNumber != null) {
+                    "S${upNext.parentIndexNumber}E${upNext.indexNumber}"
+                } else {
+                    ""
+                }
+                val nextTitle = "${upNext.seriesName ?: ""} • S${upNext.parentIndexNumber ?: 0}E${upNext.indexNumber ?: 0} ${upNext.name}"
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Rounded.FastForward, contentDescription = null, tint = PrimaryVioletSoft, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        stringResource(
-                            if (isOutro) R.string.player_skip_outro else R.string.player_skip_intro,
+                    Button(
+                        onClick = { onOpenNextEpisode(upNext.id, nextTitle) },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PrimaryViolet,
+                            contentColor = Color.White,
                         ),
+                        modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(999.dp)),
+                    ) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (nextCode.isNotEmpty()) {
+                                stringResource(R.string.player_next_episode_pill, nextCode)
+                            } else {
+                                stringResource(R.string.player_next_episode)
+                            },
+                        )
+                    }
+                    GlassIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.player_dismiss),
+                        onClick = { dismissedNextPrompt = true },
+                        size = 38.dp,
+                        iconSize = 18.dp,
                     )
                 }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showSkipOutroPill,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = segmentPillModifier,
+        ) {
+            val targetEndMs = introNow?.endMs
+            Button(
+                onClick = {
+                    if (targetEndMs != null) {
+                        exoPlayer.seekTo(targetEndMs)
+                        activeIntro = null
+                    }
+                },
+                shape = RoundedCornerShape(999.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = GlassDark, contentColor = Color.White),
+                modifier = Modifier.border(1.dp, PrimaryViolet.copy(alpha = 0.65f), RoundedCornerShape(999.dp)),
+            ) {
+                Icon(Icons.Rounded.FastForward, contentDescription = null, tint = PrimaryVioletSoft, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.player_skip_outro))
             }
         }
 

@@ -303,6 +303,8 @@
     <string name="player_sub_style_box">Box</string>
     <string name="player_sub_style_outline">Outline</string>
     <string name="player_skip_intro">Skip Intro</string>
+    <string name="player_next_episode_pill">Next Episode • %1$s</string>
+    <string name="player_dismiss">Dismiss</string>
     <string name="player_next_episode_countdown">Next episode in %1$ds</string>
     <string name="player_play_now">Play Now</string>
     <string name="sub_action_bazarr">Search Bazarr</string>
