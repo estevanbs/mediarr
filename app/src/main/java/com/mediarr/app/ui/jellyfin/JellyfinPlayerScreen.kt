@@ -29,6 +29,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -144,6 +145,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
@@ -314,6 +316,7 @@ fun JellyfinPlayerScreen(
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var subtitleOverlayRef by remember { mutableStateOf<SubtitleView?>(null) }
     var activeCues by remember(itemId) { mutableStateOf<List<Cue>>(emptyList()) }
+    var videoAspectRatio by remember(itemId) { mutableFloatStateOf(16f / 9f) }
     var playerBrightness by remember { mutableStateOf<Float?>(null) }
     val initialScreenBrightness = remember(activity) {
         activity?.window?.attributes?.screenBrightness
@@ -416,24 +419,26 @@ fun JellyfinPlayerScreen(
         subView.setApplyEmbeddedFontSizes(false)
         subView.setStyle(captionStyle)
         subView.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 18f * subtitleSizeScale)
-        subView.setBottomPaddingFraction(0.06f)
+        subView.setBottomPaddingFraction(0.05f)
     }
 
-    // Gesture HUD feedback state
-    var hudLabel by remember { mutableStateOf<String?>(null) }
-    var hudKind by remember { mutableStateOf("seek") } // "seek", "brightness", "volume"
+    // Gesture HUD feedback state: keep hudLabel intact while hudVisible fades out so text never disappears before the icon
+    var hudLabel by remember { mutableStateOf("") }
+    var hudVisible by remember { mutableStateOf(false) }
+    var hudKind by remember { mutableStateOf("seek") }
     var hudTimestamp by remember { mutableStateOf(0L) }
 
     fun showHud(kind: String, label: String) {
         hudKind = kind
         hudLabel = label
+        hudVisible = true
         hudTimestamp = System.currentTimeMillis()
     }
 
     LaunchedEffect(hudTimestamp) {
-        if (hudLabel != null) {
+        if (hudVisible) {
             delay(900L)
-            hudLabel = null
+            hudVisible = false
         }
     }
 
@@ -1111,6 +1116,15 @@ fun JellyfinPlayerScreen(
                 }
             }
 
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    val ratio = (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
+                    if (ratio.isFinite() && ratio > 0.2f && ratio < 5f) {
+                        videoAspectRatio = ratio
+                    }
+                }
+            }
+
             override fun onCues(cueGroup: CueGroup) {
                 activeCues = cueGroup.cues
             }
@@ -1355,16 +1369,28 @@ fun JellyfinPlayerScreen(
     val upNext = nextEpisode
     val inPipMode = activity?.isInPictureInPictureMode == true
     val subtitlesEnabledNow = if (isOfflinePlayback) selectedOfflineSubIdx != null else selectedSubtitleIndex != null
-    val subtitleBottomPadding by animateDpAsState(
-        targetValue = if (!inPipMode && !isScreenLocked && controlsVisible) 118.dp else 36.dp,
-        label = "subtitleBottomPadding",
-    )
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),
     ) {
+        val containerW = maxWidth.value
+        val containerH = maxHeight.value
+        val (visibleVideoW, visibleVideoH) = computeVisibleVideoBounds(
+            containerWidth = containerW,
+            containerHeight = containerH,
+            videoAspectRatio = videoAspectRatio,
+            aspectModeIndex = aspectModeIndex,
+        )
+        val videoBottomInsetFromScreen = ((containerH - visibleVideoH) / 2f).coerceAtLeast(0f)
+        val desiredScreenBottomClearance = if (!inPipMode && !isScreenLocked && controlsVisible) 114f else 28f
+        val targetSubBottomDp = (desiredScreenBottomClearance - videoBottomInsetFromScreen).coerceAtLeast(10f).dp
+        val subtitleBottomPadding by animateDpAsState(
+            targetValue = targetSubBottomDp,
+            label = "subtitleBottomPadding",
+        )
+
         if (!isLoading && errorMessage == null) {
             AndroidView(
                 factory = { ctx ->
@@ -1372,8 +1398,8 @@ fun JellyfinPlayerScreen(
                         player = exoPlayer
                         useController = false
                         keepScreenOn = true
-                        // Subtitles are rendered in an independent screen-bounded SubtitleView overlay
-                        // so Zoom / Fill aspect ratio modes never crop or hide subtitles.
+                        // Subtitles are rendered in an independent SubtitleView bound to the visible video rect
+                        // so Fit never spills into black bars and Zoom/Fill never clip subtitles off-screen.
                         subtitleView?.visibility = View.GONE
                         playerViewRef = this
                     }
@@ -1389,26 +1415,30 @@ fun JellyfinPlayerScreen(
                 modifier = Modifier.fillMaxSize(),
             )
 
-            // Independent screen-bounded SubtitleView overlay: always visible in Fit/Zoom/Fill
-            // and padded comfortably above the bottom screen edge (and above HUD controls when shown).
-            AndroidView(
-                factory = { ctx ->
-                    SubtitleView(ctx).apply {
-                        setApplyEmbeddedStyles(false)
-                        setApplyEmbeddedFontSizes(false)
-                        setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 18f * subtitleSizeScale)
-                        setBottomPaddingFraction(0.06f)
-                        subtitleOverlayRef = this
-                    }
-                },
-                update = { sv ->
-                    sv.setCues(if (subtitlesEnabledNow) activeCues else emptyList())
-                },
+            // Subtitle overlay strictly constrained to the visible video rectangle
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = subtitleBottomPadding),
-            )
+                    .align(Alignment.Center)
+                    .size(width = visibleVideoW.dp, height = visibleVideoH.dp),
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        SubtitleView(ctx).apply {
+                            setApplyEmbeddedStyles(false)
+                            setApplyEmbeddedFontSizes(false)
+                            setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 18f * subtitleSizeScale)
+                            setBottomPaddingFraction(0.05f)
+                            subtitleOverlayRef = this
+                        }
+                    },
+                    update = { sv ->
+                        sv.setCues(if (subtitlesEnabledNow) activeCues else emptyList())
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = subtitleBottomPadding),
+                )
+            }
 
             if (isScreenLocked) {
                 Box(
@@ -1964,7 +1994,7 @@ fun JellyfinPlayerScreen(
 
         // Top-centered gesture HUD pill (Seek / Brightness / Volume / Info) — never overlaps center Play/Pause
         AnimatedVisibility(
-            visible = !inPipMode && hudLabel != null,
+            visible = !inPipMode && hudVisible && hudLabel.isNotEmpty(),
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -1991,7 +2021,7 @@ fun JellyfinPlayerScreen(
                     }
                     Icon(icon, contentDescription = null, tint = PrimaryVioletSoft, modifier = Modifier.size(22.dp))
                     Text(
-                        text = hudLabel.orEmpty(),
+                        text = hudLabel,
                         color = Color.White,
                         style = MaterialTheme.typography.titleMedium.tabularNums(),
                     )

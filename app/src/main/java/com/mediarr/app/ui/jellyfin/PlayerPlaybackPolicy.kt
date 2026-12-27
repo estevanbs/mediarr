@@ -417,3 +417,28 @@ fun resolveInitialBrightness(
 } else {
     (systemBrightness255.coerceIn(0, 255) / 255f).coerceIn(0.05f, 1.0f)
 }
+
+/**
+ * Computes the visible video rectangle (width, height) clamped to the screen viewport
+ * so subtitles never spill into pillarbox/letterbox bars in Fit mode and never clip off-screen in Zoom/Fill.
+ */
+fun computeVisibleVideoBounds(
+    containerWidth: Float,
+    containerHeight: Float,
+    videoAspectRatio: Float,
+    aspectModeIndex: Int,
+): Pair<Float, Float> {
+    if (containerWidth <= 0f || containerHeight <= 0f) return 0f to 0f
+    // Zoom (1) and Fill (2) cover the entire visible viewport
+    if (aspectModeIndex != 0 || videoAspectRatio <= 0f) {
+        return containerWidth to containerHeight
+    }
+    val containerRatio = containerWidth / containerHeight
+    return if (containerRatio > videoAspectRatio) {
+        val visibleW = (containerHeight * videoAspectRatio).coerceAtMost(containerWidth)
+        visibleW to containerHeight
+    } else {
+        val visibleH = (containerWidth / videoAspectRatio).coerceAtMost(containerHeight)
+        containerWidth to visibleH
+    }
+}

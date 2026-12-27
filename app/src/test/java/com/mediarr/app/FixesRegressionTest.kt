@@ -14,6 +14,7 @@ import com.mediarr.app.ui.jellyfin.PLAYER_BUTTON_FORWARD_MS
 import com.mediarr.app.ui.jellyfin.PLAYER_BUTTON_REWIND_MS
 import com.mediarr.app.ui.jellyfin.PLAYER_DOUBLE_TAP_SEEK_MS
 import com.mediarr.app.ui.jellyfin.computeRelativeSeekTargetMs
+import com.mediarr.app.ui.jellyfin.computeVisibleVideoBounds
 import com.mediarr.app.ui.jellyfin.resolveInitialBrightness
 import com.mediarr.app.ui.jellyfin.shouldShowPlayerStatusBar
 import org.junit.Assert.assertEquals
@@ -178,5 +179,20 @@ class FixesRegressionTest {
         assertEquals(0.75f, resolveInitialBrightness(windowBrightness = 0.75f, systemBrightness255 = 50), 0.001f)
         assertEquals(128f / 255f, resolveInitialBrightness(windowBrightness = -1f, systemBrightness255 = 128), 0.001f)
         assertEquals(0.05f, resolveInitialBrightness(windowBrightness = -1f, systemBrightness255 = 0), 0.001f)
+
+        // Visible video bounds for subtitles:
+        // Landscape 20:9 phone with 16:9 video in Fit mode -> constrained to exact 16:9 width (inside pillarbox)
+        val (fitLandW, fitLandH) = computeVisibleVideoBounds(800f, 360f, 16f / 9f, aspectModeIndex = 0)
+        assertEquals(640f, fitLandW, 0.1f)
+        assertEquals(360f, fitLandH, 0.1f)
+
+        // Portrait phone with 16:9 video in Fit mode -> constrained to exact 16:9 height (inside letterbox)
+        val (fitPortW, fitPortH) = computeVisibleVideoBounds(360f, 800f, 16f / 9f, aspectModeIndex = 0)
+        assertEquals(360f, fitPortW, 0.1f)
+        assertEquals(202.5f, fitPortH, 0.1f)
+
+        // Zoom (1) and Fill (2) -> fill full screen viewport without clipping subtitles off-screen
+        assertEquals(800f to 360f, computeVisibleVideoBounds(800f, 360f, 16f / 9f, aspectModeIndex = 1))
+        assertEquals(800f to 360f, computeVisibleVideoBounds(800f, 360f, 16f / 9f, aspectModeIndex = 2))
     }
 }
