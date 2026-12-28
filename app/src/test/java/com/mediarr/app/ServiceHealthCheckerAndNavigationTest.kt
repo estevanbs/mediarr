@@ -144,14 +144,14 @@ class ServiceHealthCheckerAndNavigationTest {
 
     @Test
     fun topLevelNavigationHidesDisabledTabsAndRedirectsSafely() {
-        val allTop = setOf("home", "watch", "discover", "arr", "downloads")
+        val allTop = setOf("home", "discover", "arr", "downloads")
 
         val defaults = ServerConfig()
         val defaultRoutes = visibleTopLevelRoutes(defaults)
-        assertEquals(listOf("home", "watch", "discover", "arr", "downloads"), defaultRoutes)
+        assertEquals(listOf("home", "discover", "arr", "downloads"), defaultRoutes)
         assertTrue(shouldShowBottomNav("home", allTop, defaultRoutes))
         assertFalse(shouldShowBottomNav("settings", allTop, defaultRoutes))
-        assertFalse(shouldRedirectDisabledTopLevel("watch", allTop, defaultRoutes))
+        assertFalse(shouldRedirectDisabledTopLevel("discover", allTop, defaultRoutes))
 
         val onlyLingarr = ServiceType.entries.fold(defaults) { acc, svc ->
             acc.withServiceUpdate(svc) { it.copy(enabled = svc == ServiceType.LINGARR) }
@@ -159,7 +159,6 @@ class ServiceHealthCheckerAndNavigationTest {
         val lingarrRoutes = visibleTopLevelRoutes(onlyLingarr)
         assertEquals(listOf("home", "arr"), lingarrRoutes)
         assertTrue(shouldShowBottomNav("arr", allTop, lingarrRoutes))
-        assertTrue(shouldRedirectDisabledTopLevel("watch", allTop, lingarrRoutes))
         assertTrue(shouldRedirectDisabledTopLevel("discover", allTop, lingarrRoutes))
         assertTrue(shouldRedirectDisabledTopLevel("downloads", allTop, lingarrRoutes))
         assertFalse(shouldRedirectDisabledTopLevel("settings", allTop, lingarrRoutes))

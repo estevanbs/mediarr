@@ -53,6 +53,7 @@
     <string name="dashboard_client_activity">Atividade do %1$s</string>
     <string name="dashboard_active_total">%1$d ativos • %2$d no total</string>
     <string name="dashboard_continue_watching">Continuar assistindo</string>
+    <string name="home_pill_for_you">Para Você</string>
     <string name="dashboard_open_jellyfin">Abrir Jellyfin</string>
     <string name="dashboard_server_stack">Serviços do servidor</string>
     <string name="dashboard_not_configured">Não configurado</string>
