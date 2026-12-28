@@ -530,7 +530,15 @@ fun DashboardScreen(
                                     CinematicContinueCard(
                                         item = item,
                                         imageUrl = container.jellyfinApi.buildPrimaryImageUrl(jfUrl, item.id, maxWidth = 480),
-                                        onClick = { onPlayJellyfinItem(item.id, item.name) },
+                                        onOpenDetails = { onOpenJellyfinDetail(item.id) },
+                                        onPlay = {
+                                            val playTitle = if (!item.seriesName.isNullOrBlank()) {
+                                                "${item.seriesName} • S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} ${item.name}"
+                                            } else {
+                                                item.name
+                                            }
+                                            onPlayJellyfinItem(item.id, playTitle)
+                                        },
                                     )
                                 }
                             }
@@ -552,7 +560,15 @@ fun DashboardScreen(
                                     CinematicContinueCard(
                                         item = item,
                                         imageUrl = container.jellyfinApi.buildPrimaryImageUrl(jfUrl, item.id, maxWidth = 480),
-                                        onClick = { onPlayJellyfinItem(item.id, item.name) },
+                                        onOpenDetails = { onOpenJellyfinDetail(item.id) },
+                                        onPlay = {
+                                            val playTitle = if (!item.seriesName.isNullOrBlank()) {
+                                                "${item.seriesName} • S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} ${item.name}"
+                                            } else {
+                                                item.name
+                                            }
+                                            onPlayJellyfinItem(item.id, playTitle)
+                                        },
                                         cardWidthDp = 204,
                                     )
                                 }
@@ -897,7 +913,8 @@ private fun ServiceDashboardCard(
 private fun CinematicContinueCard(
     item: JellyfinItem,
     imageUrl: String,
-    onClick: () -> Unit,
+    onOpenDetails: () -> Unit,
+    onPlay: () -> Unit,
     cardWidthDp: Int = 228,
 ) {
     val shape = RoundedCornerShape(18.dp)
@@ -908,7 +925,7 @@ private fun CinematicContinueCard(
             .clip(shape)
             .background(SurfaceElevated)
             .border(1.dp, HairlineLight, shape)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onOpenDetails),
     ) {
         MediarrAsyncImage(
             model = imageUrl,
@@ -932,18 +949,19 @@ private fun CinematicContinueCard(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(10.dp)
-                .size(34.dp)
+                .padding(8.dp)
+                .size(38.dp)
                 .clip(CircleShape)
                 .background(GlassDark)
-                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+                .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                .clickable(onClick = onPlay),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = "Resume",
+                contentDescription = stringResource(R.string.jellyfin_play_now),
                 tint = Color.White,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
         Column(

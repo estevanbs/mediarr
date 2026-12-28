@@ -372,6 +372,27 @@ fun JellyfinDetailScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
+                                val seriesName = media.seriesName?.takeIf { it.isNotBlank() }
+                                if (seriesName != null) {
+                                    val epCode = if (media.parentIndexNumber != null && media.indexNumber != null) {
+                                        " • S${media.parentIndexNumber}E${media.indexNumber}"
+                                    } else {
+                                        ""
+                                    }
+                                    val parentSeriesId = media.seriesId?.takeIf { it.isNotBlank() }
+                                    Text(
+                                        text = "$seriesName$epCode",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = PrimaryVioletSoft,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = if (parentSeriesId != null) {
+                                            Modifier.clickable { onOpenItem(parentSeriesId) }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                }
                                 Text(
                                     text = media.name,
                                     style = MaterialTheme.typography.headlineSmall,
@@ -432,7 +453,14 @@ fun JellyfinDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Button(
-                                    onClick = { onPlayItem(media.id, media.name) },
+                                    onClick = {
+                                        val playTitle = if (!media.seriesName.isNullOrBlank()) {
+                                            "${media.seriesName} • S${media.parentIndexNumber ?: 0}E${media.indexNumber ?: 0} ${media.name}"
+                                        } else {
+                                            media.name
+                                        }
+                                        onPlayItem(media.id, playTitle)
+                                    },
                                     shape = RoundedCornerShape(16.dp),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                     colors = ButtonDefaults.buttonColors(
@@ -486,7 +514,6 @@ fun JellyfinDetailScreen(
                                             modifier = Modifier.weight(1f),
                                             cornerRadius = 14.dp,
                                             accentGlow = SuccessGreen,
-                                            onClick = { onPlayItem(media.id, media.name) },
                                         ) {
                                             Row(
                                                 modifier = Modifier
@@ -877,15 +904,13 @@ fun JellyfinDetailScreen(
                     }
 
                     items(episodes, key = { it.id }) { ep ->
+                        val epPlayTitle = "${media.name} • S${ep.parentIndexNumber ?: 0}E${ep.indexNumber ?: 0} ${ep.name}"
                         CinematicCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
                             cornerRadius = 16.dp,
-                            onClick = {
-                                val title = "${media.name} • S${ep.parentIndexNumber ?: 0}E${ep.indexNumber ?: 0} ${ep.name}"
-                                onPlayItem(ep.id, title)
-                            },
+                            onClick = { onOpenItem(ep.id) },
                         ) {
                             Row(
                                 modifier = Modifier
@@ -909,16 +934,18 @@ fun JellyfinDetailScreen(
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.Center)
-                                            .size(28.dp)
+                                            .size(36.dp)
                                             .clip(CircleShape)
-                                            .background(GlassDark),
+                                            .background(GlassDark)
+                                            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                            .clickable { onPlayItem(ep.id, epPlayTitle) },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
                                             Icons.Rounded.PlayArrow,
-                                            contentDescription = null,
+                                            contentDescription = stringResource(R.string.jellyfin_play_now),
                                             tint = Color.White,
-                                            modifier = Modifier.size(16.dp),
+                                            modifier = Modifier.size(20.dp),
                                         )
                                     }
                                     if (ep.playbackProgressFraction > 0f) {

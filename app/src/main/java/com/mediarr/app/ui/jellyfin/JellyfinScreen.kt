@@ -622,6 +622,7 @@ fun JellyfinScreen(
                                 items(offlineEntries, key = { "offline_${it.itemId}" }) { entry ->
                                     OfflineMediaRowCard(
                                         entry = entry,
+                                        onOpenDetails = { onOpenItem(entry.itemId) },
                                         onPlay = { onPlayItem(entry.itemId, entry.title) },
                                         onDelete = {
                                             if (entry.status == OfflineDownloadStatus.COMPLETED) {
@@ -668,12 +669,17 @@ fun JellyfinScreen(
                                         isResume = heroItem.playbackProgressFraction > 0f,
                                         onPlay = {
                                             if (heroItem.isPlayable) {
-                                                onPlayItem(heroItem.id, heroItem.name)
+                                                val playTitle = if (!heroItem.seriesName.isNullOrBlank()) {
+                                                    "${heroItem.seriesName} • S${heroItem.parentIndexNumber ?: 0}E${heroItem.indexNumber ?: 0} ${heroItem.name}"
+                                                } else {
+                                                    heroItem.name
+                                                }
+                                                onPlayItem(heroItem.id, playTitle)
                                             } else {
                                                 onOpenItem(heroItem.id)
                                             }
                                         },
-                                        onOpenDetails = { onOpenItem(heroItem.seriesId ?: heroItem.id) },
+                                        onOpenDetails = { onOpenItem(heroItem.id) },
                                     )
                                 }
                             }
@@ -695,7 +701,15 @@ fun JellyfinScreen(
                                                 ResumeRowItem(
                                                     item = item,
                                                     imageUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 480),
-                                                    onPlay = { onPlayItem(item.id, item.name) },
+                                                    onOpenDetails = { onOpenItem(item.id) },
+                                                    onPlay = {
+                                                        val playTitle = if (!item.seriesName.isNullOrBlank()) {
+                                                            "${item.seriesName} • S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} ${item.name}"
+                                                        } else {
+                                                            item.name
+                                                        }
+                                                        onPlayItem(item.id, playTitle)
+                                                    },
                                                 )
                                             }
                                         }
@@ -712,7 +726,15 @@ fun JellyfinScreen(
                                                 ResumeRowItem(
                                                     item = item,
                                                     imageUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 480),
-                                                    onPlay = { onPlayItem(item.id, item.name) },
+                                                    onOpenDetails = { onOpenItem(item.id) },
+                                                    onPlay = {
+                                                        val playTitle = if (!item.seriesName.isNullOrBlank()) {
+                                                            "${item.seriesName} • S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} ${item.name}"
+                                                        } else {
+                                                            item.name
+                                                        }
+                                                        onPlayItem(item.id, playTitle)
+                                                    },
                                                 )
                                             }
                                         }
@@ -841,7 +863,7 @@ private fun WatchHeroCard(
             .clip(shape)
             .background(SurfaceElevated)
             .border(1.dp, HairlineLight, shape)
-            .clickable(onClick = onPlay),
+            .clickable(onClick = onOpenDetails),
     ) {
         MediarrAsyncImage(
             model = imageUrl,
@@ -970,6 +992,7 @@ private fun WatchHeroCard(
 @Composable
 private fun OfflineMediaRowCard(
     entry: OfflineMediaEntry,
+    onOpenDetails: () -> Unit,
     onPlay: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -977,7 +1000,7 @@ private fun OfflineMediaRowCard(
     CinematicCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 16.dp,
-        onClick = if (isReady) onPlay else null,
+        onClick = onOpenDetails,
     ) {
         Row(
             modifier = Modifier
@@ -1005,12 +1028,19 @@ private fun OfflineMediaRowCard(
                     Box(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .size(30.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .background(GlassDark),
+                            .background(GlassDark)
+                            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                            .clickable(onClick = onPlay),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(R.string.jellyfin_play_now),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
             }
@@ -1093,6 +1123,7 @@ private fun OfflineMediaRowCard(
 private fun ResumeRowItem(
     item: JellyfinItem,
     imageUrl: String,
+    onOpenDetails: () -> Unit,
     onPlay: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
@@ -1103,7 +1134,7 @@ private fun ResumeRowItem(
             .clip(shape)
             .background(SurfaceElevated)
             .border(1.dp, HairlineLight, shape)
-            .clickable(onClick = onPlay),
+            .clickable(onClick = onOpenDetails),
     ) {
         MediarrAsyncImage(
             model = imageUrl,
@@ -1128,13 +1159,19 @@ private fun ResumeRowItem(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(8.dp)
-                .size(32.dp)
+                .size(36.dp)
                 .clip(CircleShape)
                 .background(GlassDark)
-                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+                .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                .clickable(onClick = onPlay),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(
+                Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(R.string.jellyfin_play_now),
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+            )
         }
         Column(
             modifier = Modifier
