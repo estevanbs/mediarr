@@ -1,6 +1,5 @@
 package com.mediarr.app.ui.components
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -12,7 +11,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -415,8 +414,9 @@ fun GlassIconButton(
     size: Dp = 40.dp,
     iconSize: Dp = 20.dp,
 ) {
+    var clickNonce by remember { mutableIntStateOf(0) }
     val interactionSource = remember { MutableInteractionSource() }
-    val pressScale = rememberPressScale(interactionSource, pressedScale = 0.86f)
+    val pressScale = rememberPressScale(interactionSource, pressedScale = 0.90f)
     val animatedContainer by animateColorAsState(
         targetValue = containerColor,
         animationSpec = tween(180, easing = FastOutSlowInEasing),
@@ -427,7 +427,6 @@ fun GlassIconButton(
         animationSpec = tween(180, easing = FastOutSlowInEasing),
         label = "glassBtnTint",
     )
-    val statePop = rememberPopScale(triggerKey = icon to tint, peakScale = 1.18f)
 
     Box(
         modifier = modifier
@@ -442,31 +441,20 @@ fun GlassIconButton(
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
-                onClick = onClick,
+                onClick = {
+                    clickNonce++
+                    onClick()
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedContent(
-            targetState = icon,
-            transitionSpec = {
-                (scaleIn(initialScale = 0.72f, animationSpec = tween(170, easing = FastOutSlowInEasing)) +
-                    fadeIn(tween(150))) togetherWith
-                    (scaleOut(targetScale = 0.72f, animationSpec = tween(120)) + fadeOut(tween(120)))
-            },
-            label = "glassBtnIcon",
-        ) { targetIcon ->
-            Icon(
-                imageVector = targetIcon,
-                contentDescription = contentDescription,
-                tint = animatedTint,
-                modifier = Modifier
-                    .size(iconSize)
-                    .graphicsLayer {
-                        scaleX = statePop
-                        scaleY = statePop
-                    },
-            )
-        }
+        CreativeClickableIcon(
+            icon = icon,
+            trigger = clickNonce,
+            tint = animatedTint,
+            contentDescription = contentDescription,
+            iconSize = iconSize,
+        )
     }
 }
 

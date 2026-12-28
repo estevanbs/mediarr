@@ -87,6 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
 import com.mediarr.app.R
+import com.mediarr.app.ui.components.AnimatedPlayPauseMorphIcon
 import com.mediarr.app.core.model.JellyfinMediaStream
 import com.mediarr.app.core.model.JellyfinSessionInfo
 import com.mediarr.app.core.model.ServerConfig
@@ -523,14 +524,12 @@ fun JellyfinRemoteScreen(
                                             contentColor = Color.White,
                                         ),
                                     ) {
-                                        Icon(
-                                            imageVector = if (playState?.isPaused == true || nowPlaying == null) {
-                                                Icons.Rounded.PlayArrow
-                                            } else {
-                                                Icons.Rounded.Pause
-                                            },
+                                        val isActivelyPlaying = playState?.isPaused != true && nowPlaying != null
+                                        AnimatedPlayPauseMorphIcon(
+                                            isPlaying = isActivelyPlaying,
+                                            tint = Color.White,
                                             contentDescription = "Play / Pause",
-                                            modifier = Modifier.size(32.dp),
+                                            size = 32.dp,
                                         )
                                     }
                                     IconButton(onClick = {

@@ -17,17 +17,14 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.annotation.OptIn
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
@@ -188,9 +185,9 @@ import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.offline.OfflineDownloadStatus
+import com.mediarr.app.ui.components.AnimatedPlayPauseMorphIcon
 import com.mediarr.app.ui.components.GlassIconButton
 import com.mediarr.app.ui.components.TonalFilterPill
-import com.mediarr.app.ui.components.rememberKickRotation
 import com.mediarr.app.ui.components.rememberPressScale
 import com.mediarr.app.ui.theme.GlassDark
 import com.mediarr.app.ui.theme.HairlineLight
@@ -1676,19 +1673,17 @@ fun JellyfinPlayerScreen(
                     val rewindInteraction = remember { MutableInteractionSource() }
                     val playInteraction = remember { MutableInteractionSource() }
                     val forwardInteraction = remember { MutableInteractionSource() }
-                    val rewindScale = rememberPressScale(rewindInteraction, pressedScale = 0.86f)
-                    val playScale = rememberPressScale(playInteraction, pressedScale = 0.88f)
-                    val forwardScale = rememberPressScale(forwardInteraction, pressedScale = 0.86f)
-                    val rewindKick = rememberKickRotation(rewindNonce, kickDegrees = -28f)
-                    val forwardKick = rememberKickRotation(forwardNonce, kickDegrees = 28f)
+                    val rewindScale = rememberPressScale(rewindInteraction, pressedScale = 0.88f)
+                    val playScale = rememberPressScale(playInteraction, pressedScale = 0.90f)
+                    val forwardScale = rememberPressScale(forwardInteraction, pressedScale = 0.88f)
                     val playBg by animateColorAsState(
                         targetValue = if (isPlayingUi) Color.White.copy(alpha = 0.18f) else PrimaryViolet,
-                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
                         label = "playerPlayBg",
                     )
                     val playBorder by animateColorAsState(
                         targetValue = if (isPlayingUi) Color.White.copy(alpha = 0.35f) else PrimaryVioletSoft,
-                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
                         label = "playerPlayBorder",
                     )
                     Row(
@@ -1720,7 +1715,7 @@ fun JellyfinPlayerScreen(
                                 seconds = 5,
                                 forward = false,
                                 contentDescription = "-5s",
-                                modifier = Modifier.graphicsLayer { rotationZ = rewindKick },
+                                trigger = rewindNonce,
                             )
                         }
 
@@ -1759,21 +1754,12 @@ fun JellyfinPlayerScreen(
                                     color = Color.White,
                                 )
                             } else {
-                                AnimatedContent(
-                                    targetState = isPlayingUi,
-                                    transitionSpec = {
-                                        (scaleIn(initialScale = 0.72f, animationSpec = tween(170)) + fadeIn(tween(150))) togetherWith
-                                            (scaleOut(targetScale = 0.72f, animationSpec = tween(120)) + fadeOut(tween(120)))
-                                    },
-                                    label = "playerPlayPauseIcon",
-                                ) { playing ->
-                                    Icon(
-                                        imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                        contentDescription = if (playing) "Pause" else "Play",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(38.dp),
-                                    )
-                                }
+                                AnimatedPlayPauseMorphIcon(
+                                    isPlaying = isPlayingUi,
+                                    tint = Color.White,
+                                    contentDescription = if (isPlayingUi) "Pause" else "Play",
+                                    size = 38.dp,
+                                )
                             }
                         }
 
@@ -1801,7 +1787,7 @@ fun JellyfinPlayerScreen(
                                 seconds = 15,
                                 forward = true,
                                 contentDescription = "+15s",
-                                modifier = Modifier.graphicsLayer { rotationZ = forwardKick },
+                                trigger = forwardNonce,
                             )
                         }
                     }
@@ -2977,15 +2963,36 @@ private fun SeekStepIcon(
     seconds: Int,
     forward: Boolean,
     contentDescription: String,
+    trigger: Int = 0,
     modifier: Modifier = Modifier,
 ) {
+    val arcSpin = remember { Animatable(0f) }
+    var initialized by remember { mutableStateOf(false) }
+    LaunchedEffect(trigger) {
+        if (!initialized) {
+            initialized = true
+            return@LaunchedEffect
+        }
+        if (trigger <= 0) return@LaunchedEffect
+        val delta = if (forward) 360f else -360f
+        arcSpin.animateTo(
+            targetValue = arcSpin.value + delta,
+            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        )
+        arcSpin.snapTo(0f)
+    }
+
     Box(
         modifier = modifier
             .size(30.dp)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { rotationZ = arcSpin.value },
+        ) {
             val strokePx = 2.1.dp.toPx()
             val inset = strokePx + 1.5.dp.toPx()
             val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)

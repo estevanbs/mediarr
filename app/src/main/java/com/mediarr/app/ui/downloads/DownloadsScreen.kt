@@ -55,6 +55,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,6 +83,8 @@ import com.mediarr.app.data.api.formatBytes
 import com.mediarr.app.data.api.formatEta
 import com.mediarr.app.data.api.formatSpeed
 import com.mediarr.app.ui.adaptiveCardColumns
+import com.mediarr.app.ui.components.AnimatedPlayPauseMorphIcon
+import com.mediarr.app.ui.components.AnimatedTrashLidIcon
 import com.mediarr.app.ui.components.CinematicCard
 import com.mediarr.app.ui.components.CinematicEmptyState
 import com.mediarr.app.ui.components.CinematicProgressBar
@@ -686,10 +689,11 @@ fun DownloadsScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Icon(
-                            imageVector = if (liveItem.state == DownloadState.PAUSED) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                        AnimatedPlayPauseMorphIcon(
+                            isPlaying = liveItem.state != DownloadState.PAUSED,
+                            tint = Color.White,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            size = 18.dp,
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
@@ -837,19 +841,26 @@ private fun DownloadItemCard(
                             .clickable(onClick = onTogglePause),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = if (item.state == DownloadState.PAUSED) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                            contentDescription = "Pause/Resume",
+                        AnimatedPlayPauseMorphIcon(
+                            isPlaying = item.state != DownloadState.PAUSED,
                             tint = barColor,
-                            modifier = Modifier.size(20.dp),
+                            contentDescription = "Pause/Resume",
+                            size = 20.dp,
                         )
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            Icons.Rounded.Delete,
-                            contentDescription = "Delete",
+                    var deleteNonce by remember { mutableIntStateOf(0) }
+                    IconButton(
+                        onClick = {
+                            deleteNonce++
+                            onDelete()
+                        },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        AnimatedTrashLidIcon(
+                            trigger = deleteNonce,
                             tint = TextSecondary,
-                            modifier = Modifier.size(20.dp),
+                            contentDescription = "Delete",
+                            size = 20.dp,
                         )
                     }
                 }

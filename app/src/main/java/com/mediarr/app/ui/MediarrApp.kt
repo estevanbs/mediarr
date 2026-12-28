@@ -109,8 +109,11 @@ import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.offline.OfflineDownloadService
 import com.mediarr.app.ui.arr.ArrHubScreen
-import com.mediarr.app.ui.components.rememberKickRotation
-import com.mediarr.app.ui.components.rememberPopScale
+import com.mediarr.app.ui.components.AnimatedCompassIcon
+import com.mediarr.app.ui.components.AnimatedDownloadIcon
+import com.mediarr.app.ui.components.AnimatedHomeIcon
+import com.mediarr.app.ui.components.AnimatedLayersIcon
+import com.mediarr.app.ui.components.AnimatedWatchIcon
 import com.mediarr.app.ui.components.rememberPressScale
 import com.mediarr.app.ui.dashboard.DashboardScreen
 import com.mediarr.app.ui.downloads.DownloadsScreen
@@ -713,6 +716,23 @@ private fun MediarrAppContent(
 }
 
 @Composable
+private fun TopLevelTabIcon(
+    tab: TopLevelTab,
+    trigger: Int,
+    tint: Color,
+    contentDescription: String,
+    size: androidx.compose.ui.unit.Dp,
+) {
+    when (tab) {
+        TopLevelTab.HOME -> AnimatedHomeIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
+        TopLevelTab.WATCH -> AnimatedWatchIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
+        TopLevelTab.DISCOVER -> AnimatedCompassIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
+        TopLevelTab.ARR -> AnimatedLayersIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
+        TopLevelTab.DOWNLOADS -> AnimatedDownloadIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
+    }
+}
+
+@Composable
 private fun CinematicNavigationRail(
     tabs: List<TopLevelTab>,
     currentRoute: String?,
@@ -738,9 +758,14 @@ private fun CinematicNavigationRail(
             tabs.forEach { tab ->
                 val selected = currentRoute == tab.route
                 val tabLabel = stringResource(tab.labelRes)
-                var tapNonce by remember { mutableIntStateOf(0) }
+                var animTrigger by remember { mutableIntStateOf(0) }
+                var wasSelected by remember { mutableStateOf(selected) }
+                LaunchedEffect(selected) {
+                    if (selected && !wasSelected) animTrigger++
+                    wasSelected = selected
+                }
                 val interactionSource = remember { MutableInteractionSource() }
-                val pressScale = rememberPressScale(interactionSource, pressedScale = 0.90f)
+                val pressScale = rememberPressScale(interactionSource, pressedScale = 0.94f)
                 val pillScale by animateFloatAsState(
                     targetValue = if (selected) 1f else 0.72f,
                     animationSpec = spring(
@@ -753,22 +778,6 @@ private fun CinematicNavigationRail(
                     targetValue = if (selected) 1f else 0f,
                     animationSpec = tween(180, easing = FastOutSlowInEasing),
                     label = "railPillAlpha",
-                )
-                val activeScale by animateFloatAsState(
-                    targetValue = if (selected) 1.08f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
-                    label = "railIconActiveScale",
-                )
-                val iconPop = rememberPopScale(
-                    triggerKey = if (selected) tapNonce to true else -1,
-                    peakScale = 1.22f,
-                )
-                val iconSpin = rememberKickRotation(
-                    triggerKey = if (selected && tab == TopLevelTab.DISCOVER) tapNonce to true else -1,
-                    kickDegrees = -22f,
                 )
                 val iconTint by animateColorAsState(
                     targetValue = if (selected) PrimaryVioletSoft else TextSecondary.copy(alpha = 0.85f),
@@ -792,7 +801,7 @@ private fun CinematicNavigationRail(
                             interactionSource = interactionSource,
                             indication = LocalIndication.current,
                             onClick = {
-                                tapNonce++
+                                if (selected) animTrigger++
                                 onSelectTab(tab)
                             },
                         )
@@ -817,18 +826,12 @@ private fun CinematicNavigationRail(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tabLabel,
+                            TopLevelTabIcon(
+                                tab = tab,
+                                trigger = animTrigger,
                                 tint = iconTint,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .graphicsLayer {
-                                        val s = activeScale * iconPop
-                                        scaleX = s
-                                        scaleY = s
-                                        rotationZ = iconSpin
-                                    },
+                                contentDescription = tabLabel,
+                                size = 21.dp,
                             )
                         }
                     }
@@ -882,9 +885,14 @@ private fun CinematicBottomNavBar(
             tabs.forEach { tab ->
                 val selected = currentRoute == tab.route
                 val tabLabel = stringResource(tab.labelRes)
-                var tapNonce by remember { mutableIntStateOf(0) }
+                var animTrigger by remember { mutableIntStateOf(0) }
+                var wasSelected by remember { mutableStateOf(selected) }
+                LaunchedEffect(selected) {
+                    if (selected && !wasSelected) animTrigger++
+                    wasSelected = selected
+                }
                 val interactionSource = remember { MutableInteractionSource() }
-                val pressScale = rememberPressScale(interactionSource, pressedScale = 0.90f)
+                val pressScale = rememberPressScale(interactionSource, pressedScale = 0.94f)
                 val pillScaleX by animateFloatAsState(
                     targetValue = if (selected) 1f else 0.58f,
                     animationSpec = spring(
@@ -898,14 +906,6 @@ private fun CinematicBottomNavBar(
                     animationSpec = tween(180, easing = FastOutSlowInEasing),
                     label = "navPillAlpha",
                 )
-                val activeScale by animateFloatAsState(
-                    targetValue = if (selected) 1.08f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
-                    label = "navIconActiveScale",
-                )
                 val iconLift by animateDpAsState(
                     targetValue = if (selected) (-1).dp else 0.dp,
                     animationSpec = spring(
@@ -913,14 +913,6 @@ private fun CinematicBottomNavBar(
                         stiffness = Spring.StiffnessMedium,
                     ),
                     label = "navIconLift",
-                )
-                val iconPop = rememberPopScale(
-                    triggerKey = if (selected) tapNonce to true else -1,
-                    peakScale = 1.24f,
-                )
-                val iconSpin = rememberKickRotation(
-                    triggerKey = if (selected && tab == TopLevelTab.DISCOVER) tapNonce to true else -1,
-                    kickDegrees = -24f,
                 )
                 val iconTint by animateColorAsState(
                     targetValue = if (selected) PrimaryVioletSoft else TextSecondary.copy(alpha = 0.85f),
@@ -944,7 +936,7 @@ private fun CinematicBottomNavBar(
                             interactionSource = interactionSource,
                             indication = LocalIndication.current,
                             onClick = {
-                                tapNonce++
+                                if (selected) animTrigger++
                                 onSelectTab(tab)
                             },
                         )
@@ -965,22 +957,17 @@ private fun CinematicBottomNavBar(
                                 .border(1.dp, PrimaryViolet.copy(alpha = 0.36f), RoundedCornerShape(999.dp)),
                         )
                         Box(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 5.dp)
+                                .graphicsLayer { translationY = iconLift.toPx() },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tabLabel,
+                            TopLevelTabIcon(
+                                tab = tab,
+                                trigger = animTrigger,
                                 tint = iconTint,
-                                modifier = Modifier
-                                    .size(21.dp)
-                                    .graphicsLayer {
-                                        val s = activeScale * iconPop
-                                        scaleX = s
-                                        scaleY = s
-                                        translationY = iconLift.toPx()
-                                        rotationZ = iconSpin
-                                    },
+                                contentDescription = tabLabel,
+                                size = 22.dp,
                             )
                         }
                     }
