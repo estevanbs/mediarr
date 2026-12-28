@@ -22,3 +22,36 @@ internal fun shouldRedirectDisabledTopLevel(
     allTopLevelRoutes: Set<String>,
     visibleRoutes: List<String>,
 ): Boolean = currentRoute in allTopLevelRoutes && currentRoute !in visibleRoutes
+
+internal fun shouldUseNavigationRail(
+    isLandscape: Boolean,
+    screenWidthDp: Int,
+): Boolean = isLandscape || screenWidthDp >= 600
+
+internal fun adaptivePosterColumns(
+    screenWidthDp: Int,
+    isLandscape: Boolean,
+): Int = when {
+    screenWidthDp >= 900 -> 6
+    screenWidthDp >= 680 || isLandscape -> 5
+    screenWidthDp >= 520 -> 4
+    else -> 3
+}
+
+internal fun adaptiveCardColumns(
+    screenWidthDp: Int,
+    isLandscape: Boolean,
+): Int = when {
+    screenWidthDp >= 900 -> 3
+    screenWidthDp >= 600 || isLandscape -> 2
+    else -> 1
+}
+
+internal fun adaptiveStackColumns(
+    screenWidthDp: Int,
+    isLandscape: Boolean,
+): Int = when {
+    screenWidthDp >= 840 -> 4
+    screenWidthDp >= 600 || isLandscape -> 3
+    else -> 2
+}

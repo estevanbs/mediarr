@@ -12,6 +12,9 @@ import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.SonarrSeries
 import com.mediarr.app.data.api.ApiJson
 import com.mediarr.app.ui.UiStateCache
+import com.mediarr.app.ui.adaptiveCardColumns
+import com.mediarr.app.ui.adaptivePosterColumns
+import com.mediarr.app.ui.adaptiveStackColumns
 import com.mediarr.app.ui.jellyfin.PLAYER_BUTTON_FORWARD_MS
 import com.mediarr.app.ui.jellyfin.PLAYER_BUTTON_REWIND_MS
 import com.mediarr.app.ui.jellyfin.PLAYER_DOUBLE_TAP_SEEK_MS
@@ -24,6 +27,7 @@ import com.mediarr.app.ui.jellyfin.mergeMediaSegments
 import com.mediarr.app.ui.jellyfin.resolveInitialBrightness
 import com.mediarr.app.ui.jellyfin.shouldShowEndingNextEpisodePrompt
 import com.mediarr.app.ui.jellyfin.shouldShowPlayerStatusBar
+import com.mediarr.app.ui.shouldUseNavigationRail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -313,5 +317,31 @@ class FixesRegressionTest {
                 durationMs = 1_440_000L,
             ),
         )
+    }
+
+    @Test
+    fun adaptiveHorizontalLayoutHelpersSelectRailAndGridColumnsCorrectly() {
+        // Portrait phone uses bottom bar and portrait column counts
+        assertFalse(shouldUseNavigationRail(isLandscape = false, screenWidthDp = 390))
+        assertEquals(3, adaptivePosterColumns(screenWidthDp = 390, isLandscape = false))
+        assertEquals(1, adaptiveCardColumns(screenWidthDp = 390, isLandscape = false))
+        assertEquals(2, adaptiveStackColumns(screenWidthDp = 390, isLandscape = false))
+
+        // Landscape phone switches to left NavigationRail and wider multi-column grids
+        assertTrue(shouldUseNavigationRail(isLandscape = true, screenWidthDp = 800))
+        assertEquals(5, adaptivePosterColumns(screenWidthDp = 800, isLandscape = true))
+        assertEquals(2, adaptiveCardColumns(screenWidthDp = 800, isLandscape = true))
+        assertEquals(3, adaptiveStackColumns(screenWidthDp = 800, isLandscape = true))
+
+        // Narrow landscape phone still uses NavigationRail to preserve vertical space
+        assertTrue(shouldUseNavigationRail(isLandscape = true, screenWidthDp = 560))
+        assertEquals(5, adaptivePosterColumns(screenWidthDp = 560, isLandscape = true))
+        assertEquals(2, adaptiveCardColumns(screenWidthDp = 560, isLandscape = true))
+
+        // Wide tablet (portrait or landscape) uses NavigationRail and highest column density
+        assertTrue(shouldUseNavigationRail(isLandscape = false, screenWidthDp = 640))
+        assertEquals(6, adaptivePosterColumns(screenWidthDp = 960, isLandscape = true))
+        assertEquals(3, adaptiveCardColumns(screenWidthDp = 960, isLandscape = true))
+        assertEquals(4, adaptiveStackColumns(screenWidthDp = 960, isLandscape = true))
     }
 }

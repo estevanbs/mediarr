@@ -3,6 +3,7 @@ package com.mediarr.app.ui.downloads
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -79,6 +81,7 @@ import com.mediarr.app.data.api.DownloadsSnapshot
 import com.mediarr.app.data.api.formatBytes
 import com.mediarr.app.data.api.formatEta
 import com.mediarr.app.data.api.formatSpeed
+import com.mediarr.app.ui.adaptiveCardColumns
 import com.mediarr.app.ui.components.CinematicCard
 import com.mediarr.app.ui.components.CinematicEmptyState
 import com.mediarr.app.ui.components.CinematicProgressBar
@@ -122,6 +125,10 @@ fun DownloadsScreen(
     onOpenWebUi: () -> Unit,
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isCompactHeight = isLandscape || configuration.screenHeightDp < 500
+    val cardColumns = adaptiveCardColumns(configuration.screenWidthDp, isLandscape)
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -180,27 +187,41 @@ fun DownloadsScreen(
                     .fillMaxWidth()
                     .background(ObsidianBg)
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
                     text = svcConfig.downloadClientType.displayName,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                     color = TextPrimary,
                     modifier = Modifier.weight(1f),
                 )
                 if (baseUrl != null) {
+                    if (isCompactHeight && svcConfig.enabled) {
+                        GlassIconButton(
+                            icon = Icons.Rounded.Add,
+                            contentDescription = "Add download",
+                            onClick = {
+                                newMagnetOrUrl = ""
+                                showAddDialog = true
+                            },
+                            tint = Color.White,
+                            containerColor = PrimaryViolet,
+                            size = 36.dp,
+                        )
+                    }
                     GlassIconButton(
                         icon = Icons.Rounded.Language,
                         contentDescription = "Open Web UI",
                         onClick = onOpenWebUi,
+                        size = if (isCompactHeight) 36.dp else 40.dp,
                     )
                 }
             }
         },
         floatingActionButton = {
-            if (baseUrl != null && svcConfig.enabled) {
+            if (baseUrl != null && svcConfig.enabled && !isCompactHeight) {
                 FloatingActionButton(
                     onClick = {
                         newMagnetOrUrl = ""
@@ -265,8 +286,8 @@ fun DownloadsScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                                .padding(if (isCompactHeight) 12.dp else 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 10.dp else 14.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -336,7 +357,9 @@ fun DownloadsScreen(
                                 }
                             }
 
-                            HorizontalDivider(color = HairlineLight)
+                            if (!isCompactHeight) {
+                                HorizontalDivider(color = HairlineLight)
+                            }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -435,26 +458,63 @@ fun DownloadsScreen(
                     }
                 }
 
-                items(filtered, key = { it.id }) { item ->
-                    DownloadItemCard(
-                        item = item,
-                        onClick = { inspectedItem = item },
-                        onTogglePause = {
-                            scope.launch {
-                                val r = if (item.state == DownloadState.PAUSED) {
-                                    container.downloadApi.resumeItem(baseUrl, svcConfig, item.id)
-                                } else {
-                                    container.downloadApi.pauseItem(baseUrl, svcConfig, item.id)
+                if (cardColumns <= 1) {
+                    items(filtered, key = { it.id }) { item ->
+                        DownloadItemCard(
+                            item = item,
+                            onClick = { inspectedItem = item },
+                            onTogglePause = {
+                                scope.launch {
+                                    val r = if (item.state == DownloadState.PAUSED) {
+                                        container.downloadApi.resumeItem(baseUrl, svcConfig, item.id)
+                                    } else {
+                                        container.downloadApi.pauseItem(baseUrl, svcConfig, item.id)
+                                    }
+                                    if (r is ApiResult.Error) snackbarHostState.showSnackbar(r.message)
+                                    load()
                                 }
-                                if (r is ApiResult.Error) snackbarHostState.showSnackbar(r.message)
-                                load()
+                            },
+                            onDelete = {
+                                deleteWithFiles = false
+                                deleteTarget = item
+                            },
+                        )
+                    }
+                } else {
+                    val rows = filtered.chunked(cardColumns)
+                    items(rows, key = { row -> row.joinToString("_") { it.id } }) { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            for (item in rowItems) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    DownloadItemCard(
+                                        item = item,
+                                        onClick = { inspectedItem = item },
+                                        onTogglePause = {
+                                            scope.launch {
+                                                val r = if (item.state == DownloadState.PAUSED) {
+                                                    container.downloadApi.resumeItem(baseUrl, svcConfig, item.id)
+                                                } else {
+                                                    container.downloadApi.pauseItem(baseUrl, svcConfig, item.id)
+                                                }
+                                                if (r is ApiResult.Error) snackbarHostState.showSnackbar(r.message)
+                                                load()
+                                            }
+                                        },
+                                        onDelete = {
+                                            deleteWithFiles = false
+                                            deleteTarget = item
+                                        },
+                                    )
+                                }
                             }
-                        },
-                        onDelete = {
-                            deleteWithFiles = false
-                            deleteTarget = item
-                        },
-                    )
+                            repeat(cardColumns - rowItems.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
 
                 item { Spacer(Modifier.height(92.dp)) }

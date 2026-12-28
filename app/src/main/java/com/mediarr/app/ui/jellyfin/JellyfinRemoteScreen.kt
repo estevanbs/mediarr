@@ -1,5 +1,6 @@
 package com.mediarr.app.ui.jellyfin
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -123,6 +125,9 @@ fun JellyfinRemoteScreen(
     onOpenItem: (String) -> Unit = {},
 ) {
     val resources = LocalResources.current
+    val configuration = LocalConfiguration.current
+    val isCompactHeight = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
+        configuration.screenHeightDp < 500
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
@@ -254,7 +259,7 @@ fun JellyfinRemoteScreen(
                     .fillMaxWidth()
                     .background(ObsidianBg)
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {

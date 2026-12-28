@@ -29,14 +29,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -371,7 +379,13 @@ private fun MediarrAppContent(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val topLevelRoutes = remember { TopLevelTab.entries.map { it.route }.toSet() }
-    val showBottomBar = shouldShowBottomNav(currentRoute, topLevelRoutes, visibleRoutes)
+    val showTopLevelNav = shouldShowBottomNav(currentRoute, topLevelRoutes, visibleRoutes)
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val useNavRail = shouldUseNavigationRail(isLandscape, configuration.screenWidthDp)
+    val showBottomBar = showTopLevelNav && !useNavRail
+    val showNavRail = showTopLevelNav && useNavRail
+    val isPlayerRoute = currentRoute?.startsWith("jellyfin_player/") == true
 
     LaunchedEffect(currentRoute, visibleRoutes) {
         if (shouldRedirectDisabledTopLevel(currentRoute, topLevelRoutes, visibleRoutes)) {
@@ -437,13 +451,36 @@ private fun MediarrAppContent(
             }
         },
     ) { innerPadding ->
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
                 .consumeWindowInsets(innerPadding),
         ) {
-            NavHost(
+            if (showNavRail) {
+                CinematicNavigationRail(
+                    tabs = visibleTabs,
+                    currentRoute = currentRoute,
+                    onSelectTab = { navigateTopLevel(it.route) },
+                )
+            }
+            val contentInsetModifier = when {
+                isPlayerRoute -> Modifier
+                showNavRail -> Modifier.windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.End),
+                )
+                isLandscape -> Modifier.windowInsetsPadding(
+                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+                )
+                else -> Modifier
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(contentInsetModifier),
+            ) {
+                NavHost(
                 navController = navController,
                 startDestination = TopLevelTab.HOME.route,
                 enterTransition = {
@@ -628,7 +665,100 @@ private fun MediarrAppContent(
                     )
                 }
             }
+            }
         }
+    }
+}
+
+@Composable
+private fun CinematicNavigationRail(
+    tabs: List<TopLevelTab>,
+    currentRoute: String?,
+    onSelectTab: (TopLevelTab) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .background(SurfaceDark.copy(alpha = 0.96f))
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)),
+    ) {
+        Column(
+            modifier = Modifier
+                .width(72.dp)
+                .fillMaxHeight()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            tabs.forEach { tab ->
+                val selected = currentRoute == tab.route
+                val tabLabel = stringResource(tab.labelRes)
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) PrimaryViolet.copy(alpha = 0.18f) else Color.Transparent,
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    label = "railPillBg",
+                )
+                val pillBorder by animateColorAsState(
+                    targetValue = if (selected) PrimaryViolet.copy(alpha = 0.36f) else Color.Transparent,
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    label = "railPillBorder",
+                )
+                val iconTint by animateColorAsState(
+                    targetValue = if (selected) PrimaryVioletSoft else TextSecondary.copy(alpha = 0.85f),
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    label = "railIconTint",
+                )
+                val labelTint by animateColorAsState(
+                    targetValue = if (selected) PrimaryVioletSoft else TextSecondary.copy(alpha = 0.80f),
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    label = "railLabelTint",
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelectTab(tab) }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(pillBg)
+                            .border(1.dp, pillBorder, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tabLabel,
+                            tint = iconTint,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Text(
+                        text = tabLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = labelTint,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(1.dp)
+                .background(HairlineLight),
+        )
     }
 }
 

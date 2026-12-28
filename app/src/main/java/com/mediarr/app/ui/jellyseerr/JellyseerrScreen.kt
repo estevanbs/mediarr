@@ -1,5 +1,6 @@
 package com.mediarr.app.ui.jellyseerr
 
+import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -59,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -72,6 +75,7 @@ import com.mediarr.app.core.model.JellyseerrRequest
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
+import com.mediarr.app.ui.adaptiveCardColumns
 import com.mediarr.app.ui.components.CinematicCard
 import com.mediarr.app.ui.components.CinematicEmptyState
 import com.mediarr.app.ui.components.CinematicSearchField
@@ -114,6 +118,10 @@ fun JellyseerrScreen(
     onOpenDetail: (mediaType: String, mediaId: Int) -> Unit,
 ) {
     val resources = LocalResources.current
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isCompactHeight = isLandscape || configuration.screenHeightDp < 500
+    val cardColumns = adaptiveCardColumns(configuration.screenWidthDp, isLandscape)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYSEERR)
@@ -234,21 +242,34 @@ fun JellyseerrScreen(
                     .fillMaxWidth()
                     .background(ObsidianBg)
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
                     text = "Jellyseerr",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                     color = TextPrimary,
-                    modifier = Modifier.weight(1f),
+                    modifier = if (isCompactHeight) Modifier else Modifier.weight(1f),
                 )
+                if (isCompactHeight && baseUrl != null && svcConfig.enabled) {
+                    Spacer(Modifier.weight(1f))
+                    SegmentedControlRow(
+                        labels = listOf(
+                            stringResource(R.string.seerr_discover),
+                            stringResource(R.string.seerr_requests_count, requests?.size ?: 0),
+                        ),
+                        selectedIndex = selectedTab,
+                        onSelect = { selectedTab = it },
+                        modifier = Modifier.widthIn(max = 310.dp),
+                    )
+                }
                 if (baseUrl != null) {
                     GlassIconButton(
                         icon = Icons.Rounded.Language,
                         contentDescription = "Open Jellyseerr Web UI",
                         onClick = onOpenWebUi,
+                        size = if (isCompactHeight) 36.dp else 40.dp,
                     )
                 }
             }
@@ -276,15 +297,17 @@ fun JellyseerrScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            SegmentedControlRow(
-                labels = listOf(
-                    stringResource(R.string.seerr_discover),
-                    stringResource(R.string.seerr_requests_count, requests?.size ?: 0),
-                ),
-                selectedIndex = selectedTab,
-                onSelect = { selectedTab = it },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+            if (!isCompactHeight) {
+                SegmentedControlRow(
+                    labels = listOf(
+                        stringResource(R.string.seerr_discover),
+                        stringResource(R.string.seerr_requests_count, requests?.size ?: 0),
+                    ),
+                    selectedIndex = selectedTab,
+                    onSelect = { selectedTab = it },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
 
             if (errorMessage != null) {
                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -309,45 +332,47 @@ fun JellyseerrScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) { tab ->
                     if (tab == 0) {
+                        val keyboardController = LocalSoftwareKeyboardController.current
+                        fun submitDiscoverSearch() {
+                            activeQuery = searchQuery.trim()
+                            keyboardController?.hide()
+                            loadDiscover(selectedFeed, activeQuery)
+                        }
                         Column(modifier = Modifier.fillMaxSize()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                val keyboardController = LocalSoftwareKeyboardController.current
-                                fun submitDiscoverSearch() {
-                                    activeQuery = searchQuery.trim()
-                                    keyboardController?.hide()
-                                    loadDiscover(selectedFeed, activeQuery)
-                                }
-                                CinematicSearchField(
-                                    value = searchQuery,
-                                    onValueChange = { next ->
-                                        searchQuery = next
-                                        if (next.isBlank() && activeQuery.isNotBlank()) {
-                                            activeQuery = ""
-                                            loadDiscover(selectedFeed, "")
-                                        }
-                                    },
-                                    placeholder = stringResource(R.string.seerr_search_placeholder),
-                                    onSearch = ::submitDiscoverSearch,
-                                    trailingAction = {
-                                        TextButton(onClick = ::submitDiscoverSearch) {
-                                            Text(stringResource(R.string.action_go), color = PrimaryVioletSoft)
-                                        }
-                                    },
-                                )
+                            if (!isCompactHeight) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    CinematicSearchField(
+                                        value = searchQuery,
+                                        onValueChange = { next ->
+                                            searchQuery = next
+                                            if (next.isBlank() && activeQuery.isNotBlank()) {
+                                                activeQuery = ""
+                                                loadDiscover(selectedFeed, "")
+                                            }
+                                        },
+                                        placeholder = stringResource(R.string.seerr_search_placeholder),
+                                        onSearch = ::submitDiscoverSearch,
+                                        trailingAction = {
+                                            TextButton(onClick = ::submitDiscoverSearch) {
+                                                Text(stringResource(R.string.action_go), color = PrimaryVioletSoft)
+                                            }
+                                        },
+                                    )
 
-                                if (searchQuery.isBlank()) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        DiscoverFeed.entries.forEach { feed ->
-                                            TonalFilterPill(
-                                                label = stringResource(feed.labelRes),
-                                                selected = selectedFeed == feed,
-                                                onClick = { selectedFeed = feed },
-                                            )
+                                    if (searchQuery.isBlank()) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            DiscoverFeed.entries.forEach { feed ->
+                                                TonalFilterPill(
+                                                    label = stringResource(feed.labelRes),
+                                                    selected = selectedFeed == feed,
+                                                    onClick = { selectedFeed = feed },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -367,6 +392,45 @@ fun JellyseerrScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
+                                    if (isCompactHeight) {
+                                        item(key = "landscape_discover_controls") {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                CinematicSearchField(
+                                                    value = searchQuery,
+                                                    onValueChange = { next ->
+                                                        searchQuery = next
+                                                        if (next.isBlank() && activeQuery.isNotBlank()) {
+                                                            activeQuery = ""
+                                                            loadDiscover(selectedFeed, "")
+                                                        }
+                                                    },
+                                                    placeholder = stringResource(R.string.seerr_search_placeholder),
+                                                    onSearch = ::submitDiscoverSearch,
+                                                    modifier = Modifier.weight(1f),
+                                                    trailingAction = {
+                                                        TextButton(onClick = ::submitDiscoverSearch) {
+                                                            Text(stringResource(R.string.action_go), color = PrimaryVioletSoft)
+                                                        }
+                                                    },
+                                                )
+                                                if (searchQuery.isBlank()) {
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        DiscoverFeed.entries.forEach { feed ->
+                                                            TonalFilterPill(
+                                                                label = stringResource(feed.labelRes),
+                                                                selected = selectedFeed == feed,
+                                                                onClick = { selectedFeed = feed },
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                     if (feedItems == null && errorMessage == null) {
                                         item(key = "${currentFeed.name}_skeleton") { MediaListSkeleton(count = 5) }
                                     } else if (feedItems != null && feedItems.isEmpty()) {
@@ -385,22 +449,50 @@ fun JellyseerrScreen(
                                                 val spotType = if (spotlight.mediaType == "tv" || spotlight.title == null) "tv" else "movie"
                                                 DiscoverSpotlightCard(
                                                     media = spotlight,
+                                                    compactHeight = isCompactHeight,
                                                     onOpenDetail = { onOpenDetail(spotType, spotlight.id) },
                                                     onRequest = { pendingRequestTarget = spotlight },
                                                 )
                                             }
                                         }
 
-                                        itemsIndexed(
-                                            listItems,
-                                            key = { idx, media -> "${idx}_${currentFeed.name}_${media.mediaType}_${media.id}" },
-                                        ) { _, media ->
-                                            val resolvedType = if (media.mediaType == "tv" || media.title == null) "tv" else "movie"
-                                            JellyseerrResultCard(
-                                                media = media,
-                                                onOpenDetail = { onOpenDetail(resolvedType, media.id) },
-                                                onRequest = { pendingRequestTarget = media },
-                                            )
+                                        if (cardColumns <= 1) {
+                                            itemsIndexed(
+                                                listItems,
+                                                key = { idx, media -> "${idx}_${currentFeed.name}_${media.mediaType}_${media.id}" },
+                                            ) { _, media ->
+                                                val resolvedType = if (media.mediaType == "tv" || media.title == null) "tv" else "movie"
+                                                JellyseerrResultCard(
+                                                    media = media,
+                                                    onOpenDetail = { onOpenDetail(resolvedType, media.id) },
+                                                    onRequest = { pendingRequestTarget = media },
+                                                )
+                                            }
+                                        } else {
+                                            val rows = listItems.chunked(cardColumns)
+                                            itemsIndexed(
+                                                rows,
+                                                key = { idx, row -> "row_${idx}_${currentFeed.name}_${row.first().id}" },
+                                            ) { _, rowItems ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                ) {
+                                                    for (media in rowItems) {
+                                                        val resolvedType = if (media.mediaType == "tv" || media.title == null) "tv" else "movie"
+                                                        Box(modifier = Modifier.weight(1f)) {
+                                                            JellyseerrResultCard(
+                                                                media = media,
+                                                                onOpenDetail = { onOpenDetail(resolvedType, media.id) },
+                                                                onRequest = { pendingRequestTarget = media },
+                                                            )
+                                                        }
+                                                    }
+                                                    repeat(cardColumns - rowItems.size) {
+                                                        Spacer(Modifier.weight(1f))
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                     item { Spacer(Modifier.height(14.dp)) }
@@ -424,46 +516,73 @@ fun JellyseerrScreen(
                                     )
                                 }
                             } else if (reqList != null) {
-                                items(reqList, key = { it.id }) { req ->
-                                    val resolvedType = if (req.type.equals("tv", ignoreCase = true)) "tv" else "movie"
-                                    val tmdbId = req.media?.tmdbId ?: 0
-                                    val detailKey = "${resolvedType}_$tmdbId"
-                                    JellyseerrRequestCard(
-                                        request = req,
-                                        mediaDetail = requestDetailsByKey[detailKey],
-                                        onOpenDetail = if (tmdbId > 0) {
-                                            { onOpenDetail(resolvedType, tmdbId) }
-                                        } else {
-                                            null
-                                        },
-                                        onApprove = {
-                                            scope.launch {
-                                                when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = true)) {
-                                                    is ApiResult.Success -> {
-                                                        snackbarHostState.showSnackbar(resources.getString(R.string.msg_seerr_approved, req.id))
-                                                        loadRequests()
-                                                    }
-                                                    is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
-                                                }
+                                val reqRows = reqList.chunked(cardColumns)
+                                itemsIndexed(reqRows, key = { idx, row -> "req_row_${idx}_${row.first().id}" }) { _, rowReqs ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        for (req in rowReqs) {
+                                            val resolvedType = if (req.type.equals("tv", ignoreCase = true)) "tv" else "movie"
+                                            val tmdbId = req.media?.tmdbId ?: 0
+                                            val detailKey = "${resolvedType}_$tmdbId"
+                                            Box(modifier = Modifier.weight(1f)) {
+                                                JellyseerrRequestCard(
+                                                    request = req,
+                                                    mediaDetail = requestDetailsByKey[detailKey],
+                                                    onOpenDetail = if (tmdbId > 0) {
+                                                        { onOpenDetail(resolvedType, tmdbId) }
+                                                    } else {
+                                                        null
+                                                    },
+                                                    onApprove = {
+                                                        scope.launch {
+                                                            val res = container.jellyseerrApi.updateRequestStatus(
+                                                                baseUrl,
+                                                                svcConfig,
+                                                                req.id,
+                                                                approve = true,
+                                                            )
+                                                            when (res) {
+                                                                is ApiResult.Success -> {
+                                                                    val msg = resources.getString(R.string.msg_seerr_approved, req.id)
+                                                                    snackbarHostState.showSnackbar(msg)
+                                                                    loadRequests()
+                                                                }
+                                                                is ApiResult.Error -> snackbarHostState.showSnackbar(res.message)
+                                                            }
+                                                        }
+                                                    },
+                                                    onDecline = {
+                                                        scope.launch {
+                                                            val res = container.jellyseerrApi.updateRequestStatus(
+                                                                baseUrl,
+                                                                svcConfig,
+                                                                req.id,
+                                                                approve = false,
+                                                            )
+                                                            when (res) {
+                                                                is ApiResult.Success -> {
+                                                                    val msg = resources.getString(R.string.msg_seerr_declined, req.id)
+                                                                    snackbarHostState.showSnackbar(msg)
+                                                                    loadRequests()
+                                                                }
+                                                                is ApiResult.Error -> snackbarHostState.showSnackbar(res.message)
+                                                            }
+                                                        }
+                                                    },
+                                                    onDelete = {
+                                                        val label = requestDetailsByKey[detailKey]?.displayTitle
+                                                            ?: "#${req.id}"
+                                                        pendingDeleteRequest = req to label
+                                                    },
+                                                )
                                             }
-                                        },
-                                        onDecline = {
-                                            scope.launch {
-                                                when (val r = container.jellyseerrApi.updateRequestStatus(baseUrl, svcConfig, req.id, approve = false)) {
-                                                    is ApiResult.Success -> {
-                                                        snackbarHostState.showSnackbar(resources.getString(R.string.msg_seerr_declined, req.id))
-                                                        loadRequests()
-                                                    }
-                                                    is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
-                                                }
-                                            }
-                                        },
-                                        onDelete = {
-                                            val label = requestDetailsByKey[detailKey]?.displayTitle
-                                                ?: "#${req.id}"
-                                            pendingDeleteRequest = req to label
-                                        },
-                                    )
+                                        }
+                                        repeat(cardColumns - rowReqs.size) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
                                 }
                             }
                             item { Spacer(Modifier.height(14.dp)) }
@@ -556,6 +675,7 @@ fun JellyseerrScreen(
 @Composable
 private fun DiscoverSpotlightCard(
     media: JellyseerrMediaResult,
+    compactHeight: Boolean = false,
     onOpenDetail: () -> Unit,
     onRequest: () -> Unit,
 ) {
@@ -570,7 +690,7 @@ private fun DiscoverSpotlightCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(206.dp)
+            .height(if (compactHeight) 164.dp else 206.dp)
             .clip(shape)
             .background(SurfaceElevated)
             .border(1.dp, HairlineLight, shape)

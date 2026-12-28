@@ -1,5 +1,6 @@
 package com.mediarr.app.ui.arr
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -138,6 +140,9 @@ fun ArrHubScreen(
     }
     val snackbarHostState = remember { SnackbarHostState() }
     val hubScope = rememberCoroutineScope()
+    val configuration = LocalConfiguration.current
+    val isCompactHeight = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
+        configuration.screenHeightDp < 500
     var refreshTrigger by remember { mutableIntStateOf(0) }
     var isPullRefreshing by remember { mutableStateOf(false) }
 
@@ -150,27 +155,45 @@ fun ArrHubScreen(
                     .fillMaxWidth()
                     .background(ObsidianBg)
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = if (activeService != null) {
-                        stringResource(R.string.arr_hub_title, activeService.displayName)
-                    } else {
-                        stringResource(R.string.nav_arr)
-                    },
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                if (isCompactHeight && activeService != null) {
+                    LazyRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(visibleArrServices) { svc ->
+                            TonalFilterPill(
+                                label = svc.displayName,
+                                selected = activeService == svc,
+                                leadingIcon = svc.icon(),
+                                accentColor = svc.accentColor(),
+                                onClick = { onSelectService(svc) },
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = if (activeService != null) {
+                            stringResource(R.string.arr_hub_title, activeService.displayName)
+                        } else {
+                            stringResource(R.string.nav_arr)
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 if (activeService != null && config.resolveBaseUrl(activeService) != null) {
                     GlassIconButton(
                         icon = Icons.Rounded.Language,
                         contentDescription = "Open Web UI",
                         onClick = { onOpenWebUi(activeService) },
+                        size = if (isCompactHeight) 36.dp else 40.dp,
                     )
                 }
             }
@@ -209,18 +232,20 @@ fun ArrHubScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(visibleArrServices) { svc ->
-                    TonalFilterPill(
-                        label = svc.displayName,
-                        selected = activeService == svc,
-                        leadingIcon = svc.icon(),
-                        accentColor = svc.accentColor(),
-                        onClick = { onSelectService(svc) },
-                    )
+            if (!isCompactHeight) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(visibleArrServices) { svc ->
+                        TonalFilterPill(
+                            label = svc.displayName,
+                            selected = activeService == svc,
+                            leadingIcon = svc.icon(),
+                            accentColor = svc.accentColor(),
+                            onClick = { onSelectService(svc) },
+                        )
+                    }
                 }
             }
 

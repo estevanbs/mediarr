@@ -1,6 +1,7 @@
 package com.mediarr.app.ui.jellyseerr
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -67,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
@@ -125,6 +127,9 @@ fun JellyseerrDetailScreen(
     onOpenJellyfinItem: (itemId: String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val isCompactHeight = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
+        configuration.screenHeightDp < 500
     val currentLocale = LocalLocale.current.platformLocale
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -292,7 +297,7 @@ fun JellyseerrDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(312.dp)
+                            .height(if (isCompactHeight) 204.dp else 312.dp)
                             .background(SurfaceElevated),
                     ) {
                         MediarrAsyncImage(
@@ -318,8 +323,8 @@ fun JellyseerrDetailScreen(
                                 contentDescription = media.displayTitle,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .width(96.dp)
-                                    .height(142.dp)
+                                    .width(if (isCompactHeight) 68.dp else 96.dp)
+                                    .height(if (isCompactHeight) 100.dp else 142.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
                             )

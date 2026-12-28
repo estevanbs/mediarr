@@ -1,5 +1,6 @@
 package com.mediarr.app.ui.jellyfin
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +83,7 @@ import com.mediarr.app.data.api.formatBytes
 import com.mediarr.app.data.api.formatTicksDuration
 import com.mediarr.app.data.offline.OfflineDownloadStatus
 import com.mediarr.app.data.offline.OfflineMediaEntry
+import com.mediarr.app.ui.adaptivePosterColumns
 import com.mediarr.app.ui.components.CinematicCard
 import com.mediarr.app.ui.components.CinematicEmptyState
 import com.mediarr.app.ui.components.CinematicProgressBar
@@ -128,6 +131,10 @@ fun JellyfinScreen(
     onPlayItem: (itemId: String, title: String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isCompactHeight = isLandscape || configuration.screenHeightDp < 500
+    val posterColumns = adaptivePosterColumns(configuration.screenWidthDp, isLandscape)
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
     val svcConfig = config.serviceConfig(ServiceType.JELLYFIN)
 
@@ -279,6 +286,24 @@ fun JellyfinScreen(
         }
     }
 
+    val keyboardController = LocalSoftwareKeyboardController.current
+    fun submitWatchSearch() {
+        val trimmed = searchQuery.trim()
+        activeQuery = trimmed
+        val isVirtualTab = selectedLibraryId == OFFLINE_TAB_ID ||
+            selectedLibraryId == FAVORITES_TAB_ID ||
+            selectedLibraryId == COLLECTIONS_TAB_ID
+        val targetLib = if (trimmed.isNotBlank() && isVirtualTab) null else selectedLibraryId
+        if (targetLib != selectedLibraryId) {
+            selectedLibraryId = targetLib
+        }
+        keyboardController?.hide()
+        loadContent(targetLib, trimmed)
+    }
+
+    val canBrowse = baseUrl != null && svcConfig.enabled && hasAuth
+    val showTopBarSearch = isCompactHeight && canBrowse
+
     Scaffold(
         containerColor = ObsidianBg,
         topBar = {
@@ -287,28 +312,52 @@ fun JellyfinScreen(
                     .fillMaxWidth()
                     .background(ObsidianBg)
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
                     text = "Jellyfin",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                     color = TextPrimary,
-                    modifier = Modifier.weight(1f),
+                    modifier = if (showTopBarSearch) Modifier else Modifier.weight(1f),
                 )
+                if (showTopBarSearch) {
+                    CinematicSearchField(
+                        value = searchQuery,
+                        onValueChange = { next ->
+                            searchQuery = next
+                            if (next.isBlank() && activeQuery.isNotBlank()) {
+                                activeQuery = ""
+                                loadContent(selectedLibraryId, "")
+                            }
+                        },
+                        placeholder = stringResource(R.string.jellyfin_search_placeholder),
+                        onSearch = ::submitWatchSearch,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        trailingAction = {
+                            TextButton(onClick = ::submitWatchSearch) {
+                                Text(stringResource(R.string.action_go), color = PrimaryVioletSoft)
+                            }
+                        },
+                    )
+                }
                 if (baseUrl != null) {
                     if (hasAuth) {
                         GlassIconButton(
                             icon = Icons.Rounded.SettingsRemote,
                             contentDescription = "Remote control devices",
                             onClick = onOpenRemote,
+                            size = if (isCompactHeight) 36.dp else 40.dp,
                         )
                     }
                     GlassIconButton(
                         icon = Icons.Rounded.Language,
                         contentDescription = "Open Jellyfin Web UI",
                         onClick = onOpenWebUi,
+                        size = if (isCompactHeight) 36.dp else 40.dp,
                     )
                 }
             }
@@ -442,41 +491,28 @@ fun JellyfinScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 4.dp else 6.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 12.dp),
             ) {
-                val keyboardController = LocalSoftwareKeyboardController.current
-                fun submitWatchSearch() {
-                    val trimmed = searchQuery.trim()
-                    activeQuery = trimmed
-                    val isVirtualTab = selectedLibraryId == OFFLINE_TAB_ID ||
-                        selectedLibraryId == FAVORITES_TAB_ID ||
-                        selectedLibraryId == COLLECTIONS_TAB_ID
-                    val targetLib = if (trimmed.isNotBlank() && isVirtualTab) null else selectedLibraryId
-                    if (targetLib != selectedLibraryId) {
-                        selectedLibraryId = targetLib
-                    }
-                    keyboardController?.hide()
-                    loadContent(targetLib, trimmed)
+                if (!isCompactHeight) {
+                    CinematicSearchField(
+                        value = searchQuery,
+                        onValueChange = { next ->
+                            searchQuery = next
+                            if (next.isBlank() && activeQuery.isNotBlank()) {
+                                activeQuery = ""
+                                loadContent(selectedLibraryId, "")
+                            }
+                        },
+                        placeholder = stringResource(R.string.jellyfin_search_placeholder),
+                        onSearch = ::submitWatchSearch,
+                        trailingAction = {
+                            TextButton(onClick = ::submitWatchSearch) {
+                                Text(stringResource(R.string.action_go), color = PrimaryVioletSoft)
+                            }
+                        },
+                    )
                 }
-
-                CinematicSearchField(
-                    value = searchQuery,
-                    onValueChange = { next ->
-                        searchQuery = next
-                        if (next.isBlank() && activeQuery.isNotBlank()) {
-                            activeQuery = ""
-                            loadContent(selectedLibraryId, "")
-                        }
-                    },
-                    placeholder = stringResource(R.string.jellyfin_search_placeholder),
-                    onSearch = ::submitWatchSearch,
-                    trailingAction = {
-                        TextButton(onClick = ::submitWatchSearch) {
-                            Text(stringResource(R.string.action_go), color = PrimaryVioletSoft)
-                        }
-                    },
-                )
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
@@ -667,6 +703,7 @@ fun JellyfinScreen(
                                         item = heroItem,
                                         imageUrl = heroImage,
                                         isResume = heroItem.playbackProgressFraction > 0f,
+                                        compactHeight = isCompactHeight,
                                         onPlay = {
                                             if (heroItem.isPlayable) {
                                                 val playTitle = if (!heroItem.seriesName.isNullOrBlank()) {
@@ -755,7 +792,7 @@ fun JellyfinScreen(
 
                             if (tabItems == null && errorMessage == null) {
                                 item {
-                                    PosterSkeletonGrid(rows = 3, columns = 3)
+                                    PosterSkeletonGrid(rows = 2, columns = posterColumns)
                                 }
                             } else if (tabItems != null && tabItems.isEmpty()) {
                                 item {
@@ -771,7 +808,7 @@ fun JellyfinScreen(
                                     )
                                 }
                             } else if (tabItems != null) {
-                                val rows = tabItems.chunked(3)
+                                val rows = tabItems.chunked(posterColumns)
                                 items(rows) { rowItems ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -785,7 +822,7 @@ fun JellyfinScreen(
                                                 modifier = Modifier.weight(1f),
                                             )
                                         }
-                                        repeat(3 - rowItems.size) {
+                                        repeat(posterColumns - rowItems.size) {
                                             Spacer(Modifier.weight(1f))
                                         }
                                     }
@@ -852,6 +889,7 @@ private fun WatchHeroCard(
     item: JellyfinItem,
     imageUrl: String,
     isResume: Boolean,
+    compactHeight: Boolean = false,
     onPlay: () -> Unit,
     onOpenDetails: () -> Unit,
 ) {
@@ -859,7 +897,7 @@ private fun WatchHeroCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(216.dp)
+            .height(if (compactHeight) 168.dp else 216.dp)
             .clip(shape)
             .background(SurfaceElevated)
             .border(1.dp, HairlineLight, shape)

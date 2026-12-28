@@ -1,6 +1,7 @@
 package com.mediarr.app.ui.dashboard
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -78,6 +80,7 @@ import com.mediarr.app.core.model.SonarrCalendarEpisode
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.AppUpdateInfo
 import com.mediarr.app.data.api.formatSpeed
+import com.mediarr.app.ui.adaptiveStackColumns
 import com.mediarr.app.ui.components.CinematicCard
 import com.mediarr.app.ui.components.CinematicProgressBar
 import com.mediarr.app.ui.components.CinematicSearchField
@@ -119,6 +122,10 @@ fun DashboardScreen(
     onOpenRemote: () -> Unit,
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isCompactHeight = isLandscape || configuration.screenHeightDp < 500
+    val stackColumns = adaptiveStackColumns(configuration.screenWidthDp, isLandscape)
     val scope = rememberCoroutineScope()
 
     val cache = container.uiCache
@@ -320,7 +327,7 @@ fun DashboardScreen(
                     .fillMaxWidth()
                     .background(ObsidianBg)
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -684,7 +691,7 @@ fun DashboardScreen(
                         }
                     }
                 }
-                val serviceRows = visibleServices.chunked(2)
+                val serviceRows = visibleServices.chunked(stackColumns)
                 items(serviceRows) { rowServices ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -701,7 +708,7 @@ fun DashboardScreen(
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        if (rowServices.size == 1) {
+                        repeat(stackColumns - rowServices.size) {
                             Spacer(Modifier.weight(1f))
                         }
                     }
