@@ -2,6 +2,7 @@ package com.mediarr.app
 
 import com.mediarr.app.core.model.ArrImage
 import com.mediarr.app.core.model.BazarrProviderStatus
+import android.content.pm.ActivityInfo
 import com.mediarr.app.core.model.JellyfinChapter
 import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.JellyfinMediaSegment
@@ -30,6 +31,7 @@ import com.mediarr.app.ui.jellyfin.deriveSegmentsFromChapters
 import com.mediarr.app.ui.jellyfin.mergeMediaSegments
 import com.mediarr.app.ui.jellyfin.resolveInitialBrightness
 import com.mediarr.app.ui.jellyfin.shouldShowEndingNextEpisodePrompt
+import com.mediarr.app.ui.jellyfin.nextPlayerOrientation
 import com.mediarr.app.ui.jellyfin.shouldShowPlayerStatusBar
 import com.mediarr.app.ui.shouldUseNavigationRail
 import org.junit.Assert.assertEquals
@@ -176,6 +178,14 @@ class FixesRegressionTest {
         assertFalse(shouldShowPlayerStatusBar(controlsVisible = false, isScreenLocked = false))
         assertFalse(shouldShowPlayerStatusBar(controlsVisible = true, isScreenLocked = true))
         assertFalse(shouldShowPlayerStatusBar(controlsVisible = false, isScreenLocked = true))
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            nextPlayerOrientation(isCurrentlyLandscape = false),
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            nextPlayerOrientation(isCurrentlyLandscape = true),
+        )
     }
 
     @Test

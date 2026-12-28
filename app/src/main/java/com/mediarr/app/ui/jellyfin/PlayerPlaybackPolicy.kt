@@ -1,5 +1,6 @@
 package com.mediarr.app.ui.jellyfin
 
+import android.content.pm.ActivityInfo
 import androidx.media3.common.PlaybackException
 import com.mediarr.app.core.model.JellyfinMediaStream
 
@@ -384,13 +385,27 @@ fun pickMatchingAudioCandidate(
 }
 
 /**
- * The Android top status bar should be visible whenever the player transport HUD
- * (play/pause/seek icons) is on screen, and hidden during unobstructed playback or lock mode.
+ * Android system bars (top status bar and bottom navigation bar) should be visible whenever
+ * the player transport HUD (play/pause/seek icons) is on screen, and hidden during
+ * unobstructed playback or lock mode.
  */
 fun shouldShowPlayerStatusBar(
     controlsVisible: Boolean,
     isScreenLocked: Boolean,
 ): Boolean = controlsVisible && !isScreenLocked
+
+/**
+ * Computes the target Android [ActivityInfo] screen orientation when the user taps the player's
+ * rotate button, toggling cleanly from either orientation:
+ * - Landscape -> Portrait ([ActivityInfo.SCREEN_ORIENTATION_PORTRAIT])
+ * - Portrait -> Sensor Landscape ([ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE])
+ */
+fun nextPlayerOrientation(isCurrentlyLandscape: Boolean): Int =
+    if (isCurrentlyLandscape) {
+        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    } else {
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
 
 /**
  * Computes a safe relative seek target, clamping to [0, durationMs] when duration is known,

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.Settings
@@ -42,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -126,6 +128,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -306,7 +309,7 @@ fun JellyfinPlayerScreen(
     var dismissedNextPrompt by remember(itemId) { mutableStateOf(false) }
     var autoPlayCancelled by remember(itemId) { mutableStateOf(false) }
     var nextCountdownSec by remember(itemId) { mutableIntStateOf(5) }
-    var isLandscapeLocked by remember { mutableStateOf(false) }
+    val isCurrentlyLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var controlsVisible by remember { mutableStateOf(true) }
     var controlsInteractionNonce by remember { mutableIntStateOf(0) }
     var isPlayingUi by remember(itemId) { mutableStateOf(false) }
@@ -445,7 +448,7 @@ fun JellyfinPlayerScreen(
         }
     }
 
-    // Keep bottom navigation bar immersive while player is active; sync top status bar with HUD controls
+    // Sync Android top status bar and bottom navigation bar with HUD controls,
     // and always restore system bars, orientation, and brightness when leaving the player.
     DisposableEffect(activity) {
         val window = activity?.window
@@ -453,7 +456,7 @@ fun JellyfinPlayerScreen(
         controller?.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller?.isAppearanceLightStatusBars = false
-        controller?.hide(WindowInsetsCompat.Type.navigationBars())
+        controller?.isAppearanceLightNavigationBars = false
 
         onDispose {
             controller?.show(WindowInsetsCompat.Type.systemBars())
@@ -466,18 +469,19 @@ fun JellyfinPlayerScreen(
         }
     }
 
-    val showTopStatusBar = shouldShowPlayerStatusBar(
+    val showSystemBars = shouldShowPlayerStatusBar(
         controlsVisible = controlsVisible,
         isScreenLocked = isScreenLocked,
     )
-    LaunchedEffect(activity, showTopStatusBar) {
+    LaunchedEffect(activity, showSystemBars) {
         val window = activity?.window ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = false
-        if (showTopStatusBar) {
-            controller.show(WindowInsetsCompat.Type.statusBars())
+        controller.isAppearanceLightNavigationBars = false
+        if (showSystemBars) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
         } else {
-            controller.hide(WindowInsetsCompat.Type.statusBars())
+            controller.hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -1618,16 +1622,11 @@ fun JellyfinPlayerScreen(
                         icon = Icons.Rounded.ScreenRotation,
                         contentDescription = stringResource(R.string.player_rotate),
                         onClick = {
-                            isLandscapeLocked = !isLandscapeLocked
-                            activity?.requestedOrientation = if (isLandscapeLocked) {
-                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                            } else {
-                                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                            }
+                            activity?.requestedOrientation = nextPlayerOrientation(isCurrentlyLandscape)
                             bumpControlsTimer()
                         },
-                        tint = if (isLandscapeLocked) PrimaryVioletSoft else Color.White,
-                        containerColor = if (isLandscapeLocked) PrimaryViolet.copy(alpha = 0.30f) else GlassDark,
+                        tint = if (isCurrentlyLandscape) PrimaryVioletSoft else Color.White,
+                        containerColor = if (isCurrentlyLandscape) PrimaryViolet.copy(alpha = 0.30f) else GlassDark,
                     )
                     if (activity != null) {
                         GlassIconButton(
@@ -1737,7 +1736,7 @@ fun JellyfinPlayerScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .navigationBarsPadding()
+                            .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
