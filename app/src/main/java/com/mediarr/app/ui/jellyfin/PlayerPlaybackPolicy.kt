@@ -91,6 +91,40 @@ fun resolveResumePositionMs(
     else -> initialPositionMs.coerceAtLeast(0L)
 }
 
+/**
+ * Sanitizes a stored resume timestamp so restarting a finished, played, or near-end (credits)
+ * movie or episode always starts cleanly at 0:00 instead of jumping to the end.
+ */
+fun sanitizeInitialResumePositionMs(
+    rawResumeMs: Long,
+    runtimeMs: Long,
+    isPlayed: Boolean = false,
+): Long {
+    val clean = rawResumeMs.coerceAtLeast(0L)
+    if (clean == 0L) return 0L
+    if (runtimeMs > 10_000L) {
+        val nearEndMarginMs = maxOf(15_000L, (runtimeMs * 0.05).toLong()).coerceAtMost(120_000L)
+        if (clean >= runtimeMs - nearEndMarginMs) return 0L
+        if (isPlayed && clean >= (runtimeMs * 0.90).toLong()) return 0L
+    } else if (isPlayed) {
+        return 0L
+    }
+    return clean
+}
+
+/**
+ * Computes a safe [0f..1f] progress bar fraction. Returns 0f whenever [durationMs] is unknown (<= 0)
+ * so the scrub bar never jumps to 100% (the end) while a movie is starting or restarting.
+ */
+fun computePlayerBarFraction(
+    positionMs: Long,
+    durationMs: Long,
+): Float = if (durationMs <= 0L) {
+    0f
+} else {
+    (positionMs.coerceAtLeast(0L).toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+}
+
 fun decidePlaybackRecovery(
     errorCode: Int,
     isOffline: Boolean,

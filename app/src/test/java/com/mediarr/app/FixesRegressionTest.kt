@@ -31,7 +31,9 @@ import com.mediarr.app.ui.jellyfin.deriveSegmentsFromChapters
 import com.mediarr.app.ui.jellyfin.mergeMediaSegments
 import com.mediarr.app.ui.jellyfin.resolveInitialBrightness
 import com.mediarr.app.ui.jellyfin.shouldShowEndingNextEpisodePrompt
+import com.mediarr.app.ui.jellyfin.computePlayerBarFraction
 import com.mediarr.app.ui.jellyfin.nextPlayerOrientation
+import com.mediarr.app.ui.jellyfin.sanitizeInitialResumePositionMs
 import com.mediarr.app.ui.jellyfin.shouldShowPlayerStatusBar
 import com.mediarr.app.ui.shouldUseNavigationRail
 import org.junit.Assert.assertEquals
@@ -431,5 +433,25 @@ class FixesRegressionTest {
         assertTrue(shouldShowHomeOfflineShelf(isTailscaleVpnActive = true, isJellyfinOffline = true, downloadedCount = 2))
         assertFalse(shouldShowHomeOfflineShelf(isTailscaleVpnActive = true, isJellyfinOffline = false, downloadedCount = 2))
         assertFalse(shouldShowHomeOfflineShelf(isTailscaleVpnActive = false, isJellyfinOffline = true, downloadedCount = 0))
+    }
+
+    @Test
+    fun restartingMovieNeverJumpsPlayerBarToEnd() {
+        // Unknown duration (0L) while loading/restarting must return 0f, never 1.0f (end of bar)
+        assertEquals(0f, computePlayerBarFraction(positionMs = 500L, durationMs = 0L), 0.0001f)
+        assertEquals(0f, computePlayerBarFraction(positionMs = 120_000L, durationMs = -1L), 0.0001f)
+        assertEquals(0.25f, computePlayerBarFraction(positionMs = 1_500_000L, durationMs = 6_000_000L), 0.0001f)
+
+        // Near-end / credits resume timestamps must reset cleanly to 0:00
+        val twoHourMovieMs = 7_200_000L
+        assertEquals(0L, sanitizeInitialResumePositionMs(rawResumeMs = 7_190_000L, runtimeMs = twoHourMovieMs))
+        assertEquals(0L, sanitizeInitialResumePositionMs(rawResumeMs = 7_090_000L, runtimeMs = twoHourMovieMs))
+        // Mid-movie resume is preserved
+        assertEquals(3_600_000L, sanitizeInitialResumePositionMs(rawResumeMs = 3_600_000L, runtimeMs = twoHourMovieMs))
+        // Played movie at 92% restarts cleanly from 0:00
+        assertEquals(
+            0L,
+            sanitizeInitialResumePositionMs(rawResumeMs = 6_650_000L, runtimeMs = twoHourMovieMs, isPlayed = true),
+        )
     }
 }

@@ -540,9 +540,11 @@ fun JellyfinPlayerScreen(
             val dur = exoPlayer.duration
             if (dur > 0L) durationUiMs = dur
             if (!isScrubbing) {
-                currentPositionUiMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val livePos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                currentPositionUiMs = if (durationUiMs > 0L) livePos.coerceAtMost(durationUiMs) else livePos
             }
-            bufferedUiMs = exoPlayer.bufferedPosition.coerceAtLeast(0L)
+            val liveBuf = exoPlayer.bufferedPosition.coerceAtLeast(0L)
+            bufferedUiMs = if (durationUiMs > 0L) liveBuf.coerceAtMost(durationUiMs) else liveBuf
             delay(350L)
         }
     }
@@ -565,8 +567,19 @@ fun JellyfinPlayerScreen(
         offlineAudioPrefApplied = false
         if (offlineEntry != null) {
             errorMessage = null
-            val startPos = resolveResumePositionMs(0L, lastKnownPositionMs, offlineEntry.lastPositionMs)
+            val offlineRuntimeMs = (offlineEntry.runTimeTicks ?: 0L) / 10_000L
+            if (offlineRuntimeMs > 0L && durationUiMs <= 0L) {
+                durationUiMs = offlineRuntimeMs
+            }
+            val sanitizedOfflineResume = sanitizeInitialResumePositionMs(
+                rawResumeMs = offlineEntry.lastPositionMs,
+                runtimeMs = offlineRuntimeMs,
+                isPlayed = offlineEntry.watchedOffline,
+            )
+            initialPositionMs = sanitizedOfflineResume
+            val startPos = resolveResumePositionMs(0L, lastKnownPositionMs, sanitizedOfflineResume)
             lastKnownPositionMs = startPos
+            currentPositionUiMs = startPos
             val itemBuilder = MediaItem.Builder().setUri(Uri.fromFile(File(offlineEntry.localVideoPath)))
             if (offlineSubtitles.isNotEmpty()) {
                 val subConfigs = offlineSubtitles.mapIndexed { idx, sub ->
@@ -606,10 +619,18 @@ fun JellyfinPlayerScreen(
             loadedItem = detail
             val resumeTicks = detail.userData?.playbackPositionTicks ?: 0L
             val runtimeMs = (detail.runTimeTicks ?: 0L) / 10_000L
+            if (runtimeMs > 0L && durationUiMs <= 0L) {
+                durationUiMs = runtimeMs
+            }
             val rawResumeMs = (resumeTicks / 10_000L).coerceAtLeast(0L)
-            initialPositionMs = if (runtimeMs > 5_000L && rawResumeMs >= runtimeMs - 2_000L) 0L else rawResumeMs
+            initialPositionMs = sanitizeInitialResumePositionMs(
+                rawResumeMs = rawResumeMs,
+                runtimeMs = runtimeMs,
+                isPlayed = detail.userData?.played == true,
+            )
             if (lastKnownPositionMs <= 0L) {
                 lastKnownPositionMs = initialPositionMs
+                currentPositionUiMs = initialPositionMs
             }
 
             // Resolve next episode if this is a TV episode
@@ -853,11 +874,20 @@ fun JellyfinPlayerScreen(
         errorMessage = null
         showSlowBanner = false
         activeCues = emptyList()
-        val currentPos = resolveResumePositionMs(
+        val rawCurrentPos = resolveResumePositionMs(
             livePositionMs = exoPlayer.currentPosition,
             lastKnownPositionMs = lastKnownPositionMs,
             initialPositionMs = initialPositionMs,
         )
+        val currentPos = if (durationUiMs > 10_000L && rawCurrentPos >= durationUiMs - 2_000L) {
+            0L
+        } else {
+            rawCurrentPos
+        }
+        if (currentPos == 0L) {
+            currentPositionUiMs = 0L
+            lastKnownPositionMs = 0L
+        }
         val effectiveBitrate = if (maxBitrate > 0) maxBitrate else DEFAULT_HLS_MAX_BITRATE
         val previousHlsSession = activeHlsSessionId
         val streamUrl = if (useTranscode) {
@@ -1367,6 +1397,8 @@ fun JellyfinPlayerScreen(
         exoPlayer.seekTo(target)
         currentPositionUiMs = target
         lastKnownPositionMs = target
+        initialPositionMs = 0L
+        isEnded = false
         if (controlsVisible) bumpControlsTimer()
     }
 
@@ -1738,6 +1770,12 @@ fun JellyfinPlayerScreen(
                                         } else {
                                             if (exoPlayer.playbackState == Player.STATE_ENDED) {
                                                 exoPlayer.seekTo(0L)
+                                                currentPositionUiMs = 0L
+                                                lastKnownPositionMs = 0L
+                                                initialPositionMs = 0L
+                                                isEnded = false
+                                                autoPlayCancelled = false
+                                                dismissedNextPrompt = false
                                             }
                                             exoPlayer.play()
                                         }
@@ -1801,11 +1839,10 @@ fun JellyfinPlayerScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val safeDuration = durationUiMs.coerceAtLeast(1L)
                         val displayPosMs = if (isScrubbing) scrubTargetMs else currentPositionUiMs
-                        val posFraction = (displayPosMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
-                        val bufFraction = (bufferedUiMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
-                        val remainingMs = (durationUiMs - displayPosMs).coerceAtLeast(0L)
+                        val posFraction = computePlayerBarFraction(displayPosMs, durationUiMs)
+                        val bufFraction = computePlayerBarFraction(bufferedUiMs, durationUiMs)
+                        val remainingMs = if (durationUiMs > 0L) (durationUiMs - displayPosMs).coerceAtLeast(0L) else 0L
 
                         // Time labels row
                         Row(
@@ -1841,16 +1878,22 @@ fun JellyfinPlayerScreen(
                         Slider(
                             state = scrubSliderState,
                             onValueChange = { frac ->
-                                scrubSliderState.value = frac
-                                isScrubbing = true
-                                scrubTargetMs = (frac * safeDuration).toLong()
-                                bumpControlsTimer()
+                                if (durationUiMs > 0L) {
+                                    scrubSliderState.value = frac
+                                    isScrubbing = true
+                                    scrubTargetMs = (frac * durationUiMs).toLong().coerceIn(0L, durationUiMs)
+                                    bumpControlsTimer()
+                                }
                             },
                             onValueChangeFinished = {
-                                val target = scrubTargetMs.coerceIn(0L, safeDuration)
-                                exoPlayer.seekTo(target)
-                                currentPositionUiMs = target
-                                lastKnownPositionMs = target
+                                if (durationUiMs > 0L) {
+                                    val target = scrubTargetMs.coerceIn(0L, durationUiMs)
+                                    exoPlayer.seekTo(target)
+                                    currentPositionUiMs = target
+                                    lastKnownPositionMs = target
+                                    initialPositionMs = 0L
+                                    isEnded = false
+                                }
                                 isScrubbing = false
                                 bumpControlsTimer()
                             },

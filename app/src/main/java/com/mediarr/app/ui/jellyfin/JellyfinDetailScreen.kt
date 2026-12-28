@@ -484,7 +484,14 @@ fun JellyfinDetailScreen(
 
                 if (media.isPlayable) {
                     item {
-                        val resumeTicks = media.userData?.playbackPositionTicks ?: 0L
+                        val rawResumeMs = (media.userData?.playbackPositionTicks ?: 0L) / 10_000L
+                        val runtimeMs = (media.runTimeTicks ?: 0L) / 10_000L
+                        val sanitizedResumeMs = sanitizeInitialResumePositionMs(
+                            rawResumeMs = rawResumeMs,
+                            runtimeMs = runtimeMs,
+                            isPlayed = media.userData?.played == true,
+                        )
+                        val resumeTicks = sanitizedResumeMs * 10_000L
                         val playLabel = if (resumeTicks > 300_000_000L) {
                             stringResource(R.string.jellyfin_resume, formatTicksDuration(resumeTicks))
                         } else {
