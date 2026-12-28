@@ -1056,7 +1056,6 @@ private fun SimilarPosterCard(
     Column(
         modifier = Modifier
             .width(112.dp)
-            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -1110,7 +1109,6 @@ private fun CastMemberCard(
     Column(
         modifier = Modifier
             .width(78.dp)
-            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),

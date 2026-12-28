@@ -42,6 +42,7 @@ import com.mediarr.app.ui.jellyfin.mergeMediaSegments
 import com.mediarr.app.ui.jellyfin.resolveInitialBrightness
 import com.mediarr.app.ui.jellyfin.shouldShowEndingNextEpisodePrompt
 import com.mediarr.app.ui.jellyfin.computePlayerBarFraction
+import com.mediarr.app.ui.jellyfin.localizedLibraryLabelRes
 import com.mediarr.app.ui.jellyfin.nextPlayerOrientation
 import com.mediarr.app.ui.jellyfin.sanitizeInitialResumePositionMs
 import com.mediarr.app.ui.jellyfin.shouldShowPlayerStatusBar
@@ -506,5 +507,11 @@ class FixesRegressionTest {
         )
         assertEquals(listOf("Beta", "Zeta"), sortLingarrMovies(lingarr, ArrSortOption.TITLE_ASC).map { it.title })
         assertEquals(listOf("Beta", "Zeta"), sortLingarrMovies(lingarr, ArrSortOption.RECENT_ADDED).map { it.title })
+
+        // Standard Jellyfin library names normalize to app language while custom library names stay intact
+        assertEquals(R.string.seerr_movies, localizedLibraryLabelRes("Filmes", "movies"))
+        assertEquals(R.string.seerr_tv, localizedLibraryLabelRes("Séries", "tvshows"))
+        assertEquals(R.string.jellyfin_live_tv, localizedLibraryLabelRes("Live TV", "livetv"))
+        assertNull(localizedLibraryLabelRes("Anime", "tvshows"))
     }
 }

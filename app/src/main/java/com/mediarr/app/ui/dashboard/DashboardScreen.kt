@@ -585,8 +585,6 @@ fun DashboardScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             SectionHeader(
                                 title = stringResource(R.string.dashboard_continue_watching),
-                                actionLabel = stringResource(R.string.dashboard_open_jellyfin),
-                                onAction = { onNavigateToService(ServiceType.JELLYFIN) },
                             )
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(resumeItems, key = { it.id }) { item ->
@@ -615,8 +613,6 @@ fun DashboardScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             SectionHeader(
                                 title = stringResource(R.string.jellyfin_next_up),
-                                actionLabel = stringResource(R.string.dashboard_open_jellyfin),
-                                onAction = { onNavigateToService(ServiceType.JELLYFIN) },
                             )
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(nextUpItems, key = { "dash_nextup_${it.id}" }) { item ->
@@ -702,8 +698,6 @@ fun DashboardScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             SectionHeader(
                                 title = stringResource(R.string.dashboard_airing_week),
-                                actionLabel = ServiceType.SONARR.displayName,
-                                onAction = { onNavigateToService(ServiceType.SONARR) },
                             )
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 items(upcomingEpisodes, key = { "cal_${it.id}" }) { ep ->
@@ -720,8 +714,6 @@ fun DashboardScreen(
                 item {
                     SectionHeader(
                         title = stringResource(R.string.dashboard_server_stack),
-                        actionLabel = stringResource(R.string.action_configure),
-                        onAction = onOpenSettings,
                     )
                 }
 

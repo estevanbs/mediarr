@@ -224,6 +224,21 @@ class RadarrApiClient(
         return clientProvider().executeApiCall(request) { _, _ -> Unit }
     }
 
+    suspend fun deleteMovie(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        movieId: Int,
+        deleteFiles: Boolean = false,
+        addImportExclusion: Boolean = false,
+    ): ApiResult<Unit> {
+        val request = Request.Builder()
+            .url("$baseUrl/api/v3/movie/$movieId?deleteFiles=$deleteFiles&addImportExclusion=$addImportExclusion")
+            .withApiKey(config)
+            .delete()
+            .build()
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
+    }
+
     suspend fun deleteQueueItem(
         baseUrl: String,
         config: ServiceEndpointConfig,

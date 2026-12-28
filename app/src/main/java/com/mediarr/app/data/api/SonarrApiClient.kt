@@ -243,6 +243,21 @@ class SonarrApiClient(
         return clientProvider().executeApiCall(request) { _, _ -> Unit }
     }
 
+    suspend fun deleteSeries(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+        seriesId: Int,
+        deleteFiles: Boolean = false,
+        addImportListExclusion: Boolean = false,
+    ): ApiResult<Unit> {
+        val request = Request.Builder()
+            .url("$baseUrl/api/v3/series/$seriesId?deleteFiles=$deleteFiles&addImportListExclusion=$addImportListExclusion")
+            .withApiKey(config)
+            .delete()
+            .build()
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
+    }
+
     suspend fun deleteQueueItem(
         baseUrl: String,
         config: ServiceEndpointConfig,

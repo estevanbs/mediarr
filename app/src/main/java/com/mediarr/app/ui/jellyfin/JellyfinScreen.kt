@@ -122,6 +122,33 @@ private const val OFFLINE_TAB_ID = "__offline__"
 private const val FAVORITES_TAB_ID = "__favorites__"
 private const val COLLECTIONS_TAB_ID = "__collections__"
 
+internal fun localizedLibraryLabelRes(
+    name: String,
+    collectionType: String?,
+): Int? {
+    val trimmed = name.trim().lowercase(Locale.ROOT)
+    val ct = collectionType?.trim()?.lowercase(Locale.ROOT)
+    return when {
+        trimmed in setOf("movies", "filmes", "películas", "peliculas") &&
+            (ct == null || ct == "movies") -> R.string.seerr_movies
+        trimmed in setOf("shows", "tv shows", "series", "séries", "tv", "programas de tv") &&
+            (ct == null || ct == "tvshows") -> R.string.seerr_tv
+        trimmed in setOf("live tv", "tv ao vivo", "tv en vivo") &&
+            (ct == null || ct == "livetv") -> R.string.jellyfin_live_tv
+        trimmed in setOf("collections", "coleções", "colecoes", "colecciones") &&
+            (ct == null || ct == "boxsets") -> R.string.jellyfin_collections_tab
+        trimmed in setOf("music", "música", "musica", "músicas", "musicas") &&
+            (ct == null || ct == "music") -> R.string.jellyfin_music
+        else -> null
+    }
+}
+
+@Composable
+private fun JellyfinItem.localizedLibraryLabel(): String {
+    val resId = localizedLibraryLabelRes(name, collectionType)
+    return if (resId != null) stringResource(resId) else name
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JellyfinScreen(
@@ -578,7 +605,7 @@ fun JellyfinScreen(
                     }
                     items(libraries, key = { it.id }) { lib ->
                         TonalFilterPill(
-                            label = lib.name,
+                            label = lib.localizedLibraryLabel(),
                             selected = selectedLibraryId == lib.id,
                             onClick = {
                                 if (selectedLibraryId != lib.id) {
@@ -795,7 +822,8 @@ fun JellyfinScreen(
                                     activeQuery.isNotBlank() -> stringResource(R.string.jellyfin_search_results)
                                     currentLibId == FAVORITES_TAB_ID -> stringResource(R.string.jellyfin_favorites_tab)
                                     currentLibId == COLLECTIONS_TAB_ID -> stringResource(R.string.jellyfin_collections_tab)
-                                    currentLibId != null -> libraries.firstOrNull { it.id == currentLibId }?.name ?: "Library"
+                                    currentLibId != null -> libraries.firstOrNull { it.id == currentLibId }?.localizedLibraryLabel()
+                                        ?: stringResource(R.string.nav_watch)
                                     else -> stringResource(R.string.jellyfin_recently_added)
                                 }
                                 SectionHeader(title = sectionTitle)

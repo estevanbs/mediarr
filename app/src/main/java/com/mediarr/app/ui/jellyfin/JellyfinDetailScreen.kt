@@ -1259,7 +1259,6 @@ fun JellyfinDetailScreen(
                                     Column(
                                         modifier = Modifier
                                             .width(112.dp)
-                                            .clip(RoundedCornerShape(14.dp))
                                             .clickable { onOpenItem(sim.id) },
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {

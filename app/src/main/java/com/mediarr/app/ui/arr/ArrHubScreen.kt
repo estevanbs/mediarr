@@ -361,6 +361,7 @@ private fun SonarrPanel(
     var isLoadingReleases by remember { mutableStateOf(false) }
     var deleteQueueTarget by remember { mutableStateOf<ArrQueueItem?>(null) }
     var inspectedQueueItem by remember { mutableStateOf<ArrQueueItem?>(null) }
+    var deleteSeriesTarget by remember { mutableStateOf<SonarrSeries?>(null) }
 
     fun load() {
         val hasCached = when (subTab) {
@@ -544,6 +545,13 @@ private fun SonarrPanel(
                             }
                         }) {
                             Icon(Icons.Rounded.Search, contentDescription = "Search missing episodes", tint = SecondaryCyan)
+                        }
+                        IconButton(onClick = { deleteSeriesTarget = series }) {
+                            Icon(
+                                Icons.Rounded.Delete,
+                                contentDescription = stringResource(R.string.action_delete),
+                                tint = TextSecondary,
+                            )
                         }
                     }
                 }
@@ -771,6 +779,33 @@ private fun SonarrPanel(
                 }
             },
             onDismiss = { selectedSeries = null },
+            onDelete = {
+                selectedSeries = null
+                deleteSeriesTarget = series
+            },
+        )
+    }
+
+    deleteSeriesTarget?.let { target ->
+        val deletedMsg = stringResource(R.string.arr_deleted_from, target.title, "Sonarr")
+        ArrMediaDeleteDialog(
+            title = target.title,
+            serviceName = "Sonarr",
+            onConfirm = { deleteFiles, addExclusion ->
+                deleteSeriesTarget = null
+                scope.launch {
+                    val r = container.sonarrApi.deleteSeries(baseUrl, svcConfig, target.id, deleteFiles, addExclusion)
+                    if (r is ApiResult.Success) {
+                        seriesList = seriesList.filterNot { it.id == target.id }
+                        cache.sonarrSeries = seriesList
+                        cache.persistAsync()
+                        snackbarHostState.showSnackbar(deletedMsg)
+                    } else {
+                        snackbarHostState.showSnackbar((r as ApiResult.Error).message)
+                    }
+                }
+            },
+            onDismiss = { deleteSeriesTarget = null },
         )
     }
 
@@ -847,6 +882,7 @@ private fun RadarrPanel(
     var deleteQueueTarget by remember { mutableStateOf<ArrQueueItem?>(null) }
     var inspectedQueueItem by remember { mutableStateOf<ArrQueueItem?>(null) }
     var sortOption by remember { mutableStateOf(ArrSortOption.TITLE_ASC) }
+    var deleteMovieTarget by remember { mutableStateOf<RadarrMovie?>(null) }
 
     fun load() {
         val hasCached = if (subTab == 2) cache.radarrQueue != null else cache.radarrMovies != null
@@ -1019,6 +1055,13 @@ private fun RadarrPanel(
                         }) {
                             Icon(Icons.Rounded.Search, contentDescription = "Search movie", tint = WarningAmber)
                         }
+                        IconButton(onClick = { deleteMovieTarget = movie }) {
+                            Icon(
+                                Icons.Rounded.Delete,
+                                contentDescription = stringResource(R.string.action_delete),
+                                tint = TextSecondary,
+                            )
+                        }
                     }
                 }
             }
@@ -1171,6 +1214,33 @@ private fun RadarrPanel(
                 }
             },
             onDismiss = { selectedMovie = null },
+            onDelete = {
+                selectedMovie = null
+                deleteMovieTarget = movie
+            },
+        )
+    }
+
+    deleteMovieTarget?.let { target ->
+        val deletedMsg = stringResource(R.string.arr_deleted_from, target.title, "Radarr")
+        ArrMediaDeleteDialog(
+            title = target.title,
+            serviceName = "Radarr",
+            onConfirm = { deleteFiles, addExclusion ->
+                deleteMovieTarget = null
+                scope.launch {
+                    val r = container.radarrApi.deleteMovie(baseUrl, svcConfig, target.id, deleteFiles, addExclusion)
+                    if (r is ApiResult.Success) {
+                        movies = movies.filterNot { it.id == target.id }
+                        cache.radarrMovies = movies
+                        cache.persistAsync()
+                        snackbarHostState.showSnackbar(deletedMsg)
+                    } else {
+                        snackbarHostState.showSnackbar((r as ApiResult.Error).message)
+                    }
+                }
+            },
+            onDismiss = { deleteMovieTarget = null },
         )
     }
 

@@ -118,7 +118,7 @@
     <string name="remote_title">Jellyfin Remote</string>
     <string name="remote_target_device">Target Device</string>
     <string name="remote_no_devices_title">No Controllable Devices Found</string>
-    <string name="remote_no_devices_desc">Open Jellyfin on your TV, PC browser, or Android TV logged into this server and tap Refresh.</string>
+    <string name="remote_no_devices_desc">Open Jellyfin on your TV, PC browser, or Android TV logged into this server and tap Scan Devices.</string>
     <string name="remote_scan_devices">Scan Devices</string>
     <string name="remote_now_playing">NOW PLAYING</string>
     <string name="remote_paused">PAUSED</string>
@@ -353,6 +353,8 @@
     <string name="jellyfin_next_up">Next Up</string>
     <string name="jellyfin_favorites_tab">Favorites</string>
     <string name="jellyfin_collections_tab">Collections</string>
+    <string name="jellyfin_live_tv">Live TV</string>
+    <string name="jellyfin_music">Music</string>
     <string name="jellyfin_add_favorite">Add to favorites</string>
     <string name="jellyfin_remove_favorite">Remove from favorites</string>
     <string name="jellyfin_favorited_msg">Added to Favorites</string>
@@ -489,5 +491,11 @@
     <string name="arr_sort_recent_added">Recently added</string>
     <string name="arr_sort_priority">Priority</string>
     <string name="arr_sort_seeders">Most seeders</string>
+    <string name="arr_delete_title">Delete from %1$s?</string>
+    <string name="arr_delete_confirm">Remove \"%1$s\" from your library?</string>
+    <string name="arr_delete_files_disk">Also delete files from disk</string>
+    <string name="arr_delete_add_exclusion">Prevent re-adding from import lists</string>
+    <string name="arr_deleted_from">Removed %1$s from %2$s</string>
+    <string name="action_delete">Delete</string>
     <string name="tailscale_offline_videos_button">Offline Videos</string>
 </resources>
