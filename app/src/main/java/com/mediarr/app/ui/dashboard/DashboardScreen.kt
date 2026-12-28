@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsRemote
@@ -49,6 +50,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,13 +81,17 @@ import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.core.model.SonarrCalendarEpisode
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.AppUpdateInfo
+import com.mediarr.app.data.api.formatBytes
 import com.mediarr.app.data.api.formatSpeed
+import com.mediarr.app.data.offline.OfflineDownloadStatus
+import com.mediarr.app.data.offline.OfflineMediaEntry
 import com.mediarr.app.ui.adaptiveStackColumns
 import com.mediarr.app.ui.components.CinematicCard
 import com.mediarr.app.ui.components.CinematicProgressBar
 import com.mediarr.app.ui.components.CinematicSearchField
 import com.mediarr.app.ui.components.CompactTailscaleChip
 import com.mediarr.app.ui.components.GlassIconButton
+import com.mediarr.app.ui.components.GlassMetaChip
 import com.mediarr.app.ui.components.MediarrAsyncImage
 import com.mediarr.app.ui.components.SectionHeader
 import com.mediarr.app.ui.components.StatusBadge
@@ -107,6 +113,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -120,6 +127,7 @@ fun DashboardScreen(
     onOpenJellyfinDetail: (itemId: String) -> Unit,
     onOpenJellyseerrDetail: (mediaType: String, mediaId: Int) -> Unit,
     onOpenRemote: () -> Unit,
+    onOpenOfflineDownloads: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -129,6 +137,12 @@ fun DashboardScreen(
     val scope = rememberCoroutineScope()
 
     val cache = container.uiCache
+    val offlineMap by container.offlineDownloads.downloads.collectAsState()
+    val downloadedOfflineEntries = remember(offlineMap) {
+        offlineMap.values
+            .filter { it.status == OfflineDownloadStatus.COMPLETED }
+            .sortedByDescending { it.downloadedAtMs }
+    }
     var tailscaleStatus by remember {
         mutableStateOf(cache.tailscaleStatus ?: container.tailscaleMonitor.checkStatus())
     }
@@ -393,13 +407,51 @@ fun DashboardScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
+                val jellyfinOffline = healthMap[ServiceType.JELLYFIN]?.status == ServiceStatus.UNREACHABLE
+                val showOfflineShelf = shouldShowHomeOfflineShelf(
+                    isTailscaleVpnActive = tailscaleStatus.isVpnActive,
+                    isJellyfinOffline = jellyfinOffline,
+                    downloadedCount = downloadedOfflineEntries.size,
+                )
                 if (!tailscaleStatus.isVpnActive) {
                     item {
                         TailscaleBanner(
                             status = tailscaleStatus,
                             tailscaleHost = config.tailscaleHost,
                             onOpenTailscale = openTailscaleApp,
+                            onOpenOfflineDownloads = if (config.isServiceEnabled(ServiceType.JELLYFIN)) {
+                                onOpenOfflineDownloads
+                            } else {
+                                null
+                            },
                         )
+                    }
+                }
+                if (showOfflineShelf) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionHeader(
+                                title = stringResource(R.string.tailscale_offline_videos_button),
+                                actionLabel = stringResource(R.string.offline_tab_label, downloadedOfflineEntries.size),
+                                onAction = onOpenOfflineDownloads,
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(downloadedOfflineEntries, key = { "dash_offline_${it.itemId}" }) { entry ->
+                                    DashboardOfflineCard(
+                                        entry = entry,
+                                        onOpenDetails = { onOpenJellyfinDetail(entry.itemId) },
+                                        onPlay = {
+                                            val playTitle = if (entry.subtitle.isNotBlank()) {
+                                                "${entry.title} • ${entry.subtitle}"
+                                            } else {
+                                                entry.title
+                                            }
+                                            onPlayJellyfinItem(entry.itemId, playTitle)
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -911,6 +963,103 @@ private fun ServiceDashboardCard(
                         color = TextSecondary,
                     )
                 }
+            }
+        }
+    }
+}
+
+internal fun shouldShowHomeOfflineShelf(
+    isTailscaleVpnActive: Boolean,
+    isJellyfinOffline: Boolean,
+    downloadedCount: Int,
+): Boolean = downloadedCount > 0 && (!isTailscaleVpnActive || isJellyfinOffline)
+
+@Composable
+private fun DashboardOfflineCard(
+    entry: OfflineMediaEntry,
+    onOpenDetails: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val posterFile = remember(entry.localPosterPath) {
+        entry.localPosterPath?.let { File(it) }?.takeIf { it.exists() }
+    }
+    Box(
+        modifier = Modifier
+            .width(228.dp)
+            .height(134.dp)
+            .clip(shape)
+            .background(SurfaceElevated)
+            .border(1.dp, SuccessGreen.copy(alpha = 0.35f), shape)
+            .clickable(onClick = onOpenDetails),
+    ) {
+        MediarrAsyncImage(
+            model = posterFile,
+            contentDescription = entry.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Black.copy(alpha = 0.10f),
+                            0.45f to Color.Black.copy(alpha = 0.32f),
+                            1.0f to Color(0xEC090D16),
+                        ),
+                    ),
+                ),
+        )
+        GlassMetaChip(
+            text = formatBytes(entry.totalBytes),
+            icon = Icons.Rounded.OfflinePin,
+            tint = SuccessGreen,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(GlassDark)
+                .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                .clickable(onClick = onPlay),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(R.string.jellyfin_play_now),
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (entry.subtitle.isNotBlank()) {
+                Text(
+                    text = entry.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.80f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

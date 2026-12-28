@@ -11,10 +11,14 @@ import com.mediarr.app.core.model.RadarrMovie
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.SonarrSeries
 import com.mediarr.app.data.api.ApiJson
+import com.mediarr.app.data.offline.OfflineDownloadStatus
+import com.mediarr.app.data.offline.OfflineMediaEntry
+import com.mediarr.app.data.offline.buildOfflineNotificationContent
 import com.mediarr.app.ui.UiStateCache
 import com.mediarr.app.ui.adaptiveCardColumns
 import com.mediarr.app.ui.adaptivePosterColumns
 import com.mediarr.app.ui.adaptiveStackColumns
+import com.mediarr.app.ui.dashboard.shouldShowHomeOfflineShelf
 import com.mediarr.app.ui.jellyfin.PLAYER_BUTTON_FORWARD_MS
 import com.mediarr.app.ui.jellyfin.PLAYER_BUTTON_REWIND_MS
 import com.mediarr.app.ui.jellyfin.PLAYER_DOUBLE_TAP_SEEK_MS
@@ -343,5 +347,79 @@ class FixesRegressionTest {
         assertEquals(6, adaptivePosterColumns(screenWidthDp = 960, isLandscape = true))
         assertEquals(3, adaptiveCardColumns(screenWidthDp = 960, isLandscape = true))
         assertEquals(4, adaptiveStackColumns(screenWidthDp = 960, isLandscape = true))
+    }
+
+    @Test
+    fun offlineDownloadNotificationIncludesEpisodeInfoAndBuildsOfflineDetailItem() {
+        val ep10 = OfflineMediaEntry(
+            itemId = "aot10",
+            title = "Attack on Titan",
+            subtitle = "S1E10 • Response: The Struggle for Trost (6)",
+            mediaType = "Episode",
+            seriesName = "Attack on Titan",
+            seriesId = "aot-series",
+            seasonNumber = 1,
+            episodeNumber = 10,
+            runTimeTicks = 14_400_000_000L,
+            overview = "Eren wakes inside a half-formed Titan shell surrounded by Garrison soldiers.",
+            communityRating = 8.5,
+            genres = listOf("Anime", "Action"),
+            container = "mkv",
+            videoCodec = "hevc",
+            videoHeight = 1080,
+            audioLanguages = listOf("jpn", "eng"),
+            localVideoPath = "/tmp/nonexistent_aot10.mkv",
+            totalBytes = 341_742_000L,
+            downloadedBytes = 178_268_000L,
+            lastPositionMs = 180_000L,
+            status = OfflineDownloadStatus.DOWNLOADING,
+        )
+
+        val single = buildOfflineNotificationContent(
+            active = listOf(ep10),
+            fallbackTitle = "Mediarr",
+            fallbackContent = "Download",
+            downloadingPctLabel = { "Downloading $it%…" },
+        )
+        assertEquals("Attack on Titan • S1E10", single.title)
+        assertTrue(single.content.contains("Response: The Struggle for Trost (6)"))
+        assertTrue(single.content.contains("52%"))
+        assertEquals("52%", single.subText)
+        assertFalse(single.indeterminate)
+
+        val ep11 = ep10.copy(
+            itemId = "aot11",
+            subtitle = "S1E11 • Idol: The Struggle for Trost (7)",
+            episodeNumber = 11,
+            downloadedBytes = 34_174_200L,
+        )
+        val batch = buildOfflineNotificationContent(
+            active = listOf(ep10, ep11),
+            fallbackTitle = "Mediarr",
+            fallbackContent = "Download",
+            downloadingPctLabel = { "Downloading $it%…" },
+        )
+        assertEquals("Attack on Titan • S1E10 (+1)", batch.title)
+        assertTrue(batch.expandedText?.contains("S1E11") == true)
+
+        // Offline detail reconstruction must work with zero server access
+        val detail = ep10.toOfflineJellyfinItem()
+        assertEquals("Response: The Struggle for Trost (6)", detail.name)
+        assertEquals("Attack on Titan", detail.seriesName)
+        assertEquals("aot-series", detail.seriesId)
+        assertEquals(1, detail.parentIndexNumber)
+        assertEquals(10, detail.indexNumber)
+        assertEquals("Episode", detail.type)
+        assertEquals(8.5, detail.communityRating ?: 0.0, 0.001)
+        assertEquals(1_800_000_000L, detail.userData?.playbackPositionTicks)
+        assertTrue(detail.mediaBadges().contains("1080p"))
+        assertTrue(detail.mediaBadges().contains("HEVC"))
+        assertEquals(341_742_000L, detail.primaryFileSizeBytes)
+
+        // Home offline shelf shows whenever offline OR not connected to Tailscale (and >= 1 download)
+        assertTrue(shouldShowHomeOfflineShelf(isTailscaleVpnActive = false, isJellyfinOffline = false, downloadedCount = 1))
+        assertTrue(shouldShowHomeOfflineShelf(isTailscaleVpnActive = true, isJellyfinOffline = true, downloadedCount = 2))
+        assertFalse(shouldShowHomeOfflineShelf(isTailscaleVpnActive = true, isJellyfinOffline = false, downloadedCount = 2))
+        assertFalse(shouldShowHomeOfflineShelf(isTailscaleVpnActive = false, isJellyfinOffline = true, downloadedCount = 0))
     }
 }

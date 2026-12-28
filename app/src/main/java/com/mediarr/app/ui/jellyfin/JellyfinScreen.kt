@@ -124,6 +124,8 @@ private const val COLLECTIONS_TAB_ID = "__collections__"
 fun JellyfinScreen(
     container: AppContainer,
     config: ServerConfig,
+    openOfflineNonce: Int = 0,
+    onConsumeOpenOffline: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenWebUi: () -> Unit,
     onOpenRemote: () -> Unit,
@@ -145,6 +147,12 @@ fun JellyfinScreen(
     }
     var libraries by remember { mutableStateOf(cache.jellyfinLibraries) }
     var selectedLibraryId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(openOfflineNonce) {
+        if (openOfflineNonce > 0) {
+            selectedLibraryId = OFFLINE_TAB_ID
+            onConsumeOpenOffline()
+        }
+    }
     var resumeItems by remember { mutableStateOf(cache.jellyfinResumeItems) }
     var nextUpItems by remember { mutableStateOf(cache.jellyfinNextUpItems) }
     var showClearOfflineDialog by remember { mutableStateOf(false) }

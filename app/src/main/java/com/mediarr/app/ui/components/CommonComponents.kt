@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -185,9 +186,12 @@ fun TailscaleBanner(
     tailscaleHost: String,
     onOpenTailscale: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onOpenOfflineDownloads: (() -> Unit)? = null,
 ) {
     val tint = if (status.isVpnActive) SuccessGreen else WarningAmber
     val shape = RoundedCornerShape(18.dp)
+    val showConnect = !status.isVpnActive && status.isTailscaleAppInstalled && onOpenTailscale != null
+    val showDownloads = !status.isVpnActive && onOpenOfflineDownloads != null
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -200,69 +204,125 @@ fun TailscaleBanner(
             )
             .border(1.dp, tint.copy(alpha = 0.30f), shape),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(tint.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = if (status.isVpnActive) Icons.Rounded.VpnLock else Icons.Rounded.VpnKey,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                val statusTitle = when {
-                    status.isTailscaleIpDetected && status.tailscaleIp != null ->
-                        stringResource(R.string.tailscale_connected, status.tailscaleIp)
-                    status.isVpnActive -> stringResource(R.string.tailscale_vpn_active)
-                    else -> stringResource(R.string.tailscale_not_detected)
-                }
-                Text(
-                    text = statusTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = if (tailscaleHost.isNotBlank()) {
-                        stringResource(R.string.tailscale_server_label, tailscaleHost)
-                    } else {
-                        stringResource(R.string.tailscale_no_host)
-                    },
-                    style = MaterialTheme.typography.bodySmall.tabularNums(),
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (!status.isVpnActive && status.isTailscaleAppInstalled && onOpenTailscale != null) {
-                Button(
-                    onClick = onOpenTailscale,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    modifier = Modifier.height(34.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = tint.copy(alpha = 0.20f),
-                        contentColor = tint,
-                    ),
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(tint.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = stringResource(R.string.tailscale_connect_button),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        softWrap = false,
+                    Icon(
+                        imageVector = if (status.isVpnActive) Icons.Rounded.VpnLock else Icons.Rounded.VpnKey,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp),
                     )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    val statusTitle = when {
+                        status.isTailscaleIpDetected && status.tailscaleIp != null ->
+                            stringResource(R.string.tailscale_connected, status.tailscaleIp)
+                        status.isVpnActive -> stringResource(R.string.tailscale_vpn_active)
+                        else -> stringResource(R.string.tailscale_not_detected)
+                    }
+                    Text(
+                        text = statusTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (tailscaleHost.isNotBlank()) {
+                            stringResource(R.string.tailscale_server_label, tailscaleHost)
+                        } else {
+                            stringResource(R.string.tailscale_no_host)
+                        },
+                        style = MaterialTheme.typography.bodySmall.tabularNums(),
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (showConnect && !showDownloads) {
+                    Button(
+                        onClick = onOpenTailscale,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = tint.copy(alpha = 0.20f),
+                            contentColor = tint,
+                        ),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.tailscale_connect_button),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+            if (showDownloads) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (showConnect) {
+                        Button(
+                            onClick = onOpenTailscale,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = tint.copy(alpha = 0.20f),
+                                contentColor = tint,
+                            ),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.tailscale_connect_button),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = onOpenOfflineDownloads,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SuccessGreen.copy(alpha = 0.18f),
+                            contentColor = SuccessGreen,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.OfflinePin,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = stringResource(R.string.tailscale_offline_videos_button),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         }
@@ -400,18 +460,23 @@ fun SectionHeader(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
         if (actionLabel != null && onAction != null) {
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelLarge,
                 color = PrimaryVioletSoft,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onAction)

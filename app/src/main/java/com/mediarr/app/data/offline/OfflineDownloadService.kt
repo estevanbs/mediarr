@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.mediarr.app.MainActivity
 import com.mediarr.app.MediarrApplication
 import com.mediarr.app.R
+import com.mediarr.app.data.api.formatBytes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,6 +23,119 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+
+internal data class OfflineNotificationContent(
+    val title: String,
+    val content: String,
+    val expandedText: String?,
+    val subText: String?,
+    val progressPct: Int,
+    val indeterminate: Boolean,
+)
+
+internal fun buildOfflineNotificationContent(
+    active: List<OfflineMediaEntry>,
+    fallbackTitle: String,
+    fallbackContent: String,
+    downloadingPctLabel: (Int) -> String,
+): OfflineNotificationContent {
+    if (active.isEmpty()) {
+        return OfflineNotificationContent(
+            title = fallbackTitle,
+            content = fallbackContent,
+            expandedText = null,
+            subText = null,
+            progressPct = 0,
+            indeterminate = true,
+        )
+    }
+
+    val primary = active.first()
+    val avgProgress = (active.map { it.progress }.average() * 100.0).toInt().coerceIn(0, 100)
+    val primaryPct = (primary.progress * 100f).toInt().coerceIn(0, 100)
+    val indeterminate = active.all { it.totalBytes <= 0L }
+
+    val epCode = if (primary.seasonNumber != null && primary.episodeNumber != null) {
+        "S${primary.seasonNumber}E${primary.episodeNumber}"
+    } else {
+        null
+    }
+    val epName = primary.subtitle
+        .takeIf { it.contains(" • ") }
+        ?.substringAfter(" • ")
+        ?.trim()
+        .orEmpty()
+
+    val baseTitle = when {
+        epCode != null -> "${primary.title} • $epCode"
+        primary.productionYear != null -> "${primary.title} (${primary.productionYear})"
+        else -> primary.title
+    }
+    val title = if (active.size == 1) baseTitle else "$baseTitle (+${active.size - 1})"
+
+    val bytesPart = if (primary.totalBytes > 0L) {
+        "${formatBytes(primary.downloadedBytes)} / ${formatBytes(primary.totalBytes)}"
+    } else {
+        null
+    }
+    val content = buildString {
+        if (epName.isNotEmpty()) {
+            append(epName)
+            append(" • ")
+            append("$primaryPct%")
+            if (bytesPart != null) {
+                append(" ($bytesPart)")
+            }
+        } else if (bytesPart != null) {
+            append(downloadingPctLabel(avgProgress))
+            append(" • ")
+            append(bytesPart)
+        } else {
+            append(downloadingPctLabel(avgProgress))
+        }
+    }
+
+    val expandedText = if (active.size > 1) {
+        buildString {
+            active.take(4).forEachIndexed { idx, entry ->
+                if (idx > 0) append('\n')
+                val code = if (entry.seasonNumber != null && entry.episodeNumber != null) {
+                    " S${entry.seasonNumber}E${entry.episodeNumber}"
+                } else {
+                    ""
+                }
+                val name = entry.subtitle.takeIf { it.contains(" • ") }?.substringAfter(" • ")?.trim().orEmpty()
+                val pct = (entry.progress * 100f).toInt().coerceIn(0, 100)
+                val sizeStr = if (entry.totalBytes > 0L) {
+                    " (${formatBytes(entry.downloadedBytes)} / ${formatBytes(entry.totalBytes)})"
+                } else {
+                    ""
+                }
+                append("${entry.title}$code")
+                if (name.isNotEmpty()) append(" • $name")
+                append(" — $pct%$sizeStr")
+            }
+            if (active.size > 4) {
+                append("\n+${active.size - 4} more")
+            }
+        }
+    } else if (epName.isNotEmpty()) {
+        content
+    } else {
+        null
+    }
+
+    val subText = if (!indeterminate) "$avgProgress%" else null
+
+    return OfflineNotificationContent(
+        title = title,
+        content = content,
+        expandedText = expandedText,
+        subText = subText,
+        progressPct = avgProgress,
+        indeterminate = indeterminate,
+    )
+}
 
 class OfflineDownloadService : Service() {
 
@@ -36,12 +150,21 @@ class OfflineDownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = buildNotification(
-            title = getString(R.string.app_name),
-            content = getString(R.string.offline_download_button),
-            progressPct = 0,
-            indeterminate = true,
+        val currentActive = (application as? MediarrApplication)
+            ?.container
+            ?.offlineDownloads
+            ?.downloads
+            ?.value
+            ?.values
+            ?.filter { it.status == OfflineDownloadStatus.DOWNLOADING }
+            .orEmpty()
+        val initialContent = buildOfflineNotificationContent(
+            active = currentActive,
+            fallbackTitle = getString(R.string.app_name),
+            fallbackContent = getString(R.string.offline_download_button),
+            downloadingPctLabel = { pct -> getString(R.string.offline_downloading_pct, pct) },
         )
+        val notification = buildNotification(initialContent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -60,54 +183,54 @@ class OfflineDownloadService : Service() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         monitorJob = serviceScope.launch {
             app.container.offlineDownloads.downloads.collectLatest { map ->
-                val active = map.values.filter { it.status == OfflineDownloadStatus.DOWNLOADING }
+                val active = map.values
+                    .filter { it.status == OfflineDownloadStatus.DOWNLOADING }
+                    .sortedBy { it.downloadedAtMs }
                 if (active.isEmpty()) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@collectLatest
                 }
-                val avgProgress = (active.map { it.progress }.average() * 100.0).toInt().coerceIn(0, 100)
-                val firstTitle = active.first().title
-                val title = if (active.size == 1) {
-                    firstTitle
-                } else {
-                    "$firstTitle (+${active.size - 1})"
-                }
-                val content = getString(R.string.offline_downloading_pct, avgProgress)
-                val indeterminate = active.all { it.totalBytes <= 0L }
-                manager.notify(
-                    NOTIFICATION_ID,
-                    buildNotification(title, content, avgProgress, indeterminate),
+                val formatted = buildOfflineNotificationContent(
+                    active = active,
+                    fallbackTitle = getString(R.string.app_name),
+                    fallbackContent = getString(R.string.offline_download_button),
+                    downloadingPctLabel = { pct -> getString(R.string.offline_downloading_pct, pct) },
                 )
+                manager.notify(NOTIFICATION_ID, buildNotification(formatted))
             }
         }
     }
 
-    private fun buildNotification(
-        title: String,
-        content: String,
-        progressPct: Int,
-        indeterminate: Boolean,
-    ): Notification {
+    private fun buildNotification(data: OfflineNotificationContent): Notification {
         val launchIntent = Intent(this, MainActivity::class.java).apply {
+            action = ACTION_OPEN_OFFLINE_DOWNLOADS
+            putExtra(EXTRA_NAV_DESTINATION, DEST_WATCH_OFFLINE)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
-            0,
+            NOTIFICATION_ID,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_mediarr_logo)
-            .setContentTitle(title)
-            .setContentText(content)
+            .setContentTitle(data.title)
+            .setContentText(data.content)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(pendingIntent)
-            .setProgress(100, progressPct, indeterminate)
-            .build()
+            .setProgress(100, data.progressPct, data.indeterminate)
+
+        if (!data.subText.isNullOrBlank()) {
+            builder.setSubText(data.subText)
+        }
+        if (!data.expandedText.isNullOrBlank()) {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(data.expandedText))
+        }
+        return builder.build()
     }
 
     private fun ensureChannel() {
@@ -133,6 +256,9 @@ class OfflineDownloadService : Service() {
     companion object {
         const val CHANNEL_ID = "mediarr_offline_downloads"
         const val NOTIFICATION_ID = 4201
+        const val ACTION_OPEN_OFFLINE_DOWNLOADS = "com.mediarr.app.action.OPEN_OFFLINE_DOWNLOADS"
+        const val EXTRA_NAV_DESTINATION = "mediarr_nav_destination"
+        const val DEST_WATCH_OFFLINE = "watch_offline"
 
         fun syncState(context: Context, activeCount: Int) {
             runCatching {

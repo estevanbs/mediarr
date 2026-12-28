@@ -122,6 +122,7 @@ import com.mediarr.app.ui.theme.TextSecondary
 import com.mediarr.app.ui.theme.WarningAmber
 import com.mediarr.app.ui.theme.tabularNums
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -145,13 +146,15 @@ fun JellyfinDetailScreen(
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYFIN)
     val svcConfig = config.serviceConfig(ServiceType.JELLYFIN)
     val offlineMap by container.offlineDownloads.downloads.collectAsState()
+    val localOfflineEntry = offlineMap[itemId] ?: remember(itemId) { container.offlineDownloads.getEntry(itemId) }
 
-    var item by remember(itemId) { mutableStateOf<JellyfinItem?>(null) }
+    var item by remember(itemId) { mutableStateOf<JellyfinItem?>(localOfflineEntry?.toOfflineJellyfinItem()) }
+    var isOfflineFallback by remember(itemId) { mutableStateOf(localOfflineEntry != null) }
     var seasons by remember(itemId) { mutableStateOf<List<JellyfinItem>>(emptyList()) }
     var selectedSeasonId by remember(itemId) { mutableStateOf<String?>(null) }
     var episodes by remember(itemId) { mutableStateOf<List<JellyfinItem>>(emptyList()) }
     var similarItems by remember(itemId) { mutableStateOf<List<JellyfinItem>>(emptyList()) }
-    var isLoading by remember(itemId) { mutableStateOf(true) }
+    var isLoading by remember(itemId) { mutableStateOf(localOfflineEntry == null) }
     var errorMessage by remember(itemId) { mutableStateOf<String?>(null) }
     var togglingPlayed by remember(itemId) { mutableStateOf(false) }
     var togglingFavorite by remember(itemId) { mutableStateOf(false) }
@@ -259,16 +262,31 @@ fun JellyfinDetailScreen(
     }
 
     LaunchedEffect(itemId, baseUrl) {
+        val offlineFallback = container.offlineDownloads.getEntry(itemId)
+        if (offlineFallback != null && item == null) {
+            item = offlineFallback.toOfflineJellyfinItem()
+            isOfflineFallback = true
+            isLoading = false
+        }
         if (baseUrl == null || svcConfig.userId.isBlank()) {
-            errorMessage = resources.getString(R.string.jellyfin_not_configured)
+            if (offlineFallback != null) {
+                item = offlineFallback.toOfflineJellyfinItem()
+                isOfflineFallback = true
+                errorMessage = null
+            } else {
+                errorMessage = resources.getString(R.string.jellyfin_not_configured)
+            }
             isLoading = false
             return@LaunchedEffect
         }
-        isLoading = true
+        if (offlineFallback == null) {
+            isLoading = true
+        }
         errorMessage = null
         when (val detail = container.jellyfinApi.getItemDetail(baseUrl, svcConfig, svcConfig.userId, itemId)) {
             is ApiResult.Success -> {
                 item = detail.data
+                isOfflineFallback = false
                 if (detail.data.isSeries) {
                     val seasonsRes = container.jellyfinApi.getSeasons(baseUrl, svcConfig, svcConfig.userId, itemId)
                     if (seasonsRes is ApiResult.Success) {
@@ -283,7 +301,16 @@ fun JellyfinDetailScreen(
                     similarItems = simRes.data.filter { it.id != itemId }.take(12)
                 }
             }
-            is ApiResult.Error -> errorMessage = detail.message
+            is ApiResult.Error -> {
+                val fallbackNow = container.offlineDownloads.getEntry(itemId)
+                if (fallbackNow != null) {
+                    item = fallbackNow.toOfflineJellyfinItem()
+                    isOfflineFallback = true
+                    errorMessage = null
+                } else {
+                    errorMessage = detail.message
+                }
+            }
         }
         isLoading = false
     }
@@ -304,7 +331,8 @@ fun JellyfinDetailScreen(
             return@Scaffold
         }
 
-        if (errorMessage != null || item == null || baseUrl == null) {
+        val missingSource = baseUrl == null && localOfflineEntry == null
+        if (errorMessage != null || item == null || missingSource) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -325,6 +353,18 @@ fun JellyfinDetailScreen(
         val media = item!!
         val badges = remember(media) { media.mediaBadges() }
         val actors = remember(media) { media.distinctActors(limit = 16) }
+        val localPosterFile = remember(localOfflineEntry?.localPosterPath) {
+            localOfflineEntry?.localPosterPath?.let { File(it) }?.takeIf { it.exists() }
+        }
+        val heroBackdropModel: Any? = when {
+            isOfflineFallback || baseUrl == null -> localPosterFile
+            media.backdropImageTags.isNotEmpty() -> container.jellyfinApi.buildBackdropImageUrl(baseUrl, media.id, 1080)
+            else -> container.jellyfinApi.buildPrimaryImageUrl(baseUrl, media.id, 720)
+        }
+        val heroPosterModel: Any? = when {
+            isOfflineFallback || baseUrl == null -> localPosterFile
+            else -> container.jellyfinApi.buildPrimaryImageUrl(baseUrl, media.id, 340)
+        }
 
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
@@ -340,11 +380,7 @@ fun JellyfinDetailScreen(
                             .background(SurfaceElevated),
                     ) {
                         MediarrAsyncImage(
-                            model = if (media.backdropImageTags.isNotEmpty()) {
-                                container.jellyfinApi.buildBackdropImageUrl(baseUrl, media.id, 1080)
-                            } else {
-                                container.jellyfinApi.buildPrimaryImageUrl(baseUrl, media.id, 720)
-                            },
+                            model = heroBackdropModel,
                             contentDescription = media.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -363,7 +399,7 @@ fun JellyfinDetailScreen(
                             verticalAlignment = Alignment.Bottom,
                         ) {
                             MediarrAsyncImage(
-                                model = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, media.id, 340),
+                                model = heroPosterModel,
                                 contentDescription = media.name,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
@@ -409,6 +445,14 @@ fun JellyfinDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
+                                    if (isOfflineFallback) {
+                                        GlassMetaChip(
+                                            text = stringResource(R.string.offline_badge),
+                                            icon = Icons.Rounded.OfflinePin,
+                                            tint = SuccessGreen,
+                                            containerColor = SuccessGreen.copy(alpha = 0.16f),
+                                        )
+                                    }
                                     media.productionYear?.let {
                                         GlassMetaChip(text = it.toString(), tint = TextPrimary)
                                     }
@@ -607,10 +651,12 @@ fun JellyfinDetailScreen(
                                             stringResource(R.string.offline_download_button)
                                         }
                                         OutlinedButton(
+                                            enabled = baseUrl != null,
                                             onClick = {
+                                                val url = baseUrl ?: return@OutlinedButton
                                                 if (canStartOfflineDownload()) {
                                                     container.offlineDownloads.startDownload(
-                                                        baseUrl = baseUrl,
+                                                        baseUrl = url,
                                                         svcConfig = svcConfig,
                                                         item = media,
                                                         preferredSubLang = config.preferredSubtitleLanguage,
@@ -668,7 +714,7 @@ fun JellyfinDetailScreen(
 
                 val bazarrReady = config.isConfigured(ServiceType.BAZARR)
                 val lingarrReady = config.isConfigured(ServiceType.LINGARR)
-                if (bazarrReady || lingarrReady) {
+                if (!isOfflineFallback && (bazarrReady || lingarrReady)) {
                     item {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -820,7 +866,7 @@ fun JellyfinDetailScreen(
                                 itemsIndexed(actors, key = { idx, person -> "${idx}_${person.id}_${person.name}" }) { _, person ->
                                     JellyfinCastCard(
                                         person = person,
-                                        imageUrl = if (person.id.isNotBlank() && !person.primaryImageTag.isNullOrBlank()) {
+                                        imageUrl = if (baseUrl != null && person.id.isNotBlank() && !person.primaryImageTag.isNullOrBlank()) {
                                             container.jellyfinApi.buildPrimaryImageUrl(baseUrl, person.id, 185)
                                         } else {
                                             null
@@ -866,14 +912,15 @@ fun JellyfinDetailScreen(
                                 else -> stringResource(R.string.offline_download_season)
                             }
                             OutlinedButton(
-                                enabled = !allSaved && pendingEpisodes.isNotEmpty(),
+                                enabled = baseUrl != null && !allSaved && pendingEpisodes.isNotEmpty(),
                                 onClick = {
+                                    val url = baseUrl ?: return@OutlinedButton
                                     if (canStartOfflineDownload()) {
                                         val prepared = pendingEpisodes.map { ep ->
                                             ep.copy(seriesName = ep.seriesName ?: media.name)
                                         }
                                         val started = container.offlineDownloads.startBatchDownload(
-                                            baseUrl = baseUrl,
+                                            baseUrl = url,
                                             svcConfig = svcConfig,
                                             items = prepared,
                                             preferredSubLang = config.preferredSubtitleLanguage,
@@ -931,7 +978,7 @@ fun JellyfinDetailScreen(
                                         .background(Color(0xFF1F2937)),
                                 ) {
                                     MediarrAsyncImage(
-                                        model = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, ep.id, 320),
+                                        model = baseUrl?.let { container.jellyfinApi.buildPrimaryImageUrl(it, ep.id, 320) },
                                         contentDescription = ep.name,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize(),
@@ -1020,9 +1067,10 @@ fun JellyfinDetailScreen(
                                                     scope.launch { snackbarHostState.showSnackbar(epRemovedMsg) }
                                                 }
                                                 else -> {
+                                                    val url = baseUrl ?: return@IconButton
                                                     if (canStartOfflineDownload()) {
                                                         container.offlineDownloads.startDownload(
-                                                            baseUrl = baseUrl,
+                                                            baseUrl = url,
                                                             svcConfig = svcConfig,
                                                             item = ep.copy(seriesName = ep.seriesName ?: media.name),
                                                             preferredSubLang = config.preferredSubtitleLanguage,
@@ -1217,7 +1265,7 @@ fun JellyfinDetailScreen(
                                                 .border(1.dp, HairlineLight, RoundedCornerShape(14.dp)),
                                         ) {
                                             MediarrAsyncImage(
-                                                model = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, sim.id, 300),
+                                                model = baseUrl?.let { container.jellyfinApi.buildPrimaryImageUrl(it, sim.id, 300) },
                                                 contentDescription = sim.name,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize(),

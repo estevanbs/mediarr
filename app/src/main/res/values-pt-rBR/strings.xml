@@ -478,4 +478,5 @@
     <string name="seerr_delete_request_title">Remover pedido?</string>
     <string name="seerr_delete_request_confirm">Excluir o pedido de \"%1$s\" do Jellyseerr?</string>
     <string name="arr_lookup_empty">Nenhum título encontrado.</string>
+    <string name="tailscale_offline_videos_button">Vídeos Offline</string>
 </resources>

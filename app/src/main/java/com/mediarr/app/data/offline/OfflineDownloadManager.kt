@@ -5,7 +5,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Environment
 import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.JellyfinMediaSource
 import com.mediarr.app.core.model.JellyfinMediaStream
+import com.mediarr.app.core.model.JellyfinUserData
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceEndpointConfig
 import com.mediarr.app.core.model.ServiceType
@@ -53,10 +55,18 @@ data class OfflineMediaEntry(
     val subtitle: String = "",
     val mediaType: String = "Movie",
     val seriesName: String? = null,
+    val seriesId: String? = null,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
     val productionYear: Int? = null,
     val runTimeTicks: Long? = null,
+    val overview: String? = null,
+    val communityRating: Double? = null,
+    val genres: List<String> = emptyList(),
+    val container: String? = null,
+    val videoCodec: String? = null,
+    val videoHeight: Int? = null,
+    val audioLanguages: List<String> = emptyList(),
     val localVideoPath: String,
     val localPosterPath: String? = null,
     val localSubtitlePath: String? = null,
@@ -84,6 +94,76 @@ data class OfflineMediaEntry(
         if (multi.isNotEmpty()) return multi
         val single = localSubtitlePath?.takeIf { it.isNotBlank() && File(it).exists() } ?: return emptyList()
         return listOf(OfflineSubtitleFile(path = single, label = localSubtitleLabel ?: "Subtitle"))
+    }
+
+    fun toOfflineJellyfinItem(): JellyfinItem {
+        val resolvedName = if (!seriesName.isNullOrBlank()) {
+            subtitle.takeIf { it.contains(" • ") }?.substringAfter(" • ")?.trim().orEmpty().ifBlank { title }
+        } else {
+            title
+        }
+        val streams = buildList {
+            if (!videoCodec.isNullOrBlank() || (videoHeight ?: 0) > 0) {
+                add(
+                    JellyfinMediaStream(
+                        index = 0,
+                        type = "Video",
+                        codec = videoCodec,
+                        height = videoHeight,
+                        isDefault = true,
+                    ),
+                )
+            }
+            audioLanguages.forEachIndexed { idx, lang ->
+                add(
+                    JellyfinMediaStream(
+                        index = idx + 1,
+                        type = "Audio",
+                        language = lang,
+                        isDefault = idx == 0,
+                    ),
+                )
+            }
+            effectiveSubtitles().forEachIndexed { idx, sub ->
+                add(
+                    JellyfinMediaStream(
+                        index = idx + 10,
+                        type = "Subtitle",
+                        language = sub.language.ifBlank { null },
+                        displayTitle = sub.label,
+                        isExternal = true,
+                    ),
+                )
+            }
+        }
+        val sourceSize = File(localVideoPath).takeIf { it.exists() && it.length() > 0L }?.length()
+            ?: totalBytes.takeIf { it > 0L }
+        val syntheticSource = JellyfinMediaSource(
+            id = mediaSourceId ?: itemId,
+            name = resolvedName,
+            container = container ?: "mkv",
+            size = sourceSize,
+            mediaStreams = streams,
+        )
+        return JellyfinItem(
+            id = itemId,
+            name = resolvedName,
+            type = mediaType.ifBlank { if (!seriesName.isNullOrBlank()) "Episode" else "Movie" },
+            overview = overview,
+            productionYear = productionYear,
+            communityRating = communityRating,
+            runTimeTicks = runTimeTicks,
+            seriesName = seriesName,
+            seriesId = seriesId,
+            indexNumber = episodeNumber,
+            parentIndexNumber = seasonNumber,
+            genres = genres,
+            userData = JellyfinUserData(
+                playbackPositionTicks = lastPositionMs.coerceAtLeast(0L) * 10_000L,
+                played = watchedOffline,
+            ),
+            mediaSources = listOf(syntheticSource),
+        )
     }
 }
 
@@ -247,16 +327,31 @@ class OfflineDownloadManager internal constructor(
             item.productionYear?.toString().orEmpty()
         }
 
+        val itemStreams = item.mediaSources.firstOrNull()?.mediaStreams.orEmpty()
+        val itemVideo = itemStreams.firstOrNull { it.type.equals("Video", ignoreCase = true) }
+        val itemAudioLangs = itemStreams
+            .filter { it.type.equals("Audio", ignoreCase = true) }
+            .mapNotNull { it.language?.trim()?.takeIf { l -> l.isNotEmpty() && !l.equals("und", ignoreCase = true) } }
+            .distinct()
+
         val initial = OfflineMediaEntry(
             itemId = item.id,
             title = item.seriesName ?: item.name,
             subtitle = subtitleText,
             mediaType = item.type,
             seriesName = item.seriesName,
+            seriesId = item.seriesId,
             seasonNumber = item.parentIndexNumber,
             episodeNumber = item.indexNumber,
             productionYear = item.productionYear,
             runTimeTicks = item.runTimeTicks,
+            overview = item.overview,
+            communityRating = item.communityRating,
+            genres = item.genres,
+            container = item.mediaSources.firstOrNull()?.container,
+            videoCodec = itemVideo?.codec,
+            videoHeight = itemVideo?.height,
+            audioLanguages = itemAudioLangs,
             localVideoPath = videoFile.absolutePath,
             totalBytes = item.primaryFileSizeBytes ?: 0L,
             status = OfflineDownloadStatus.DOWNLOADING,
@@ -280,6 +375,17 @@ class OfflineDownloadManager internal constructor(
                 )
 
                 val expectedSize = source.size?.takeIf { it > 0L } ?: item.primaryFileSizeBytes ?: 0L
+                val srcVideo = source.mediaStreams.firstOrNull { it.type.equals("Video", ignoreCase = true) }
+                val srcAudioLangs = source.mediaStreams
+                    .filter { it.type.equals("Audio", ignoreCase = true) }
+                    .mapNotNull { it.language?.trim()?.takeIf { l -> l.isNotEmpty() && !l.equals("und", ignoreCase = true) } }
+                    .distinct()
+                val enrichedInitial = initial.copy(
+                    container = source.container ?: initial.container,
+                    videoCodec = srcVideo?.codec ?: initial.videoCodec,
+                    videoHeight = srcVideo?.height ?: initial.videoHeight,
+                    audioLanguages = srcAudioLangs.ifEmpty { initial.audioLanguages },
+                )
 
                 // Best-effort multi-subtitle download (up to 3 text tracks, preferring external over embedded)
                 val subCandidates = selectSubtitleStreamsForOffline(
@@ -343,7 +449,7 @@ class OfflineDownloadManager internal constructor(
                                 if (now - lastEmit >= 350L) {
                                     lastEmit = now
                                     upsertEntry(
-                                        initial.copy(
+                                        enrichedInitial.copy(
                                             localPosterPath = savedPoster,
                                             localSubtitlePath = primarySub?.path,
                                             localSubtitleLabel = primarySub?.label,
@@ -368,7 +474,7 @@ class OfflineDownloadManager internal constructor(
 
                     val finalSize = videoFile.length()
                     upsertEntry(
-                        initial.copy(
+                        enrichedInitial.copy(
                             localPosterPath = savedPoster,
                             localSubtitlePath = primarySub?.path,
                             localSubtitleLabel = primarySub?.label,

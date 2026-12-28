@@ -72,6 +72,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -99,6 +100,7 @@ import com.mediarr.app.R
 import com.mediarr.app.core.crash.CrashReporter
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
+import com.mediarr.app.data.offline.OfflineDownloadService
 import com.mediarr.app.ui.arr.ArrHubScreen
 import com.mediarr.app.ui.dashboard.DashboardScreen
 import com.mediarr.app.ui.downloads.DownloadsScreen
@@ -187,7 +189,12 @@ private fun LocalizedApp(
 }
 
 @Composable
-fun MediarrApp(container: AppContainer) {
+fun MediarrApp(
+    container: AppContainer,
+    pendingDestination: String? = null,
+    pendingDestinationNonce: Int = 0,
+    onConsumeDestination: () -> Unit = {},
+) {
     val config by container.configRepository.configFlow.collectAsState(initial = null)
     val loadedConfig = config
     if (loadedConfig == null) {
@@ -279,7 +286,13 @@ fun MediarrApp(container: AppContainer) {
             }
         } else {
             var pendingCrash by remember { mutableStateOf(container.crashReporter.pendingCrash()) }
-            MediarrAppContent(container = container, config = loadedConfig)
+            MediarrAppContent(
+                container = container,
+                config = loadedConfig,
+                pendingDestination = pendingDestination,
+                pendingDestinationNonce = pendingDestinationNonce,
+                onConsumeDestination = onConsumeDestination,
+            )
 
             pendingCrash?.let { report ->
                 AlertDialog(
@@ -354,12 +367,16 @@ fun MediarrApp(container: AppContainer) {
 private fun MediarrAppContent(
     container: AppContainer,
     config: ServerConfig,
+    pendingDestination: String? = null,
+    pendingDestinationNonce: Int = 0,
+    onConsumeDestination: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val enabledArrServices = remember(config.services) { config.enabledArrServices() }
     var selectedArrService by remember {
         mutableStateOf(enabledArrServices.firstOrNull() ?: ServiceType.SONARR)
     }
+    var openWatchOfflineNonce by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(config.trustSelfSignedCerts) {
         container.updateTlsPolicy(config.trustSelfSignedCerts)
@@ -405,6 +422,18 @@ private fun MediarrAppContent(
             }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    fun openWatchOffline() {
+        openWatchOfflineNonce++
+        navigateTopLevel(TopLevelTab.WATCH.route)
+    }
+
+    LaunchedEffect(pendingDestination, pendingDestinationNonce) {
+        if (pendingDestination == OfflineDownloadService.DEST_WATCH_OFFLINE) {
+            openWatchOffline()
+            onConsumeDestination()
         }
     }
 
@@ -509,6 +538,7 @@ private fun MediarrAppContent(
                             navController.navigate("jellyseerr_detail/$mediaType/$mediaId")
                         },
                         onOpenRemote = { openRemote() },
+                        onOpenOfflineDownloads = ::openWatchOffline,
                     )
                 }
 
@@ -516,6 +546,8 @@ private fun MediarrAppContent(
                     JellyfinScreen(
                         container = container,
                         config = config,
+                        openOfflineNonce = openWatchOfflineNonce,
+                        onConsumeOpenOffline = { openWatchOfflineNonce = 0 },
                         onOpenSettings = { navController.navigate("settings") },
                         onOpenWebUi = { openWebUi(ServiceType.JELLYFIN) },
                         onOpenRemote = { openRemote() },
