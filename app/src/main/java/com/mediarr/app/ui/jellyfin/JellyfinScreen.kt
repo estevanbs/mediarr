@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,6 +68,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
@@ -138,6 +141,7 @@ fun JellyfinScreen(
     var resumeItems by remember { mutableStateOf(cache.jellyfinResumeItems) }
     var nextUpItems by remember { mutableStateOf(cache.jellyfinNextUpItems) }
     var showClearOfflineDialog by remember { mutableStateOf(false) }
+    var pendingDeleteOffline by remember { mutableStateOf<OfflineMediaEntry?>(null) }
     var itemsByKey by remember {
         mutableStateOf<Map<String, List<JellyfinItem>>>(cache.jellyfinItemsByKey.toMap())
     }
@@ -368,11 +372,22 @@ fun JellyfinScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                            var showLoginPassword by remember { mutableStateOf(false) }
                             OutlinedTextField(
                                 value = loginPass,
                                 onValueChange = { loginPass = it },
                                 label = { Text(stringResource(R.string.settings_password)) },
-                                visualTransformation = PasswordVisualTransformation(),
+                                visualTransformation = if (showLoginPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    IconButton(onClick = { showLoginPassword = !showLoginPassword }) {
+                                        Icon(
+                                            imageVector = if (showLoginPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            contentDescription = stringResource(
+                                                if (showLoginPassword) R.string.settings_hide_password else R.string.settings_show_password,
+                                            ),
+                                        )
+                                    }
+                                },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
@@ -457,13 +472,8 @@ fun JellyfinScreen(
                     placeholder = stringResource(R.string.jellyfin_search_placeholder),
                     onSearch = ::submitWatchSearch,
                     trailingAction = {
-                        IconButton(onClick = ::submitWatchSearch, modifier = Modifier.size(36.dp)) {
-                            Icon(
-                                Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(R.string.action_search),
-                                tint = PrimaryVioletSoft,
-                                modifier = Modifier.size(20.dp),
-                            )
+                        TextButton(onClick = ::submitWatchSearch) {
+                            Text(stringResource(R.string.action_go), color = PrimaryVioletSoft)
                         }
                     },
                 )
@@ -613,7 +623,13 @@ fun JellyfinScreen(
                                     OfflineMediaRowCard(
                                         entry = entry,
                                         onPlay = { onPlayItem(entry.itemId, entry.title) },
-                                        onDelete = { container.offlineDownloads.cancelOrDelete(entry.itemId) },
+                                        onDelete = {
+                                            if (entry.status == OfflineDownloadStatus.COMPLETED) {
+                                                pendingDeleteOffline = entry
+                                            } else {
+                                                container.offlineDownloads.cancelOrDelete(entry.itemId)
+                                            }
+                                        },
                                     )
                                 }
                             }
@@ -715,11 +731,11 @@ fun JellyfinScreen(
                                 SectionHeader(title = sectionTitle)
                             }
 
-                            if (tabItems == null) {
+                            if (tabItems == null && errorMessage == null) {
                                 item {
                                     PosterSkeletonGrid(rows = 3, columns = 3)
                                 }
-                            } else if (tabItems.isEmpty()) {
+                            } else if (tabItems != null && tabItems.isEmpty()) {
                                 item {
                                     val emptyRes = when {
                                         activeQuery.isNotBlank() -> R.string.jellyfin_search_empty
@@ -732,7 +748,7 @@ fun JellyfinScreen(
                                         title = stringResource(emptyRes),
                                     )
                                 }
-                            } else {
+                            } else if (tabItems != null) {
                                 val rows = tabItems.chunked(3)
                                 items(rows) { rowItems ->
                                     Row(
@@ -779,6 +795,29 @@ fun JellyfinScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showClearOfflineDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    pendingDeleteOffline?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteOffline = null },
+            title = { Text(stringResource(R.string.offline_delete_title)) },
+            text = { Text(stringResource(R.string.offline_delete_confirm, entry.title)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingDeleteOffline = null
+                        container.offlineDownloads.cancelOrDelete(entry.itemId)
+                    },
+                ) {
+                    Text(stringResource(R.string.action_remove))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteOffline = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },

@@ -55,7 +55,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -142,21 +141,22 @@ fun JellyfinDetailScreen(
     val svcConfig = config.serviceConfig(ServiceType.JELLYFIN)
     val offlineMap by container.offlineDownloads.downloads.collectAsState()
 
-    var item by remember { mutableStateOf<JellyfinItem?>(null) }
-    var seasons by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
-    var selectedSeasonId by remember { mutableStateOf<String?>(null) }
-    var episodes by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
-    var similarItems by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var togglingPlayed by remember { mutableStateOf(false) }
-    var togglingFavorite by remember { mutableStateOf(false) }
-    var subActionBusy by remember { mutableStateOf(false) }
-    var showManualSubDialog by remember { mutableStateOf(false) }
-    var overviewExpanded by remember { mutableStateOf(false) }
-    var selectedActor by remember { mutableStateOf<JellyfinPerson?>(null) }
-    var actorItems by remember { mutableStateOf<List<JellyfinItem>>(emptyList()) }
-    var loadingActorItems by remember { mutableStateOf(false) }
+    var item by remember(itemId) { mutableStateOf<JellyfinItem?>(null) }
+    var seasons by remember(itemId) { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var selectedSeasonId by remember(itemId) { mutableStateOf<String?>(null) }
+    var episodes by remember(itemId) { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var similarItems by remember(itemId) { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var isLoading by remember(itemId) { mutableStateOf(true) }
+    var errorMessage by remember(itemId) { mutableStateOf<String?>(null) }
+    var togglingPlayed by remember(itemId) { mutableStateOf(false) }
+    var togglingFavorite by remember(itemId) { mutableStateOf(false) }
+    var subActionBusy by remember(itemId) { mutableStateOf(false) }
+    var showManualSubDialog by remember(itemId) { mutableStateOf(false) }
+    var confirmDeleteOffline by remember(itemId) { mutableStateOf(false) }
+    var overviewExpanded by remember(itemId) { mutableStateOf(false) }
+    var selectedActor by remember(itemId) { mutableStateOf<JellyfinPerson?>(null) }
+    var actorItems by remember(itemId) { mutableStateOf<List<JellyfinItem>>(emptyList()) }
+    var loadingActorItems by remember(itemId) { mutableStateOf(false) }
 
     fun openActorCredits(person: JellyfinPerson) {
         val url = baseUrl ?: return
@@ -324,7 +324,7 @@ fun JellyfinDetailScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 32.dp),
+                contentPadding = PaddingValues(bottom = 32.dp + padding.calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item {
@@ -512,10 +512,7 @@ fun JellyfinDetailScreen(
                                         GlassIconButton(
                                             icon = Icons.Rounded.Delete,
                                             contentDescription = stringResource(R.string.action_remove),
-                                            onClick = {
-                                                container.offlineDownloads.cancelOrDelete(media.id)
-                                                scope.launch { snackbarHostState.showSnackbar(deletedMsg) }
-                                            },
+                                            onClick = { confirmDeleteOffline = true },
                                             tint = TextSecondary,
                                             size = 44.dp,
                                         )
@@ -1346,6 +1343,31 @@ fun JellyfinDetailScreen(
     }
 
     val currentMedia = item
+    if (confirmDeleteOffline && currentMedia != null) {
+        val deletedMsg = stringResource(R.string.offline_download_removed, currentMedia.name)
+        AlertDialog(
+            onDismissRequest = { confirmDeleteOffline = false },
+            title = { Text(stringResource(R.string.offline_delete_title)) },
+            text = { Text(stringResource(R.string.offline_delete_confirm, currentMedia.name)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDeleteOffline = false
+                        container.offlineDownloads.cancelOrDelete(currentMedia.id)
+                        scope.launch { snackbarHostState.showSnackbar(deletedMsg) }
+                    },
+                ) {
+                    Text(stringResource(R.string.action_remove))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteOffline = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
     if (showManualSubDialog && currentMedia != null) {
         BazarrManualSubtitleDialog(
             container = container,

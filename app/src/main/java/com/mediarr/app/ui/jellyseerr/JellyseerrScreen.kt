@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -135,6 +136,7 @@ fun JellyseerrScreen(
         if (query.isNotBlank()) "search|${query.trim()}" else feed.name
 
     var pendingRequestTarget by remember { mutableStateOf<JellyseerrMediaResult?>(null) }
+    var pendingDeleteRequest by remember { mutableStateOf<Pair<JellyseerrRequest, String>?>(null) }
 
     fun loadDiscover(
         feed: DiscoverFeed = selectedFeed,
@@ -365,16 +367,16 @@ fun JellyseerrScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    if (feedItems == null) {
+                                    if (feedItems == null && errorMessage == null) {
                                         item(key = "${currentFeed.name}_skeleton") { MediaListSkeleton(count = 5) }
-                                    } else if (feedItems.isEmpty()) {
+                                    } else if (feedItems != null && feedItems.isEmpty()) {
                                         item(key = "${currentFeed.name}_empty") {
                                             CinematicEmptyState(
                                                 icon = Icons.Rounded.Explore,
                                                 title = stringResource(R.string.seerr_no_results),
                                             )
                                         }
-                                    } else {
+                                    } else if (feedItems != null) {
                                         val spotlight = if (activeQuery.isBlank()) feedItems.firstOrNull() else null
                                         val listItems = if (spotlight != null) feedItems.drop(1) else feedItems
 
@@ -412,16 +414,16 @@ fun JellyseerrScreen(
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            if (reqList == null) {
+                            if (reqList == null && errorMessage == null) {
                                 item { MediaListSkeleton(count = 4) }
-                            } else if (reqList.isEmpty()) {
+                            } else if (reqList != null && reqList.isEmpty()) {
                                 item {
                                     CinematicEmptyState(
                                         icon = Icons.Rounded.Inbox,
                                         title = stringResource(R.string.seerr_no_requests),
                                     )
                                 }
-                            } else {
+                            } else if (reqList != null) {
                                 items(reqList, key = { it.id }) { req ->
                                     val resolvedType = if (req.type.equals("tv", ignoreCase = true)) "tv" else "movie"
                                     val tmdbId = req.media?.tmdbId ?: 0
@@ -457,15 +459,9 @@ fun JellyseerrScreen(
                                             }
                                         },
                                         onDelete = {
-                                            scope.launch {
-                                                when (val r = container.jellyseerrApi.deleteRequest(baseUrl, svcConfig, req.id)) {
-                                                    is ApiResult.Success -> {
-                                                        snackbarHostState.showSnackbar(resources.getString(R.string.msg_seerr_removed, req.id))
-                                                        loadRequests()
-                                                    }
-                                                    is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
-                                                }
-                                            }
+                                            val label = requestDetailsByKey[detailKey]?.displayTitle
+                                                ?: "#${req.id}"
+                                            pendingDeleteRequest = req to label
                                         },
                                     )
                                 }
@@ -522,6 +518,38 @@ fun JellyseerrScreen(
                 },
             )
         }
+    }
+
+    pendingDeleteRequest?.let { (req, titleLabel) ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRequest = null },
+            title = { Text(stringResource(R.string.seerr_delete_request_title)) },
+            text = { Text(stringResource(R.string.seerr_delete_request_confirm, titleLabel)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingDeleteRequest = null
+                        val url = baseUrl ?: return@Button
+                        scope.launch {
+                            when (val r = container.jellyseerrApi.deleteRequest(url, svcConfig, req.id)) {
+                                is ApiResult.Success -> {
+                                    snackbarHostState.showSnackbar(resources.getString(R.string.msg_seerr_removed, req.id))
+                                    loadRequests()
+                                }
+                                is ApiResult.Error -> snackbarHostState.showSnackbar(r.message)
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.action_remove))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteRequest = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 

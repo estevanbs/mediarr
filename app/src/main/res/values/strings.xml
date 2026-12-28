@@ -452,4 +452,30 @@
     <string name="arr_release_details">Release Details</string>
     <string name="arr_queue_details">Queue Item Details</string>
     <string name="arr_select_subtitle_lang">Search Missing Subtitle</string>
+
+    <!-- UX Polish Strings -->
+    <string name="settings_saved_badge">Saved</string>
+    <string name="settings_unsaved_title">Unsaved Changes</string>
+    <string name="settings_unsaved_desc">You have unsaved changes in Settings. Save them before leaving?</string>
+    <string name="settings_save_and_exit">Save &amp; Exit</string>
+    <string name="settings_discard">Discard</string>
+    <string name="settings_preferences_title">App Preferences</string>
+    <string name="settings_preferences_desc">Offline storage, background alerts, and app lock.</string>
+    <string name="settings_delete_profile_title">Delete Profile?</string>
+    <string name="settings_delete_profile_confirm">Remove saved profile \"%1$s\"?</string>
+    <string name="settings_enter_host_first">Enter a Tailscale host or custom URL first</string>
+    <string name="settings_jellyfin_signed_in">Signed into Jellyfin as %1$s</string>
+    <string name="settings_jellyfin_login_failed">Jellyfin login failed: %1$s</string>
+    <string name="settings_jellyseerr_signed_in">Signed into Jellyseerr</string>
+    <string name="settings_jellyseerr_login_failed">Jellyseerr login failed: %1$s</string>
+    <string name="settings_invalid_json">Invalid JSON: %1$s</string>
+    <string name="settings_show_password">Show password</string>
+    <string name="settings_hide_password">Hide password</string>
+    <string name="downloads_pause">Pause</string>
+    <string name="downloads_resume">Resume</string>
+    <string name="offline_delete_title">Remove Offline Video?</string>
+    <string name="offline_delete_confirm">Delete the downloaded copy of \"%1$s\" from this device?</string>
+    <string name="seerr_delete_request_title">Remove Request?</string>
+    <string name="seerr_delete_request_confirm">Delete the request for \"%1$s\" from Jellyseerr?</string>
+    <string name="arr_lookup_empty">No matching titles found.</string>
 </resources>

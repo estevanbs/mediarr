@@ -457,7 +457,7 @@ fun DownloadsScreen(
                     )
                 }
 
-                item { Spacer(Modifier.height(72.dp)) }
+                item { Spacer(Modifier.height(92.dp)) }
             }
         }
     }
@@ -634,9 +634,9 @@ fun DownloadsScreen(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = if (liveItem.state == DownloadState.PAUSED) {
-                                stringResource(R.string.downloads_resume_all).substringBefore(" ")
+                                stringResource(R.string.downloads_resume)
                             } else {
-                                stringResource(R.string.downloads_pause_all).substringBefore(" ")
+                                stringResource(R.string.downloads_pause)
                             },
                             maxLines = 1,
                         )
@@ -676,7 +676,14 @@ fun DownloadsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(target.name, style = MaterialTheme.typography.bodyMedium)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { deleteWithFiles = !deleteWithFiles }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Checkbox(checked = deleteWithFiles, onCheckedChange = { deleteWithFiles = it })
                         Text(stringResource(R.string.downloads_delete_files), style = MaterialTheme.typography.bodySmall)
                     }
@@ -764,7 +771,7 @@ private fun DownloadItemCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .background(barColor.copy(alpha = 0.14f))
                             .clickable(onClick = onTogglePause),
@@ -774,15 +781,15 @@ private fun DownloadItemCard(
                             imageVector = if (item.state == DownloadState.PAUSED) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                             contentDescription = "Pause/Resume",
                             tint = barColor,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
                         Icon(
                             Icons.Rounded.Delete,
                             contentDescription = "Delete",
                             tint = TextSecondary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -49,6 +51,8 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -82,6 +86,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
@@ -132,6 +137,9 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var draftConfig by remember(config) { mutableStateOf(config) }
+    val hasUnsavedChanges = draftConfig != config
+    var showUnsavedDialog by remember { mutableStateOf(false) }
+    var pendingDeleteProfile by remember { mutableStateOf<String?>(null) }
     var expandedService by remember { mutableStateOf<ServiceType?>(ServiceType.JELLYFIN) }
     var healthMap by remember { mutableStateOf<Map<ServiceType, ServiceHealth>>(emptyMap()) }
     var testingAll by remember { mutableStateOf(false) }
@@ -194,6 +202,18 @@ fun SettingsScreen(
         }
     }
 
+    fun handleBackPress() {
+        if (hasUnsavedChanges) {
+            showUnsavedDialog = true
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler(enabled = hasUnsavedChanges) {
+        showUnsavedDialog = true
+    }
+
     Scaffold(
         containerColor = ObsidianBg,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -209,8 +229,8 @@ fun SettingsScreen(
             ) {
                 GlassIconButton(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    onClick = onBack,
+                    contentDescription = stringResource(R.string.action_back),
+                    onClick = { handleBackPress() },
                 )
                 Text(
                     text = stringResource(R.string.settings_title),
@@ -223,15 +243,25 @@ fun SettingsScreen(
                 val savedMsg = stringResource(R.string.settings_saved_msg)
                 Button(
                     onClick = { saveConfig(draftConfig, savedMsg) },
+                    enabled = hasUnsavedChanges,
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryViolet.copy(alpha = 0.22f),
-                        contentColor = PrimaryVioletSoft,
+                        containerColor = PrimaryViolet,
+                        contentColor = androidx.compose.ui.graphics.Color.White,
+                        disabledContainerColor = SurfaceElevated,
+                        disabledContentColor = TextSecondary,
                     ),
                     modifier = Modifier.height(36.dp),
                 ) {
-                    Text(stringResource(R.string.action_save), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = if (hasUnsavedChanges) {
+                            stringResource(R.string.action_save)
+                        } else {
+                            stringResource(R.string.settings_saved_badge)
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             }
         },
@@ -239,7 +269,8 @@ fun SettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .imePadding(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -269,144 +300,82 @@ fun SettingsScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Row(
+                        SettingsToggleRow(
+                            title = stringResource(R.string.settings_use_https),
+                            subtitle = stringResource(R.string.settings_use_https_desc),
+                            checked = draftConfig.useHttps,
+                            onCheckedChange = { draftConfig = draftConfig.copy(useHttps = it) },
+                        )
+                        SettingsToggleRow(
+                            title = stringResource(R.string.settings_trust_self_signed),
+                            subtitle = stringResource(R.string.settings_trust_self_signed_desc),
+                            checked = draftConfig.trustSelfSignedCerts,
+                            onCheckedChange = { draftConfig = draftConfig.copy(trustSelfSignedCerts = it) },
+                        )
+                        OutlinedButton(
+                            onClick = { testAll() },
+                            enabled = !testingAll,
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.settings_use_https), style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    stringResource(R.string.settings_use_https_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary,
-                                )
-                            }
-                            Switch(
-                                checked = draftConfig.useHttps,
-                                onCheckedChange = { draftConfig = draftConfig.copy(useHttps = it) },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.settings_trust_self_signed), style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    stringResource(R.string.settings_trust_self_signed_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary,
-                                )
-                            }
-                            Switch(
-                                checked = draftConfig.trustSelfSignedCerts,
-                                onCheckedChange = { draftConfig = draftConfig.copy(trustSelfSignedCerts = it) },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.settings_wifi_only_downloads), style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    stringResource(R.string.settings_wifi_only_downloads_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary,
-                                )
-                            }
-                            Switch(
-                                checked = draftConfig.wifiOnlyDownloads,
-                                onCheckedChange = { draftConfig = draftConfig.copy(wifiOnlyDownloads = it) },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.settings_auto_delete_offline), style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    stringResource(R.string.settings_auto_delete_offline_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary,
-                                )
-                            }
-                            Switch(
-                                checked = draftConfig.autoDeleteWatchedOffline,
-                                onCheckedChange = { draftConfig = draftConfig.copy(autoDeleteWatchedOffline = it) },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.settings_notifications), style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    stringResource(R.string.settings_notifications_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary,
-                                )
-                            }
-                            Switch(
-                                checked = draftConfig.enableNotifications,
-                                onCheckedChange = { enabled ->
-                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                    draftConfig = draftConfig.copy(enableNotifications = enabled)
+                            Text(
+                                if (testingAll) {
+                                    stringResource(R.string.settings_testing)
+                                } else {
+                                    stringResource(R.string.settings_test_all)
                                 },
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.settings_app_lock), style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    stringResource(R.string.settings_app_lock_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary,
-                                )
-                            }
-                            Switch(
-                                checked = draftConfig.requireAppLock,
-                                onCheckedChange = { draftConfig = draftConfig.copy(requireAppLock = it) },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            val savedMsg = stringResource(R.string.settings_saved_msg)
-                            Button(
-                                onClick = { saveConfig(draftConfig, savedMsg) },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(stringResource(R.string.settings_save_all))
-                            }
-                            OutlinedButton(
-                                onClick = { testAll() },
-                                enabled = !testingAll,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    if (testingAll) {
-                                        stringResource(R.string.settings_testing)
-                                    } else {
-                                        stringResource(R.string.settings_test_all)
-                                    }
-                                )
-                            }
-                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(18.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(stringResource(R.string.settings_preferences_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = stringResource(R.string.settings_preferences_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                        SettingsToggleRow(
+                            title = stringResource(R.string.settings_wifi_only_downloads),
+                            subtitle = stringResource(R.string.settings_wifi_only_downloads_desc),
+                            checked = draftConfig.wifiOnlyDownloads,
+                            onCheckedChange = { draftConfig = draftConfig.copy(wifiOnlyDownloads = it) },
+                        )
+                        SettingsToggleRow(
+                            title = stringResource(R.string.settings_auto_delete_offline),
+                            subtitle = stringResource(R.string.settings_auto_delete_offline_desc),
+                            checked = draftConfig.autoDeleteWatchedOffline,
+                            onCheckedChange = { draftConfig = draftConfig.copy(autoDeleteWatchedOffline = it) },
+                        )
+                        SettingsToggleRow(
+                            title = stringResource(R.string.settings_notifications),
+                            subtitle = stringResource(R.string.settings_notifications_desc),
+                            checked = draftConfig.enableNotifications,
+                            onCheckedChange = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                draftConfig = draftConfig.copy(enableNotifications = enabled)
+                            },
+                        )
+                        SettingsToggleRow(
+                            title = stringResource(R.string.settings_app_lock),
+                            subtitle = stringResource(R.string.settings_app_lock_desc),
+                            checked = draftConfig.requireAppLock,
+                            onCheckedChange = { draftConfig = draftConfig.copy(requireAppLock = it) },
+                        )
                     }
                 }
             }
@@ -478,15 +447,13 @@ fun SettingsScreen(
                                         label = { Text(profile.name) },
                                         trailingIcon = {
                                             IconButton(
-                                                onClick = {
-                                                    saveConfig(draftConfig.deleteProfile(profile.name))
-                                                },
-                                                modifier = Modifier.size(18.dp),
+                                                onClick = { pendingDeleteProfile = profile.name },
+                                                modifier = Modifier.size(28.dp),
                                             ) {
                                                 Icon(
                                                     Icons.Rounded.Close,
                                                     contentDescription = stringResource(R.string.action_remove),
-                                                    modifier = Modifier.size(14.dp),
+                                                    modifier = Modifier.size(16.dp),
                                                 )
                                             }
                                         },
@@ -568,7 +535,7 @@ fun SettingsScreen(
                         scope.launch {
                             val url = draftConfig.resolveBaseUrl(ServiceType.JELLYFIN)
                             if (url == null) {
-                                snackbarHostState.showSnackbar("Enter a Tailscale host or custom URL first")
+                                snackbarHostState.showSnackbar(resources.getString(R.string.settings_enter_host_first))
                                 return@launch
                             }
                             container.updateTlsPolicy(draftConfig.trustSelfSignedCerts)
@@ -580,13 +547,16 @@ fun SettingsScreen(
                                             userId = auth.data.user?.id.orEmpty(),
                                         )
                                     }
-                                    saveConfig(updated, "Signed into Jellyfin as ${auth.data.user?.name ?: svcConfig.username}")
+                                    val userLabel = auth.data.user?.name ?: svcConfig.username
+                                    saveConfig(updated, resources.getString(R.string.settings_jellyfin_signed_in, userLabel))
                                     healthMap = healthMap + (ServiceType.JELLYFIN to ServiceHealth(
                                         ServiceType.JELLYFIN, ServiceStatus.ONLINE, latencyMs = auth.latencyMs, version = auth.data.user?.name
                                     ))
                                 }
                                 is ApiResult.Error -> {
-                                    snackbarHostState.showSnackbar("Jellyfin login failed: ${auth.message}")
+                                    snackbarHostState.showSnackbar(
+                                        resources.getString(R.string.settings_jellyfin_login_failed, auth.message),
+                                    )
                                 }
                             }
                         }
@@ -595,16 +565,18 @@ fun SettingsScreen(
                         scope.launch {
                             val url = draftConfig.resolveBaseUrl(ServiceType.JELLYSEERR)
                             if (url == null) {
-                                snackbarHostState.showSnackbar("Enter a Tailscale host or custom URL first")
+                                snackbarHostState.showSnackbar(resources.getString(R.string.settings_enter_host_first))
                                 return@launch
                             }
                             container.updateTlsPolicy(draftConfig.trustSelfSignedCerts)
                             when (val res = container.jellyseerrApi.loginLocal(url, svcConfig.username, svcConfig.password)) {
                                 is ApiResult.Success -> {
-                                    saveConfig(draftConfig, "Signed into Jellyseerr")
+                                    saveConfig(draftConfig, resources.getString(R.string.settings_jellyseerr_signed_in))
                                 }
                                 is ApiResult.Error -> {
-                                    snackbarHostState.showSnackbar("Jellyseerr login failed: ${res.message}")
+                                    snackbarHostState.showSnackbar(
+                                        resources.getString(R.string.settings_jellyseerr_login_failed, res.message),
+                                    )
                                 }
                             }
                         }
@@ -804,7 +776,9 @@ fun SettingsScreen(
                             showImportDialog = false
                             snackbarHostState.showSnackbar(resources.getString(R.string.msg_config_imported))
                         } else {
-                            snackbarHostState.showSnackbar("Invalid JSON: ${res.exceptionOrNull()?.message}")
+                            snackbarHostState.showSnackbar(
+                                resources.getString(R.string.settings_invalid_json, res.exceptionOrNull()?.message.orEmpty()),
+                            )
                         }
                     }
                 }) {
@@ -950,6 +924,89 @@ fun SettingsScreen(
                     }
                 }
             },
+        )
+    }
+
+    if (showUnsavedDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnsavedDialog = false },
+            title = { Text(stringResource(R.string.settings_unsaved_title)) },
+            text = { Text(stringResource(R.string.settings_unsaved_desc)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showUnsavedDialog = false
+                        saveConfig(draftConfig)
+                        onBack()
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_save_and_exit))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showUnsavedDialog = false
+                        onBack()
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_discard))
+                }
+            },
+        )
+    }
+
+    pendingDeleteProfile?.let { profileName ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteProfile = null },
+            title = { Text(stringResource(R.string.settings_delete_profile_title)) },
+            text = { Text(stringResource(R.string.settings_delete_profile_confirm, profileName)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingDeleteProfile = null
+                        saveConfig(draftConfig.deleteProfile(profileName))
+                    },
+                ) {
+                    Text(stringResource(R.string.action_remove))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteProfile = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
         )
     }
 }
@@ -1103,6 +1160,7 @@ private fun ServiceConfigAccordionCard(
 
                     when (service.authKind) {
                         ServiceAuthKind.JELLYFIN_USER_OR_KEY -> {
+                            var showPassword by remember(service) { mutableStateOf(false) }
                             OutlinedTextField(
                                 value = svcConfig.username,
                                 onValueChange = { onUpdate(svcConfig.copy(username = it)) },
@@ -1114,7 +1172,17 @@ private fun ServiceConfigAccordionCard(
                                 value = svcConfig.password,
                                 onValueChange = { onUpdate(svcConfig.copy(password = it)) },
                                 label = { Text(stringResource(R.string.settings_password)) },
-                                visualTransformation = PasswordVisualTransformation(),
+                                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    IconButton(onClick = { showPassword = !showPassword }) {
+                                        Icon(
+                                            imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            contentDescription = stringResource(
+                                                if (showPassword) R.string.settings_hide_password else R.string.settings_show_password,
+                                            ),
+                                        )
+                                    }
+                                },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -1153,6 +1221,7 @@ private fun ServiceConfigAccordionCard(
                         }
 
                         ServiceAuthKind.API_KEY_OR_LOGIN -> {
+                            var showPassword by remember(service) { mutableStateOf(false) }
                             OutlinedTextField(
                                 value = svcConfig.apiKey,
                                 onValueChange = { onUpdate(svcConfig.copy(apiKey = it)) },
@@ -1177,7 +1246,17 @@ private fun ServiceConfigAccordionCard(
                                     value = svcConfig.password,
                                     onValueChange = { onUpdate(svcConfig.copy(password = it)) },
                                     label = { Text(stringResource(R.string.settings_password)) },
-                                    visualTransformation = PasswordVisualTransformation(),
+                                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                    trailingIcon = {
+                                        IconButton(onClick = { showPassword = !showPassword }) {
+                                            Icon(
+                                                imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                                contentDescription = stringResource(
+                                                    if (showPassword) R.string.settings_hide_password else R.string.settings_show_password,
+                                                ),
+                                            )
+                                        }
+                                    },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -1207,6 +1286,7 @@ private fun ServiceConfigAccordionCard(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             } else {
+                                var showPassword by remember(service) { mutableStateOf(false) }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedTextField(
                                         value = svcConfig.username,
@@ -1219,7 +1299,17 @@ private fun ServiceConfigAccordionCard(
                                         value = svcConfig.password,
                                         onValueChange = { onUpdate(svcConfig.copy(password = it)) },
                                         label = { Text(stringResource(R.string.settings_password)) },
-                                        visualTransformation = PasswordVisualTransformation(),
+                                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                        trailingIcon = {
+                                            IconButton(onClick = { showPassword = !showPassword }) {
+                                                Icon(
+                                                    imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                                    contentDescription = stringResource(
+                                                        if (showPassword) R.string.settings_hide_password else R.string.settings_show_password,
+                                                    ),
+                                                )
+                                            }
+                                        },
                                         singleLine = true,
                                         modifier = Modifier.weight(1f),
                                     )

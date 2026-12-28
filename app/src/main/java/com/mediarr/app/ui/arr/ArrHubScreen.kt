@@ -328,6 +328,8 @@ private fun SonarrPanel(
     var showLookupDialog by remember { mutableStateOf(false) }
     var lookupQuery by remember { mutableStateOf("") }
     var lookupResults by remember { mutableStateOf<List<SonarrSeries>>(emptyList()) }
+    var isLookingUp by remember { mutableStateOf(false) }
+    var hasSearchedLookup by remember { mutableStateOf(false) }
     var selectedSeries by remember { mutableStateOf<SonarrSeries?>(null) }
     var seriesReleases by remember { mutableStateOf<List<ArrRelease>?>(null) }
     var isLoadingReleases by remember { mutableStateOf(false) }
@@ -585,6 +587,21 @@ private fun SonarrPanel(
     }
 
     if (showLookupDialog) {
+        fun runSonarrLookup() {
+            val q = lookupQuery.trim()
+            if (q.isEmpty() || isLookingUp) return
+            scope.launch {
+                isLookingUp = true
+                hasSearchedLookup = true
+                val res = container.sonarrApi.lookupSeries(baseUrl, svcConfig, q)
+                if (res is ApiResult.Success) {
+                    lookupResults = res.data.take(6)
+                } else if (res is ApiResult.Error) {
+                    snackbarHostState.showSnackbar(res.message)
+                }
+                isLookingUp = false
+            }
+        }
         AlertDialog(
             onDismissRequest = { showLookupDialog = false },
             title = { Text(stringResource(R.string.arr_sonarr_add_title)) },
@@ -596,14 +613,26 @@ private fun SonarrPanel(
                             onValueChange = { lookupQuery = it },
                             label = { Text(stringResource(R.string.arr_series_title_label)) },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { runSonarrLookup() }),
                             modifier = Modifier.weight(1f),
                         )
-                        Button(onClick = {
-                            scope.launch {
-                                val res = container.sonarrApi.lookupSeries(baseUrl, svcConfig, lookupQuery)
-                                if (res is ApiResult.Success) lookupResults = res.data.take(6)
-                            }
-                        }) { Text(stringResource(R.string.action_find)) }
+                        Button(
+                            onClick = { runSonarrLookup() },
+                            enabled = lookupQuery.isNotBlank() && !isLookingUp,
+                        ) { Text(stringResource(R.string.action_find)) }
+                    }
+                    if (isLookingUp) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
+                    } else if (hasSearchedLookup && lookupResults.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.arr_lookup_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
                     }
                     lookupResults.forEach { candidate ->
                         Row(
@@ -948,6 +977,23 @@ private fun RadarrPanel(
     }
 
     if (showLookupDialog) {
+        var isLookingUpMovie by remember { mutableStateOf(false) }
+        var hasSearchedMovie by remember { mutableStateOf(false) }
+        fun runRadarrLookup() {
+            val q = lookupQuery.trim()
+            if (q.isEmpty() || isLookingUpMovie) return
+            scope.launch {
+                isLookingUpMovie = true
+                hasSearchedMovie = true
+                val res = container.radarrApi.lookupMovies(baseUrl, svcConfig, q)
+                if (res is ApiResult.Success) {
+                    lookupResults = res.data.take(6)
+                } else if (res is ApiResult.Error) {
+                    snackbarHostState.showSnackbar(res.message)
+                }
+                isLookingUpMovie = false
+            }
+        }
         AlertDialog(
             onDismissRequest = { showLookupDialog = false },
             title = { Text(stringResource(R.string.arr_radarr_add_title)) },
@@ -959,14 +1005,26 @@ private fun RadarrPanel(
                             onValueChange = { lookupQuery = it },
                             label = { Text(stringResource(R.string.arr_movie_title_label)) },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { runRadarrLookup() }),
                             modifier = Modifier.weight(1f),
                         )
-                        Button(onClick = {
-                            scope.launch {
-                                val res = container.radarrApi.lookupMovies(baseUrl, svcConfig, lookupQuery)
-                                if (res is ApiResult.Success) lookupResults = res.data.take(6)
-                            }
-                        }) { Text(stringResource(R.string.action_find)) }
+                        Button(
+                            onClick = { runRadarrLookup() },
+                            enabled = lookupQuery.isNotBlank() && !isLookingUpMovie,
+                        ) { Text(stringResource(R.string.action_find)) }
+                    }
+                    if (isLookingUpMovie) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
+                    } else if (hasSearchedMovie && lookupResults.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.arr_lookup_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
                     }
                     lookupResults.forEach { candidate ->
                         Row(

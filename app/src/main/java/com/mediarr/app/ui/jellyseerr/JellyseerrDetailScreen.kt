@@ -132,15 +132,15 @@ fun JellyseerrDetailScreen(
     val baseUrl = config.resolveBaseUrl(ServiceType.JELLYSEERR)
     val svcConfig = config.serviceConfig(ServiceType.JELLYSEERR)
 
-    var detail by remember { mutableStateOf<JellyseerrMediaDetail?>(null) }
-    var recommendations by remember { mutableStateOf<List<JellyseerrMediaResult>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var showRequestDialog by remember { mutableStateOf(false) }
-    var overviewExpanded by remember { mutableStateOf(false) }
-    var selectedCast by remember { mutableStateOf<JellyseerrCastMember?>(null) }
-    var castCredits by remember { mutableStateOf<List<JellyseerrMediaResult>>(emptyList()) }
-    var loadingCredits by remember { mutableStateOf(false) }
+    var detail by remember(mediaType, mediaId) { mutableStateOf<JellyseerrMediaDetail?>(null) }
+    var recommendations by remember(mediaType, mediaId) { mutableStateOf<List<JellyseerrMediaResult>>(emptyList()) }
+    var isLoading by remember(mediaType, mediaId) { mutableStateOf(true) }
+    var errorMessage by remember(mediaType, mediaId) { mutableStateOf<String?>(null) }
+    var showRequestDialog by remember(mediaType, mediaId) { mutableStateOf(false) }
+    var overviewExpanded by remember(mediaType, mediaId) { mutableStateOf(false) }
+    var selectedCast by remember(mediaType, mediaId) { mutableStateOf<JellyseerrCastMember?>(null) }
+    var castCredits by remember(mediaType, mediaId) { mutableStateOf<List<JellyseerrMediaResult>>(emptyList()) }
+    var loadingCredits by remember(mediaType, mediaId) { mutableStateOf(false) }
 
     fun openUrl(url: String) {
         runCatching {
@@ -284,7 +284,7 @@ fun JellyseerrDetailScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 36.dp),
+                contentPadding = PaddingValues(bottom = 36.dp + padding.calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // Hero Backdrop + Poster + Primary Metadata

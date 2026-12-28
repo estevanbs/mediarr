@@ -452,4 +452,30 @@
     <string name="arr_release_details">Detalhes do Lançamento</string>
     <string name="arr_queue_details">Detalhes da Fila</string>
     <string name="arr_select_subtitle_lang">Buscar Legenda Faltante</string>
+
+    <!-- UX Polish Strings -->
+    <string name="settings_saved_badge">Salvo</string>
+    <string name="settings_unsaved_title">Alterações não salvas</string>
+    <string name="settings_unsaved_desc">Você tem alterações não salvas em Configurações. Salvar antes de sair?</string>
+    <string name="settings_save_and_exit">Salvar e sair</string>
+    <string name="settings_discard">Descartar</string>
+    <string name="settings_preferences_title">Preferências do App</string>
+    <string name="settings_preferences_desc">Armazenamento offline, alertas em segundo plano e bloqueio do app.</string>
+    <string name="settings_delete_profile_title">Excluir perfil?</string>
+    <string name="settings_delete_profile_confirm">Remover o perfil salvo \"%1$s\"?</string>
+    <string name="settings_enter_host_first">Informe um host Tailscale ou URL personalizada primeiro</string>
+    <string name="settings_jellyfin_signed_in">Conectado ao Jellyfin como %1$s</string>
+    <string name="settings_jellyfin_login_failed">Falha no login do Jellyfin: %1$s</string>
+    <string name="settings_jellyseerr_signed_in">Conectado ao Jellyseerr</string>
+    <string name="settings_jellyseerr_login_failed">Falha no login do Jellyseerr: %1$s</string>
+    <string name="settings_invalid_json">JSON inválido: %1$s</string>
+    <string name="settings_show_password">Mostrar senha</string>
+    <string name="settings_hide_password">Ocultar senha</string>
+    <string name="downloads_pause">Pausar</string>
+    <string name="downloads_resume">Retomar</string>
+    <string name="offline_delete_title">Remover vídeo offline?</string>
+    <string name="offline_delete_confirm">Apagar a cópia baixada de \"%1$s\" deste dispositivo?</string>
+    <string name="seerr_delete_request_title">Remover pedido?</string>
+    <string name="seerr_delete_request_confirm">Excluir o pedido de \"%1$s\" do Jellyseerr?</string>
+    <string name="arr_lookup_empty">Nenhum título encontrado.</string>
 </resources>

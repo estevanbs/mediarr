@@ -73,6 +73,7 @@ import com.mediarr.app.ui.theme.SuccessGreen
 import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
 import com.mediarr.app.ui.theme.WarningAmber
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val LINGARR_TARGET_PRESETS = listOf("pt-BR", "pt", "en", "es")
@@ -174,8 +175,16 @@ internal fun LingarrPanel(
     }
 
     LaunchedEffect(baseUrl, svcConfig.apiKey, subTab, refreshKey) {
-        searchQuery = ""
-        load(query = "")
+        if (subTab == 0) {
+            searchQuery = ""
+        }
+        load(query = if (subTab == 0) "" else searchQuery.trim())
+    }
+
+    LaunchedEffect(subTab, searchQuery) {
+        if (subTab == 0) return@LaunchedEffect
+        delay(350L)
+        load(query = searchQuery.trim())
     }
 
     LazyColumn(
@@ -335,10 +344,8 @@ internal fun LingarrPanel(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CinematicSearchField(
                         value = searchQuery,
-                        onValueChange = { next ->
-                            searchQuery = next
-                            load(query = next)
-                        },
+                        onValueChange = { next -> searchQuery = next },
+                        onSearch = { load(query = searchQuery.trim()) },
                         placeholder = stringResource(
                             if (subTab == 1) R.string.lingarr_filter_movies else R.string.lingarr_filter_shows,
                         ),
