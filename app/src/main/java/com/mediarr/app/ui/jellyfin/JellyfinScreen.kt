@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -118,9 +119,9 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 
-private const val OFFLINE_TAB_ID = "__offline__"
-private const val FAVORITES_TAB_ID = "__favorites__"
-private const val COLLECTIONS_TAB_ID = "__collections__"
+internal const val OFFLINE_TAB_ID = "__offline__"
+internal const val FAVORITES_TAB_ID = "__favorites__"
+internal const val COLLECTIONS_TAB_ID = "__collections__"
 
 internal fun localizedLibraryLabelRes(
     name: String,
@@ -144,7 +145,7 @@ internal fun localizedLibraryLabelRes(
 }
 
 @Composable
-private fun JellyfinItem.localizedLibraryLabel(): String {
+internal fun JellyfinItem.localizedLibraryLabel(): String {
     val resId = localizedLibraryLabelRes(name, collectionType)
     return if (resId != null) stringResource(resId) else name
 }
@@ -161,6 +162,8 @@ fun JellyfinScreen(
     onOpenRemote: () -> Unit,
     onOpenItem: (itemId: String) -> Unit,
     onPlayItem: (itemId: String, title: String) -> Unit,
+    embedded: Boolean = false,
+    externalLibraryId: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
@@ -176,7 +179,7 @@ fun JellyfinScreen(
         offlineMap.values.sortedByDescending { it.downloadedAtMs }
     }
     var libraries by remember { mutableStateOf(cache.jellyfinLibraries) }
-    var selectedLibraryId by remember { mutableStateOf<String?>(null) }
+    var selectedLibraryId by remember { mutableStateOf<String?>(if (embedded) externalLibraryId else null) }
     LaunchedEffect(openOfflineNonce) {
         if (openOfflineNonce > 0) {
             selectedLibraryId = OFFLINE_TAB_ID
@@ -303,6 +306,15 @@ fun JellyfinScreen(
         }
     }
 
+    LaunchedEffect(embedded, externalLibraryId) {
+        if (embedded) {
+            selectedLibraryId = externalLibraryId
+            if (externalLibraryId != OFFLINE_TAB_ID) {
+                loadContent(externalLibraryId, activeQuery)
+            }
+        }
+    }
+
     LaunchedEffect(baseUrl, svcConfig.userId, svcConfig.accessToken, svcConfig.apiKey) {
         if (baseUrl == null) return@LaunchedEffect
         if (hasAuth) {
@@ -344,64 +356,67 @@ fun JellyfinScreen(
 
     Scaffold(
         containerColor = ObsidianBg,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ObsidianBg)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = "Jellyfin",
-                    style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                    color = TextPrimary,
-                    modifier = if (showTopBarSearch) Modifier else Modifier.weight(1f),
-                )
-                if (showTopBarSearch) {
-                    CinematicSearchField(
-                        value = searchQuery,
-                        onValueChange = { next ->
-                            searchQuery = next
-                            if (next.isBlank() && activeQuery.isNotBlank()) {
-                                activeQuery = ""
-                                loadContent(selectedLibraryId, "")
-                            }
-                        },
-                        placeholder = stringResource(R.string.jellyfin_search_placeholder),
-                        onSearch = ::submitWatchSearch,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp),
-                        trailingAction = {
-                            TextButton(onClick = ::submitWatchSearch) {
-                                Text(stringResource(R.string.action_go), color = PrimaryVioletSoft)
-                            }
-                        },
+            if (!embedded) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ObsidianBg)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Jellyfin",
+                        style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                        color = TextPrimary,
+                        modifier = if (showTopBarSearch) Modifier else Modifier.weight(1f),
                     )
-                }
-                if (baseUrl != null) {
-                    if (hasAuth) {
+                    if (showTopBarSearch) {
+                        CinematicSearchField(
+                            value = searchQuery,
+                            onValueChange = { next ->
+                                searchQuery = next
+                                if (next.isBlank() && activeQuery.isNotBlank()) {
+                                    activeQuery = ""
+                                    loadContent(selectedLibraryId, "")
+                                }
+                            },
+                            placeholder = stringResource(R.string.jellyfin_search_placeholder),
+                            onSearch = ::submitWatchSearch,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp),
+                            trailingAction = {
+                                TextButton(onClick = ::submitWatchSearch) {
+                                    Text(stringResource(R.string.action_go), color = PrimaryVioletSoft)
+                                }
+                            },
+                        )
+                    }
+                    if (baseUrl != null) {
+                        if (hasAuth) {
+                            GlassIconButton(
+                                icon = Icons.Rounded.SettingsRemote,
+                                contentDescription = "Remote control devices",
+                                onClick = onOpenRemote,
+                                size = if (isCompactHeight) 36.dp else 40.dp,
+                            )
+                        }
                         GlassIconButton(
-                            icon = Icons.Rounded.SettingsRemote,
-                            contentDescription = "Remote control devices",
-                            onClick = onOpenRemote,
+                            icon = Icons.Rounded.Language,
+                            contentDescription = "Open Jellyfin Web UI",
+                            onClick = onOpenWebUi,
                             size = if (isCompactHeight) 36.dp else 40.dp,
                         )
                     }
-                    GlassIconButton(
-                        icon = Icons.Rounded.Language,
-                        contentDescription = "Open Jellyfin Web UI",
-                        onClick = onOpenWebUi,
-                        size = if (isCompactHeight) 36.dp else 40.dp,
-                    )
                 }
             }
         },
     ) { padding ->
-        if (baseUrl == null || !svcConfig.enabled) {
+        if (selectedLibraryId != OFFLINE_TAB_ID && (baseUrl == null || !svcConfig.enabled)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -418,7 +433,7 @@ fun JellyfinScreen(
             return@Scaffold
         }
 
-        if (!hasAuth) {
+        if (selectedLibraryId != OFFLINE_TAB_ID && !hasAuth) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -482,9 +497,10 @@ fun JellyfinScreen(
                             Button(
                                 onClick = {
                                     scope.launch {
+                                        val url = baseUrl ?: return@launch
                                         isLoggingIn = true
                                         errorMessage = null
-                                        when (val auth = container.jellyfinApi.authenticateByName(baseUrl, loginUser.trim(), loginPass)) {
+                                        when (val auth = container.jellyfinApi.authenticateByName(url, loginUser.trim(), loginPass)) {
                                             is ApiResult.Success -> {
                                                 container.configRepository.updateService(ServiceType.JELLYFIN) {
                                                     it.copy(
@@ -526,94 +542,100 @@ fun JellyfinScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 4.dp else 6.dp),
-                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 12.dp),
-            ) {
-                if (!isCompactHeight) {
-                    CinematicSearchField(
-                        value = searchQuery,
-                        onValueChange = { next ->
-                            searchQuery = next
-                            if (next.isBlank() && activeQuery.isNotBlank()) {
-                                activeQuery = ""
-                                loadContent(selectedLibraryId, "")
-                            }
-                        },
-                        placeholder = stringResource(R.string.jellyfin_search_placeholder),
-                        onSearch = ::submitWatchSearch,
-                        trailingAction = {
-                            TextButton(onClick = ::submitWatchSearch) {
-                                Text(stringResource(R.string.action_go), color = PrimaryVioletSoft)
-                            }
-                        },
-                    )
-                }
+            val showEmbeddedSearch = embedded && selectedLibraryId != OFFLINE_TAB_ID
+            val showStandaloneHeader = !embedded
+            if (showEmbeddedSearch || showStandaloneHeader) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 4.dp else 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 12.dp),
+                ) {
+                    if (showEmbeddedSearch || !isCompactHeight) {
+                        CinematicSearchField(
+                            value = searchQuery,
+                            onValueChange = { next ->
+                                searchQuery = next
+                                if (next.isBlank() && activeQuery.isNotBlank()) {
+                                    activeQuery = ""
+                                    loadContent(selectedLibraryId, "")
+                                }
+                            },
+                            placeholder = stringResource(R.string.jellyfin_search_placeholder),
+                            onSearch = ::submitWatchSearch,
+                            trailingAction = {
+                                TextButton(onClick = ::submitWatchSearch) {
+                                    Text(stringResource(R.string.action_go), color = PrimaryVioletSoft)
+                                }
+                            },
+                        )
+                    }
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        TonalFilterPill(
-                            label = stringResource(R.string.jellyfin_latest),
-                            selected = selectedLibraryId == null,
-                            onClick = {
-                                if (selectedLibraryId != null) {
-                                    selectedLibraryId = null
-                                    loadContent(null, activeQuery)
-                                }
-                            },
-                        )
-                    }
-                    item {
-                        val offlineCount = offlineEntries.count { it.status == OfflineDownloadStatus.COMPLETED }
-                        TonalFilterPill(
-                            label = stringResource(R.string.offline_tab_label, offlineCount),
-                            selected = selectedLibraryId == OFFLINE_TAB_ID,
-                            leadingIcon = Icons.Rounded.OfflinePin,
-                            accentColor = if (offlineCount > 0) SuccessGreen else PrimaryViolet,
-                            onClick = { selectedLibraryId = OFFLINE_TAB_ID },
-                        )
-                    }
-                    item {
-                        TonalFilterPill(
-                            label = stringResource(R.string.jellyfin_favorites_tab),
-                            selected = selectedLibraryId == FAVORITES_TAB_ID,
-                            leadingIcon = Icons.Rounded.Favorite,
-                            accentColor = ErrorRose,
-                            onClick = {
-                                if (selectedLibraryId != FAVORITES_TAB_ID) {
-                                    selectedLibraryId = FAVORITES_TAB_ID
-                                    loadContent(FAVORITES_TAB_ID, "")
-                                }
-                            },
-                        )
-                    }
-                    item {
-                        TonalFilterPill(
-                            label = stringResource(R.string.jellyfin_collections_tab),
-                            selected = selectedLibraryId == COLLECTIONS_TAB_ID,
-                            leadingIcon = Icons.Rounded.CollectionsBookmark,
-                            accentColor = SecondaryCyan,
-                            onClick = {
-                                if (selectedLibraryId != COLLECTIONS_TAB_ID) {
-                                    selectedLibraryId = COLLECTIONS_TAB_ID
-                                    loadContent(COLLECTIONS_TAB_ID, "")
-                                }
-                            },
-                        )
-                    }
-                    items(libraries, key = { it.id }) { lib ->
-                        TonalFilterPill(
-                            label = lib.localizedLibraryLabel(),
-                            selected = selectedLibraryId == lib.id,
-                            onClick = {
-                                if (selectedLibraryId != lib.id) {
-                                    selectedLibraryId = lib.id
-                                    loadContent(lib.id, activeQuery)
-                                }
-                            },
-                        )
+                    if (!embedded) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                TonalFilterPill(
+                                    label = stringResource(R.string.jellyfin_latest),
+                                    selected = selectedLibraryId == null,
+                                    onClick = {
+                                        if (selectedLibraryId != null) {
+                                            selectedLibraryId = null
+                                            loadContent(null, activeQuery)
+                                        }
+                                    },
+                                )
+                            }
+                            item {
+                                val offlineCount = offlineEntries.count { it.status == OfflineDownloadStatus.COMPLETED }
+                                TonalFilterPill(
+                                    label = stringResource(R.string.offline_tab_label, offlineCount),
+                                    selected = selectedLibraryId == OFFLINE_TAB_ID,
+                                    leadingIcon = Icons.Rounded.OfflinePin,
+                                    accentColor = if (offlineCount > 0) SuccessGreen else PrimaryViolet,
+                                    onClick = { selectedLibraryId = OFFLINE_TAB_ID },
+                                )
+                            }
+                            item {
+                                TonalFilterPill(
+                                    label = stringResource(R.string.jellyfin_favorites_tab),
+                                    selected = selectedLibraryId == FAVORITES_TAB_ID,
+                                    leadingIcon = Icons.Rounded.Favorite,
+                                    accentColor = ErrorRose,
+                                    onClick = {
+                                        if (selectedLibraryId != FAVORITES_TAB_ID) {
+                                            selectedLibraryId = FAVORITES_TAB_ID
+                                            loadContent(FAVORITES_TAB_ID, "")
+                                        }
+                                    },
+                                )
+                            }
+                            item {
+                                TonalFilterPill(
+                                    label = stringResource(R.string.jellyfin_collections_tab),
+                                    selected = selectedLibraryId == COLLECTIONS_TAB_ID,
+                                    leadingIcon = Icons.Rounded.CollectionsBookmark,
+                                    accentColor = SecondaryCyan,
+                                    onClick = {
+                                        if (selectedLibraryId != COLLECTIONS_TAB_ID) {
+                                            selectedLibraryId = COLLECTIONS_TAB_ID
+                                            loadContent(COLLECTIONS_TAB_ID, "")
+                                        }
+                                    },
+                                )
+                            }
+                            items(libraries, key = { it.id }) { lib ->
+                                TonalFilterPill(
+                                    label = lib.localizedLibraryLabel(),
+                                    selected = selectedLibraryId == lib.id,
+                                    onClick = {
+                                        if (selectedLibraryId != lib.id) {
+                                            selectedLibraryId = lib.id
+                                            loadContent(lib.id, activeQuery)
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -711,6 +733,7 @@ fun JellyfinScreen(
                             item { Spacer(Modifier.height(16.dp)) }
                         }
                     } else {
+                        val onlineUrl = baseUrl.orEmpty()
                         val tabItems = itemsByKey[cacheKey(currentLibId, activeQuery)]
                         val heroItem = remember(currentLibId, activeQuery, resumeItems, nextUpItems, tabItems) {
                             if (currentLibId == null && activeQuery.isBlank()) {
@@ -733,9 +756,9 @@ fun JellyfinScreen(
                             if (heroItem != null) {
                                 item {
                                     val heroImage = if (heroItem.backdropImageTags.isNotEmpty()) {
-                                        container.jellyfinApi.buildBackdropImageUrl(baseUrl, heroItem.id, 960)
+                                        container.jellyfinApi.buildBackdropImageUrl(onlineUrl, heroItem.id, 960)
                                     } else {
-                                        container.jellyfinApi.buildPrimaryImageUrl(baseUrl, heroItem.id, 720)
+                                        container.jellyfinApi.buildPrimaryImageUrl(onlineUrl, heroItem.id, 720)
                                     }
                                     WatchHeroCard(
                                         item = heroItem,
@@ -775,7 +798,7 @@ fun JellyfinScreen(
                                             items(railResume, key = { "resume_${it.id}" }) { item ->
                                                 ResumeRowItem(
                                                     item = item,
-                                                    imageUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 480),
+                                                    imageUrl = container.jellyfinApi.buildPrimaryImageUrl(onlineUrl, item.id, 480),
                                                     onOpenDetails = { onOpenItem(item.id) },
                                                     onPlay = {
                                                         val playTitle = if (!item.seriesName.isNullOrBlank()) {
@@ -800,7 +823,7 @@ fun JellyfinScreen(
                                             items(nextUpItems, key = { "nextup_${it.id}" }) { item ->
                                                 ResumeRowItem(
                                                     item = item,
-                                                    imageUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 480),
+                                                    imageUrl = container.jellyfinApi.buildPrimaryImageUrl(onlineUrl, item.id, 480),
                                                     onOpenDetails = { onOpenItem(item.id) },
                                                     onPlay = {
                                                         val playTitle = if (!item.seriesName.isNullOrBlank()) {
@@ -856,7 +879,7 @@ fun JellyfinScreen(
                                         for (item in rowItems) {
                                             JellyfinPosterTile(
                                                 item = item,
-                                                posterUrl = container.jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, 340),
+                                                posterUrl = container.jellyfinApi.buildPrimaryImageUrl(onlineUrl, item.id, 340),
                                                 onClick = { onOpenItem(item.id) },
                                                 modifier = Modifier.weight(1f),
                                             )

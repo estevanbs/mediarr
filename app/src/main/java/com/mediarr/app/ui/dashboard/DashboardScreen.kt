@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsRemote
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Button
@@ -112,12 +114,14 @@ import com.mediarr.app.ui.theme.SuccessGreen
 import com.mediarr.app.ui.theme.SurfaceElevated
 import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
+import com.mediarr.app.ui.theme.WarningAmber
 import com.mediarr.app.ui.theme.tabularNums
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -132,6 +136,7 @@ fun DashboardScreen(
     onOpenJellyseerrDetail: (mediaType: String, mediaId: Int) -> Unit,
     onOpenRemote: () -> Unit,
     onOpenOfflineDownloads: () -> Unit = {},
+    embedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -153,6 +158,7 @@ fun DashboardScreen(
     var healthMap by remember { mutableStateOf(cache.healthMap) }
     var resumeItems by remember { mutableStateOf(cache.dashboardResumeItems) }
     var nextUpItems by remember { mutableStateOf(cache.dashboardNextUpItems) }
+    var trendingItems by remember { mutableStateOf(cache.seerrResultsByKey["TRENDING"].orEmpty()) }
     var upcomingEpisodes by remember { mutableStateOf(cache.dashboardUpcomingEpisodes) }
     var transferSummary by remember { mutableStateOf(cache.dashboardTransferSummary) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(cache.availableUpdate) }
@@ -253,6 +259,8 @@ fun DashboardScreen(
             val dlCfg = config.serviceConfig(ServiceType.DOWNLOADER)
             val sonarrUrl = config.resolveBaseUrl(ServiceType.SONARR)
             val sonarrCfg = config.serviceConfig(ServiceType.SONARR)
+            val seerrUrl = config.resolveBaseUrl(ServiceType.JELLYSEERR)
+            val seerrCfg = config.serviceConfig(ServiceType.JELLYSEERR)
 
             coroutineScope {
                 val healthDeferred = async { container.healthChecker.checkAll(config) }
@@ -266,6 +274,17 @@ fun DashboardScreen(
                 val nextUpDeferred = async {
                     if (jfUrl != null && canLoadJellyfin) {
                         (container.jellyfinApi.getNextUpItems(jfUrl, jfCfg, jfCfg.userId, limit = 10) as? ApiResult.Success)?.data
+                    } else {
+                        emptyList()
+                    }
+                }
+                val trendingDeferred = async {
+                    if (seerrUrl != null && seerrCfg.enabled) {
+                        (container.jellyseerrApi.getTrending(seerrUrl, seerrCfg) as? ApiResult.Success)
+                            ?.data
+                            ?.results
+                            ?.filter { it.mediaType == "movie" || it.mediaType == "tv" || it.title != null || it.name != null }
+                            ?.take(12)
                     } else {
                         emptyList()
                     }
@@ -296,6 +315,7 @@ fun DashboardScreen(
                 val nextHealth = healthDeferred.await()
                 val nextResume = resumeDeferred.await()
                 val nextUp = nextUpDeferred.await()
+                val nextTrending = trendingDeferred.await()
                 val nextCalendar = calendarDeferred.await()
                 val nextTransfer = transferDeferred.await()
                 val foundUpdate = updateDeferred.await()
@@ -310,6 +330,12 @@ fun DashboardScreen(
                 if (nextUp != null) {
                     nextUpItems = nextUp
                     cache.dashboardNextUpItems = nextUp
+                }
+                if (nextTrending != null) {
+                    trendingItems = nextTrending
+                    if (nextTrending.isNotEmpty()) {
+                        cache.seerrResultsByKey["TRENDING"] = nextTrending
+                    }
                 }
                 if (nextCalendar != null) {
                     upcomingEpisodes = nextCalendar.take(10)
@@ -339,63 +365,66 @@ fun DashboardScreen(
 
     Scaffold(
         containerColor = ObsidianBg,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ObsidianBg)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_mediarr_logo),
-                    contentDescription = null,
+            if (!embedded) {
+                Row(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, HairlineLight, RoundedCornerShape(10.dp)),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = TextPrimary,
-                        maxLines = 1,
+                        .fillMaxWidth()
+                        .background(ObsidianBg)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_mediarr_logo),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, HairlineLight, RoundedCornerShape(10.dp)),
                     )
-                    if (tailscaleStatus.isVpnActive) {
-                        CompactTailscaleChip(
-                            status = tailscaleStatus,
-                            tailscaleHost = config.tailscaleHost,
-                            onClick = openTailscaleApp,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    } else {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.app_tagline),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = TextPrimary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (tailscaleStatus.isVpnActive) {
+                            CompactTailscaleChip(
+                                status = tailscaleStatus,
+                                tailscaleHost = config.tailscaleHost,
+                                onClick = openTailscaleApp,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.app_tagline),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
+                    if (config.isConfigured(ServiceType.JELLYFIN) &&
+                        (jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank())
+                    ) {
+                        GlassIconButton(
+                            icon = Icons.Rounded.SettingsRemote,
+                            contentDescription = "Jellyfin Remote Control",
+                            onClick = onOpenRemote,
                         )
                     }
-                }
-                val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
-                if (config.isConfigured(ServiceType.JELLYFIN) &&
-                    (jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank())
-                ) {
                     GlassIconButton(
-                        icon = Icons.Rounded.SettingsRemote,
-                        contentDescription = "Jellyfin Remote Control",
-                        onClick = onOpenRemote,
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = "Server Settings",
+                        onClick = onOpenSettings,
                     )
                 }
-                GlassIconButton(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = "Server Settings",
-                    onClick = onOpenSettings,
-                )
             }
         },
     ) { padding ->
@@ -636,6 +665,24 @@ fun DashboardScreen(
                     }
                 }
 
+                if (config.isServiceEnabled(ServiceType.JELLYSEERR) && trendingItems.isNotEmpty()) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SectionHeader(
+                                title = stringResource(R.string.dashboard_trending_to_request),
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(trendingItems, key = { "dash_trend_${it.mediaType}_${it.id}" }) { media ->
+                                    DashboardTrendingCard(
+                                        media = media,
+                                        onClick = { onOpenJellyseerrDetail(media.mediaType, media.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (config.isServiceEnabled(ServiceType.DOWNLOADER) && transferSummary != null) {
                     item {
                         val summary = transferSummary!!
@@ -764,6 +811,82 @@ fun DashboardScreen(
 
                 item { Spacer(Modifier.height(16.dp)) }
             }
+        }
+    }
+}
+
+@Composable
+private fun DashboardTrendingCard(
+    media: JellyseerrMediaResult,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(108.dp)
+            .clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val posterShape = RoundedCornerShape(14.dp)
+        Box(
+            modifier = Modifier
+                .width(108.dp)
+                .height(160.dp)
+                .clip(posterShape)
+                .background(SurfaceElevated)
+                .border(1.dp, HairlineLight, posterShape),
+        ) {
+            MediarrAsyncImage(
+                model = media.tmdbPosterUrl,
+                contentDescription = media.displayTitle,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            media.voteAverage?.takeIf { it > 0.0 }?.let { score ->
+                GlassMetaChip(
+                    text = String.format(Locale.US, "%.1f", score),
+                    icon = Icons.Rounded.Star,
+                    tint = WarningAmber,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp),
+                )
+            }
+            val statusCode = media.mediaInfo?.status
+            val badgeText = when (statusCode) {
+                5 -> stringResource(R.string.seerr_status_available)
+                4 -> stringResource(R.string.seerr_status_partial)
+                3 -> stringResource(R.string.seerr_status_processing)
+                2 -> stringResource(R.string.seerr_status_pending)
+                else -> null
+            }
+            if (badgeText != null) {
+                val badgeTint = when (statusCode) {
+                    5 -> SuccessGreen
+                    2, 3, 4 -> WarningAmber
+                    else -> PrimaryVioletSoft
+                }
+                GlassMetaChip(
+                    text = badgeText,
+                    tint = badgeTint,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp),
+                )
+            }
+        }
+        Text(
+            text = media.displayTitle,
+            style = MaterialTheme.typography.labelMedium,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        media.year?.let { yr ->
+            Text(
+                text = yr,
+                style = MaterialTheme.typography.labelSmall.tabularNums(),
+                color = TextSecondary,
+            )
         }
     }
 }

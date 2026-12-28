@@ -62,10 +62,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -108,20 +106,19 @@ import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.offline.OfflineDownloadService
 import com.mediarr.app.ui.arr.ArrHubScreen
-import com.mediarr.app.ui.components.AnimatedCompassIcon
 import com.mediarr.app.ui.components.AnimatedDownloadIcon
 import com.mediarr.app.ui.components.AnimatedHomeIcon
 import com.mediarr.app.ui.components.AnimatedLayersIcon
-import com.mediarr.app.ui.components.AnimatedWatchIcon
 import com.mediarr.app.ui.components.rememberPressScale
-import com.mediarr.app.ui.dashboard.DashboardScreen
 import com.mediarr.app.ui.downloads.DownloadsScreen
 import com.mediarr.app.ui.jellyfin.JellyfinDetailScreen
 import com.mediarr.app.ui.jellyfin.JellyfinPlayerScreen
 import com.mediarr.app.ui.jellyfin.JellyfinRemoteScreen
-import com.mediarr.app.ui.jellyfin.JellyfinScreen
 import com.mediarr.app.ui.jellyseerr.JellyseerrDetailScreen
-import com.mediarr.app.ui.jellyseerr.JellyseerrScreen
+import com.mediarr.app.ui.media.MEDIA_SECTION_DISCOVER
+import com.mediarr.app.ui.media.MEDIA_SECTION_JELLYFIN_SIGNIN
+import com.mediarr.app.ui.media.MEDIA_SECTION_OFFLINE
+import com.mediarr.app.ui.media.MediaHubScreen
 import com.mediarr.app.ui.settings.SettingsScreen
 import com.mediarr.app.ui.theme.HairlineLight
 import com.mediarr.app.ui.theme.ObsidianBg
@@ -138,9 +135,7 @@ private enum class TopLevelTab(
     @StringRes val labelRes: Int,
     val icon: ImageVector,
 ) {
-    HOME("home", R.string.nav_home, Icons.Rounded.Dashboard),
-    WATCH("watch", R.string.nav_watch, Icons.Rounded.PlayCircle),
-    DISCOVER("discover", R.string.nav_discover, Icons.Rounded.Explore),
+    HOME("home", R.string.nav_media, Icons.Rounded.Dashboard),
     ARR("arr", R.string.nav_arr, Icons.Rounded.Layers),
     DOWNLOADS("downloads", R.string.nav_downloads, Icons.Rounded.Download),
 }
@@ -388,7 +383,8 @@ private fun MediarrAppContent(
     var selectedArrService by remember {
         mutableStateOf(enabledArrServices.firstOrNull() ?: ServiceType.SONARR)
     }
-    var openWatchOfflineNonce by remember { mutableIntStateOf(0) }
+    var mediaTargetSection by remember { mutableStateOf<String?>(null) }
+    var mediaTargetNonce by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(config.trustSelfSignedCerts) {
         container.updateTlsPolicy(config.trustSelfSignedCerts)
@@ -437,9 +433,14 @@ private fun MediarrAppContent(
         }
     }
 
+    fun openMediaSection(section: String) {
+        mediaTargetSection = section
+        mediaTargetNonce++
+        navigateTopLevel(TopLevelTab.HOME.route)
+    }
+
     fun openWatchOffline() {
-        openWatchOfflineNonce++
-        navigateTopLevel(TopLevelTab.WATCH.route)
+        openMediaSection(MEDIA_SECTION_OFFLINE)
     }
 
     LaunchedEffect(pendingDestination, pendingDestinationNonce) {
@@ -451,8 +452,8 @@ private fun MediarrAppContent(
 
     fun navigateToService(service: ServiceType) {
         when (service) {
-            ServiceType.JELLYFIN -> navigateTopLevel(TopLevelTab.WATCH.route)
-            ServiceType.JELLYSEERR -> navigateTopLevel(TopLevelTab.DISCOVER.route)
+            ServiceType.JELLYFIN -> openMediaSection(MEDIA_SECTION_JELLYFIN_SIGNIN)
+            ServiceType.JELLYSEERR -> openMediaSection(MEDIA_SECTION_DISCOVER)
             ServiceType.SONARR, ServiceType.RADARR, ServiceType.BAZARR, ServiceType.PROWLARR, ServiceType.LINGARR -> {
                 selectedArrService = service
                 navigateTopLevel(TopLevelTab.ARR.route)
@@ -538,9 +539,12 @@ private fun MediarrAppContent(
                 },
             ) {
                 composable(TopLevelTab.HOME.route) {
-                    DashboardScreen(
+                    MediaHubScreen(
                         container = container,
                         config = config,
+                        targetSection = mediaTargetSection,
+                        targetSectionNonce = mediaTargetNonce,
+                        onConsumeTargetSection = { mediaTargetSection = null },
                         onOpenSettings = { navController.navigate("settings") },
                         onNavigateToService = ::navigateToService,
                         onOpenWebUi = ::openWebUi,
@@ -550,21 +554,6 @@ private fun MediarrAppContent(
                             navController.navigate("jellyseerr_detail/$mediaType/$mediaId")
                         },
                         onOpenRemote = { openRemote() },
-                        onOpenOfflineDownloads = ::openWatchOffline,
-                    )
-                }
-
-                composable(TopLevelTab.WATCH.route) {
-                    JellyfinScreen(
-                        container = container,
-                        config = config,
-                        openOfflineNonce = openWatchOfflineNonce,
-                        onConsumeOpenOffline = { openWatchOfflineNonce = 0 },
-                        onOpenSettings = { navController.navigate("settings") },
-                        onOpenWebUi = { openWebUi(ServiceType.JELLYFIN) },
-                        onOpenRemote = { openRemote() },
-                        onOpenItem = { itemId -> navController.navigate("jellyfin_detail/$itemId") },
-                        onPlayItem = ::openPlayer,
                     )
                 }
 
@@ -627,18 +616,6 @@ private fun MediarrAppContent(
                             navController.navigate("jellyfin_player/$nextId?title=$encoded") {
                                 popUpTo("jellyfin_player/{itemId}?title={title}") { inclusive = true }
                             }
-                        },
-                    )
-                }
-
-                composable(TopLevelTab.DISCOVER.route) {
-                    JellyseerrScreen(
-                        container = container,
-                        config = config,
-                        onOpenSettings = { navController.navigate("settings") },
-                        onOpenWebUi = { openWebUi(ServiceType.JELLYSEERR) },
-                        onOpenDetail = { mediaType, mediaId ->
-                            navController.navigate("jellyseerr_detail/$mediaType/$mediaId")
                         },
                     )
                 }
@@ -724,8 +701,6 @@ private fun TopLevelTabIcon(
 ) {
     when (tab) {
         TopLevelTab.HOME -> AnimatedHomeIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
-        TopLevelTab.WATCH -> AnimatedWatchIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
-        TopLevelTab.DISCOVER -> AnimatedCompassIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
         TopLevelTab.ARR -> AnimatedLayersIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
         TopLevelTab.DOWNLOADS -> AnimatedDownloadIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
     }

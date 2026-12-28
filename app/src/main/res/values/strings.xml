@@ -161,6 +161,9 @@
     <string name="seerr_status_declined">Declined</string>
     <string name="seerr_status_failed">Failed</string>
     <string name="seerr_status_completed">Completed</string>
+    <string name="seerr_status_available">Available</string>
+    <string name="seerr_status_partial">Partial</string>
+    <string name="seerr_status_processing">Processing</string>
 
     <!-- *arr Stack -->
     <string name="arr_hub_title">*arr Stack • %1$s</string>
@@ -497,5 +500,7 @@
     <string name="arr_delete_add_exclusion">Prevent re-adding from import lists</string>
     <string name="arr_deleted_from">Removed %1$s from %2$s</string>
     <string name="action_delete">Delete</string>
+    <string name="nav_media">Media</string>
+    <string name="dashboard_trending_to_request">Trending to Request</string>
     <string name="tailscale_offline_videos_button">Offline Videos</string>
 </resources>

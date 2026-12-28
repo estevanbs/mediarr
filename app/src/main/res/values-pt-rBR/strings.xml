@@ -161,6 +161,9 @@
     <string name="seerr_status_declined">Recusado</string>
     <string name="seerr_status_failed">Falhou</string>
     <string name="seerr_status_completed">Concluído</string>
+    <string name="seerr_status_available">Disponível</string>
+    <string name="seerr_status_partial">Parcial</string>
+    <string name="seerr_status_processing">Processando</string>
 
     <!-- *arr Stack -->
     <string name="arr_hub_title">Stack *arr • %1$s</string>
@@ -497,5 +500,7 @@
     <string name="arr_delete_add_exclusion">Impedir que seja readicionado por listas</string>
     <string name="arr_deleted_from">%1$s removido do %2$s</string>
     <string name="action_delete">Excluir</string>
+    <string name="nav_media">Mídia</string>
+    <string name="dashboard_trending_to_request">Em Alta para Pedir</string>
     <string name="tailscale_offline_videos_button">Vídeos Offline</string>
 </resources>

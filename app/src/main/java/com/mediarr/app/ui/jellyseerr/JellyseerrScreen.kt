@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -116,6 +117,8 @@ fun JellyseerrScreen(
     onOpenSettings: () -> Unit,
     onOpenWebUi: () -> Unit,
     onOpenDetail: (mediaType: String, mediaId: Int) -> Unit,
+    embedded: Boolean = false,
+    externalSubTab: Int? = null,
 ) {
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
@@ -128,7 +131,12 @@ fun JellyseerrScreen(
     val svcConfig = config.serviceConfig(ServiceType.JELLYSEERR)
 
     val cache = container.uiCache
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Discover, 1 = Requests
+    var selectedTab by remember { mutableIntStateOf(if (embedded) (externalSubTab ?: 0) else 0) } // 0 = Discover, 1 = Requests
+    LaunchedEffect(embedded, externalSubTab) {
+        if (embedded && externalSubTab != null) {
+            selectedTab = externalSubTab
+        }
+    }
     var selectedFeed by remember { mutableStateOf(DiscoverFeed.TRENDING) }
     var searchQuery by remember { mutableStateOf("") }
     var activeQuery by remember { mutableStateOf("") }
@@ -235,42 +243,45 @@ fun JellyseerrScreen(
 
     Scaffold(
         containerColor = ObsidianBg,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ObsidianBg)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = "Jellyseerr",
-                    style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                    color = TextPrimary,
-                    modifier = if (isCompactHeight) Modifier else Modifier.weight(1f),
-                )
-                if (isCompactHeight && baseUrl != null && svcConfig.enabled) {
-                    Spacer(Modifier.weight(1f))
-                    SegmentedControlRow(
-                        labels = listOf(
-                            stringResource(R.string.seerr_discover),
-                            stringResource(R.string.seerr_requests_count, requests?.size ?: 0),
-                        ),
-                        selectedIndex = selectedTab,
-                        onSelect = { selectedTab = it },
-                        modifier = Modifier.widthIn(max = 310.dp),
+            if (!embedded) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ObsidianBg)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Jellyseerr",
+                        style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                        color = TextPrimary,
+                        modifier = if (isCompactHeight) Modifier else Modifier.weight(1f),
                     )
-                }
-                if (baseUrl != null) {
-                    GlassIconButton(
-                        icon = Icons.Rounded.Language,
-                        contentDescription = "Open Jellyseerr Web UI",
-                        onClick = onOpenWebUi,
-                        size = if (isCompactHeight) 36.dp else 40.dp,
-                    )
+                    if (isCompactHeight && baseUrl != null && svcConfig.enabled) {
+                        Spacer(Modifier.weight(1f))
+                        SegmentedControlRow(
+                            labels = listOf(
+                                stringResource(R.string.seerr_discover),
+                                stringResource(R.string.seerr_requests_count, requests?.size ?: 0),
+                            ),
+                            selectedIndex = selectedTab,
+                            onSelect = { selectedTab = it },
+                            modifier = Modifier.widthIn(max = 310.dp),
+                        )
+                    }
+                    if (baseUrl != null) {
+                        GlassIconButton(
+                            icon = Icons.Rounded.Language,
+                            contentDescription = "Open Jellyseerr Web UI",
+                            onClick = onOpenWebUi,
+                            size = if (isCompactHeight) 36.dp else 40.dp,
+                        )
+                    }
                 }
             }
         },
@@ -297,7 +308,7 @@ fun JellyseerrScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            if (!isCompactHeight) {
+            if (!embedded && !isCompactHeight) {
                 SegmentedControlRow(
                     labels = listOf(
                         stringResource(R.string.seerr_discover),
