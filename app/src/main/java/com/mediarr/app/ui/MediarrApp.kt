@@ -17,13 +17,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +58,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
@@ -102,6 +109,9 @@ import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.offline.OfflineDownloadService
 import com.mediarr.app.ui.arr.ArrHubScreen
+import com.mediarr.app.ui.components.rememberKickRotation
+import com.mediarr.app.ui.components.rememberPopScale
+import com.mediarr.app.ui.components.rememberPressScale
 import com.mediarr.app.ui.dashboard.DashboardScreen
 import com.mediarr.app.ui.downloads.DownloadsScreen
 import com.mediarr.app.ui.jellyfin.JellyfinDetailScreen
@@ -728,15 +738,37 @@ private fun CinematicNavigationRail(
             tabs.forEach { tab ->
                 val selected = currentRoute == tab.route
                 val tabLabel = stringResource(tab.labelRes)
-                val pillBg by animateColorAsState(
-                    targetValue = if (selected) PrimaryViolet.copy(alpha = 0.18f) else Color.Transparent,
-                    animationSpec = tween(200, easing = FastOutSlowInEasing),
-                    label = "railPillBg",
+                var tapNonce by remember { mutableIntStateOf(0) }
+                val interactionSource = remember { MutableInteractionSource() }
+                val pressScale = rememberPressScale(interactionSource, pressedScale = 0.90f)
+                val pillScale by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0.72f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "railPillScale",
                 )
-                val pillBorder by animateColorAsState(
-                    targetValue = if (selected) PrimaryViolet.copy(alpha = 0.36f) else Color.Transparent,
-                    animationSpec = tween(200, easing = FastOutSlowInEasing),
-                    label = "railPillBorder",
+                val pillAlpha by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0f,
+                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                    label = "railPillAlpha",
+                )
+                val activeScale by animateFloatAsState(
+                    targetValue = if (selected) 1.08f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "railIconActiveScale",
+                )
+                val iconPop = rememberPopScale(
+                    triggerKey = if (selected) tapNonce to true else -1,
+                    peakScale = 1.22f,
+                )
+                val iconSpin = rememberKickRotation(
+                    triggerKey = if (selected && tab == TopLevelTab.DISCOVER) tapNonce to true else -1,
+                    kickDegrees = -22f,
                 )
                 val iconTint by animateColorAsState(
                     targetValue = if (selected) PrimaryVioletSoft else TextSecondary.copy(alpha = 0.85f),
@@ -751,26 +783,54 @@ private fun CinematicNavigationRail(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer {
+                            scaleX = pressScale
+                            scaleY = pressScale
+                        }
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectTab(tab) }
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current,
+                            onClick = {
+                                tapNonce++
+                                onSelectTab(tab)
+                            },
+                        )
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(pillBg)
-                            .border(1.dp, pillBorder, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tabLabel,
-                            tint = iconTint,
-                            modifier = Modifier.size(20.dp),
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer {
+                                    scaleX = pillScale
+                                    scaleY = pillScale
+                                    alpha = pillAlpha
+                                }
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(PrimaryViolet.copy(alpha = 0.18f))
+                                .border(1.dp, PrimaryViolet.copy(alpha = 0.36f), RoundedCornerShape(999.dp)),
                         )
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tabLabel,
+                                tint = iconTint,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer {
+                                        val s = activeScale * iconPop
+                                        scaleX = s
+                                        scaleY = s
+                                        rotationZ = iconSpin
+                                    },
+                            )
+                        }
                     }
                     Text(
                         text = tabLabel,
@@ -822,15 +882,45 @@ private fun CinematicBottomNavBar(
             tabs.forEach { tab ->
                 val selected = currentRoute == tab.route
                 val tabLabel = stringResource(tab.labelRes)
-                val pillBg by animateColorAsState(
-                    targetValue = if (selected) PrimaryViolet.copy(alpha = 0.18f) else Color.Transparent,
-                    animationSpec = tween(200, easing = FastOutSlowInEasing),
-                    label = "navPillBg",
+                var tapNonce by remember { mutableIntStateOf(0) }
+                val interactionSource = remember { MutableInteractionSource() }
+                val pressScale = rememberPressScale(interactionSource, pressedScale = 0.90f)
+                val pillScaleX by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0.58f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "navPillScaleX",
                 )
-                val pillBorder by animateColorAsState(
-                    targetValue = if (selected) PrimaryViolet.copy(alpha = 0.36f) else Color.Transparent,
-                    animationSpec = tween(200, easing = FastOutSlowInEasing),
-                    label = "navPillBorder",
+                val pillAlpha by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0f,
+                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                    label = "navPillAlpha",
+                )
+                val activeScale by animateFloatAsState(
+                    targetValue = if (selected) 1.08f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "navIconActiveScale",
+                )
+                val iconLift by animateDpAsState(
+                    targetValue = if (selected) (-1).dp else 0.dp,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "navIconLift",
+                )
+                val iconPop = rememberPopScale(
+                    triggerKey = if (selected) tapNonce to true else -1,
+                    peakScale = 1.24f,
+                )
+                val iconSpin = rememberKickRotation(
+                    triggerKey = if (selected && tab == TopLevelTab.DISCOVER) tapNonce to true else -1,
+                    kickDegrees = -24f,
                 )
                 val iconTint by animateColorAsState(
                     targetValue = if (selected) PrimaryVioletSoft else TextSecondary.copy(alpha = 0.85f),
@@ -845,26 +935,54 @@ private fun CinematicBottomNavBar(
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .graphicsLayer {
+                            scaleX = pressScale
+                            scaleY = pressScale
+                        }
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { onSelectTab(tab) }
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current,
+                            onClick = {
+                                tapNonce++
+                                onSelectTab(tab)
+                            },
+                        )
                         .padding(vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(pillBg)
-                            .border(1.dp, pillBorder, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 16.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tabLabel,
-                            tint = iconTint,
-                            modifier = Modifier.size(21.dp),
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer {
+                                    scaleX = pillScaleX
+                                    alpha = pillAlpha
+                                }
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(PrimaryViolet.copy(alpha = 0.18f))
+                                .border(1.dp, PrimaryViolet.copy(alpha = 0.36f), RoundedCornerShape(999.dp)),
                         )
+                        Box(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tabLabel,
+                                tint = iconTint,
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer {
+                                        val s = activeScale * iconPop
+                                        scaleX = s
+                                        scaleY = s
+                                        translationY = iconLift.toPx()
+                                        rotationZ = iconSpin
+                                    },
+                            )
+                        }
                     }
                     Text(
                         text = tabLabel,

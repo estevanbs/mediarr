@@ -1,12 +1,23 @@
 package com.mediarr.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -44,6 +55,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -77,7 +89,17 @@ fun CinematicCard(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScale = if (onClick != null) {
+        rememberPressScale(interactionSource, pressedScale = 0.975f)
+    } else {
+        1f
+    }
     val baseMod = modifier
+        .graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+        }
         .clip(shape)
         .background(containerColor)
         .then(
@@ -92,7 +114,17 @@ fun CinematicCard(
             },
         )
         .border(1.dp, borderColor, shape)
-        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .then(
+            if (onClick != null) {
+                Modifier.clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                )
+            } else {
+                Modifier
+            },
+        )
 
     Box(modifier = baseMod, content = content)
 }
@@ -120,6 +152,19 @@ fun CinematicSearchField(
         animationSpec = tween(180, easing = FastOutSlowInEasing),
         label = "searchBg",
     )
+    val searchIconTint by animateColorAsState(
+        targetValue = if (focused) PrimaryVioletSoft else TextSecondary,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "searchIconTint",
+    )
+    val searchIconScale by animateFloatAsState(
+        targetValue = if (focused) 1.08f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "searchIconScale",
+    )
     val shape = RoundedCornerShape(26.dp)
 
     Row(
@@ -135,8 +180,13 @@ fun CinematicSearchField(
         Icon(
             imageVector = Icons.Rounded.Search,
             contentDescription = null,
-            tint = if (focused) PrimaryVioletSoft else TextSecondary,
-            modifier = Modifier.size(20.dp),
+            tint = searchIconTint,
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer {
+                    scaleX = searchIconScale
+                    scaleY = searchIconScale
+                },
         )
         Spacer(Modifier.width(10.dp))
         Box(
@@ -165,10 +215,22 @@ fun CinematicSearchField(
                     .onFocusChanged { focused = it.isFocused },
             )
         }
-        if (value.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = value.isNotEmpty(),
+            enter = scaleIn(initialScale = 0.7f, animationSpec = tween(150)) + fadeIn(tween(150)),
+            exit = scaleOut(targetScale = 0.7f, animationSpec = tween(120)) + fadeOut(tween(120)),
+        ) {
+            val clearInteraction = remember { MutableInteractionSource() }
+            val clearScale = rememberPressScale(clearInteraction, pressedScale = 0.84f)
             IconButton(
                 onClick = { onValueChange("") },
-                modifier = Modifier.size(36.dp),
+                interactionSource = clearInteraction,
+                modifier = Modifier
+                    .size(36.dp)
+                    .graphicsLayer {
+                        scaleX = clearScale
+                        scaleY = clearScale
+                    },
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
@@ -215,14 +277,25 @@ fun TonalFilterPill(
         label = "pillIcon",
     )
     val shape = RoundedCornerShape(999.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(interactionSource, pressedScale = 0.92f)
+    val iconPop = rememberPopScale(triggerKey = if (selected) 1 else 0, peakScale = if (selected) 1.20f else 1f)
 
     Row(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .height(36.dp)
             .clip(shape)
             .background(bgColor)
             .border(1.dp, borderColor, shape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -232,7 +305,12 @@ fun TonalFilterPill(
                 imageVector = leadingIcon,
                 contentDescription = null,
                 tint = iconColor,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer {
+                        scaleX = iconPop
+                        scaleY = iconPop
+                    },
             )
         }
         Text(
@@ -287,14 +365,24 @@ fun SegmentedControlRow(
                 label = "segText",
             )
             val itemShape = RoundedCornerShape(10.dp)
+            val interactionSource = remember { MutableInteractionSource() }
+            val pressScale = rememberPressScale(interactionSource, pressedScale = 0.94f)
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .graphicsLayer {
+                        scaleX = pressScale
+                        scaleY = pressScale
+                    }
                     .height(34.dp)
                     .clip(itemShape)
                     .background(bg)
                     .border(1.dp, border, itemShape)
-                    .clickable { onSelect(idx) }
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
+                        onClick = { onSelect(idx) },
+                    )
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -327,21 +415,58 @@ fun GlassIconButton(
     size: Dp = 40.dp,
     iconSize: Dp = 20.dp,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(interactionSource, pressedScale = 0.86f)
+    val animatedContainer by animateColorAsState(
+        targetValue = containerColor,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "glassBtnBg",
+    )
+    val animatedTint by animateColorAsState(
+        targetValue = tint,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "glassBtnTint",
+    )
+    val statePop = rememberPopScale(triggerKey = icon to tint, peakScale = 1.18f)
+
     Box(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .size(size)
             .clip(CircleShape)
-            .background(containerColor)
+            .background(animatedContainer)
             .border(1.dp, HairlineLight, CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(iconSize),
-        )
+        AnimatedContent(
+            targetState = icon,
+            transitionSpec = {
+                (scaleIn(initialScale = 0.72f, animationSpec = tween(170, easing = FastOutSlowInEasing)) +
+                    fadeIn(tween(150))) togetherWith
+                    (scaleOut(targetScale = 0.72f, animationSpec = tween(120)) + fadeOut(tween(120)))
+            },
+            label = "glassBtnIcon",
+        ) { targetIcon ->
+            Icon(
+                imageVector = targetIcon,
+                contentDescription = contentDescription,
+                tint = animatedTint,
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer {
+                        scaleX = statePop
+                        scaleY = statePop
+                    },
+            )
+        }
     }
 }
 

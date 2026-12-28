@@ -17,18 +17,27 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -108,6 +117,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -180,6 +190,8 @@ import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.offline.OfflineDownloadStatus
 import com.mediarr.app.ui.components.GlassIconButton
 import com.mediarr.app.ui.components.TonalFilterPill
+import com.mediarr.app.ui.components.rememberKickRotation
+import com.mediarr.app.ui.components.rememberPressScale
 import com.mediarr.app.ui.theme.GlassDark
 import com.mediarr.app.ui.theme.HairlineLight
 import com.mediarr.app.ui.theme.PrimaryViolet
@@ -1659,6 +1671,26 @@ fun JellyfinPlayerScreen(
 
                 // Center Cinema Transport Cluster (-5s • Play/Pause • +15s)
                 if (!isLoading && errorMessage == null) {
+                    var rewindNonce by remember { mutableIntStateOf(0) }
+                    var forwardNonce by remember { mutableIntStateOf(0) }
+                    val rewindInteraction = remember { MutableInteractionSource() }
+                    val playInteraction = remember { MutableInteractionSource() }
+                    val forwardInteraction = remember { MutableInteractionSource() }
+                    val rewindScale = rememberPressScale(rewindInteraction, pressedScale = 0.86f)
+                    val playScale = rememberPressScale(playInteraction, pressedScale = 0.88f)
+                    val forwardScale = rememberPressScale(forwardInteraction, pressedScale = 0.86f)
+                    val rewindKick = rememberKickRotation(rewindNonce, kickDegrees = -28f)
+                    val forwardKick = rememberKickRotation(forwardNonce, kickDegrees = 28f)
+                    val playBg by animateColorAsState(
+                        targetValue = if (isPlayingUi) Color.White.copy(alpha = 0.18f) else PrimaryViolet,
+                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                        label = "playerPlayBg",
+                    )
+                    val playBorder by animateColorAsState(
+                        targetValue = if (isPlayingUi) Color.White.copy(alpha = 0.35f) else PrimaryVioletSoft,
+                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                        label = "playerPlayBorder",
+                    )
                     Row(
                         modifier = Modifier.align(Alignment.Center),
                         horizontalArrangement = Arrangement.spacedBy(28.dp),
@@ -1666,40 +1698,58 @@ fun JellyfinPlayerScreen(
                     ) {
                         Box(
                             modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = rewindScale
+                                    scaleY = rewindScale
+                                }
                                 .size(54.dp)
                                 .clip(CircleShape)
                                 .background(GlassDark)
                                 .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                                .clickable { seekRelative(PLAYER_BUTTON_REWIND_MS) },
+                                .clickable(
+                                    interactionSource = rewindInteraction,
+                                    indication = LocalIndication.current,
+                                    onClick = {
+                                        rewindNonce++
+                                        seekRelative(PLAYER_BUTTON_REWIND_MS)
+                                    },
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            SeekStepIcon(seconds = 5, forward = false, contentDescription = "-5s")
+                            SeekStepIcon(
+                                seconds = 5,
+                                forward = false,
+                                contentDescription = "-5s",
+                                modifier = Modifier.graphicsLayer { rotationZ = rewindKick },
+                            )
                         }
 
                         Box(
                             modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = playScale
+                                    scaleY = playScale
+                                }
                                 .size(72.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (isPlayingUi) Color.White.copy(alpha = 0.18f) else PrimaryViolet,
-                                )
-                                .border(
-                                    1.5.dp,
-                                    if (isPlayingUi) Color.White.copy(alpha = 0.35f) else PrimaryVioletSoft,
-                                    CircleShape,
-                                )
-                                .clickable {
-                                    if (exoPlayer.isPlaying) {
-                                        exoPlayer.pause()
-                                    } else {
-                                        if (exoPlayer.playbackState == Player.STATE_ENDED) {
-                                            exoPlayer.seekTo(0L)
+                                .background(playBg)
+                                .border(1.5.dp, playBorder, CircleShape)
+                                .clickable(
+                                    interactionSource = playInteraction,
+                                    indication = LocalIndication.current,
+                                    onClick = {
+                                        if (exoPlayer.isPlaying) {
+                                            exoPlayer.pause()
+                                        } else {
+                                            if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                                                exoPlayer.seekTo(0L)
+                                            }
+                                            exoPlayer.play()
                                         }
-                                        exoPlayer.play()
-                                    }
-                                    isPlayingUi = exoPlayer.playWhenReady
-                                    bumpControlsTimer()
-                                },
+                                        isPlayingUi = exoPlayer.playWhenReady
+                                        bumpControlsTimer()
+                                    },
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (isBufferingUi) {
@@ -1709,25 +1759,50 @@ fun JellyfinPlayerScreen(
                                     color = Color.White,
                                 )
                             } else {
-                                Icon(
-                                    imageVector = if (isPlayingUi) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = if (isPlayingUi) "Pause" else "Play",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(38.dp),
-                                )
+                                AnimatedContent(
+                                    targetState = isPlayingUi,
+                                    transitionSpec = {
+                                        (scaleIn(initialScale = 0.72f, animationSpec = tween(170)) + fadeIn(tween(150))) togetherWith
+                                            (scaleOut(targetScale = 0.72f, animationSpec = tween(120)) + fadeOut(tween(120)))
+                                    },
+                                    label = "playerPlayPauseIcon",
+                                ) { playing ->
+                                    Icon(
+                                        imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = if (playing) "Pause" else "Play",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(38.dp),
+                                    )
+                                }
                             }
                         }
 
                         Box(
                             modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = forwardScale
+                                    scaleY = forwardScale
+                                }
                                 .size(54.dp)
                                 .clip(CircleShape)
                                 .background(GlassDark)
                                 .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                                .clickable { seekRelative(PLAYER_BUTTON_FORWARD_MS) },
+                                .clickable(
+                                    interactionSource = forwardInteraction,
+                                    indication = LocalIndication.current,
+                                    onClick = {
+                                        forwardNonce++
+                                        seekRelative(PLAYER_BUTTON_FORWARD_MS)
+                                    },
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            SeekStepIcon(seconds = 15, forward = true, contentDescription = "+15s")
+                            SeekStepIcon(
+                                seconds = 15,
+                                forward = true,
+                                contentDescription = "+15s",
+                                modifier = Modifier.graphicsLayer { rotationZ = forwardKick },
+                            )
                         }
                     }
 
@@ -2797,14 +2872,32 @@ private fun CinemaControlPill(
     accentColor: Color = PrimaryViolet,
 ) {
     val shape = RoundedCornerShape(999.dp)
-    val bg = if (active) accentColor.copy(alpha = 0.28f) else GlassDark
-    val border = if (active) accentColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.16f)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(interactionSource, pressedScale = 0.92f)
+    val bg by animateColorAsState(
+        targetValue = if (active) accentColor.copy(alpha = 0.28f) else GlassDark,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "cinemaPillBg",
+    )
+    val border by animateColorAsState(
+        targetValue = if (active) accentColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.16f),
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "cinemaPillBorder",
+    )
     Row(
         modifier = Modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(shape)
             .background(bg)
             .border(1.dp, border, shape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -2884,9 +2977,10 @@ private fun SeekStepIcon(
     seconds: Int,
     forward: Boolean,
     contentDescription: String,
+    modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(30.dp)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,

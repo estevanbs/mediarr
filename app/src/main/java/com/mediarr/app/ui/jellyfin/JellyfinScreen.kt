@@ -2,9 +2,11 @@ package com.mediarr.app.ui.jellyfin
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -93,6 +96,7 @@ import com.mediarr.app.ui.components.GlassIconButton
 import com.mediarr.app.ui.components.GlassMetaChip
 import com.mediarr.app.ui.components.MediarrAsyncImage
 import com.mediarr.app.ui.components.PosterSkeletonGrid
+import com.mediarr.app.ui.components.rememberPressScale
 import com.mediarr.app.ui.components.SectionHeader
 import com.mediarr.app.ui.components.ServiceNotConfiguredCard
 import com.mediarr.app.ui.components.TonalFilterPill
@@ -1071,14 +1075,24 @@ private fun OfflineMediaRowCard(
                     )
                 }
                 if (isReady) {
+                    val playInteraction = remember { MutableInteractionSource() }
+                    val playScale = rememberPressScale(playInteraction, pressedScale = 0.86f)
                     Box(
                         modifier = Modifier
                             .align(Alignment.Center)
+                            .graphicsLayer {
+                                scaleX = playScale
+                                scaleY = playScale
+                            }
                             .size(34.dp)
                             .clip(CircleShape)
                             .background(GlassDark)
                             .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                            .clickable(onClick = onPlay),
+                            .clickable(
+                                interactionSource = playInteraction,
+                                indication = LocalIndication.current,
+                                onClick = onPlay,
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -1201,15 +1215,25 @@ private fun ResumeRowItem(
                     ),
                 ),
         )
+        val playInteraction = remember { MutableInteractionSource() }
+        val playScale = rememberPressScale(playInteraction, pressedScale = 0.86f)
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(8.dp)
+                .graphicsLayer {
+                    scaleX = playScale
+                    scaleY = playScale
+                }
                 .size(36.dp)
                 .clip(CircleShape)
                 .background(GlassDark)
                 .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                .clickable(onClick = onPlay),
+                .clickable(
+                    interactionSource = playInteraction,
+                    indication = LocalIndication.current,
+                    onClick = onPlay,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

@@ -2,13 +2,16 @@ package com.mediarr.app.ui.components
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,6 +19,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -277,4 +283,79 @@ fun <S> AnimatedContentTransitionScope<S>.directionalTabTransition(
             -direction * (width / 12)
         }
     return enter togetherWith exit
+}
+
+/**
+ * Tactile spring scale that gently compresses while [interactionSource] is pressed and
+ * bounces cleanly back to 1f on release.
+ */
+@Composable
+fun rememberPressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.90f,
+): Float {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "pressScale",
+    )
+    return scale
+}
+
+/**
+ * One-shot bouncy pop scale triggered whenever [triggerKey] changes after initial composition.
+ */
+@Composable
+fun rememberPopScale(
+    triggerKey: Any?,
+    peakScale: Float = 1.18f,
+): Float {
+    val scaleAnim = remember { Animatable(1f) }
+    var initialized by remember { mutableStateOf(false) }
+    LaunchedEffect(triggerKey) {
+        if (!initialized) {
+            initialized = true
+            return@LaunchedEffect
+        }
+        scaleAnim.snapTo(peakScale)
+        scaleAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+        )
+    }
+    return scaleAnim.value
+}
+
+/**
+ * One-shot rotational kick (in degrees) triggered whenever [triggerKey] changes after initial composition.
+ */
+@Composable
+fun rememberKickRotation(
+    triggerKey: Any?,
+    kickDegrees: Float,
+): Float {
+    val rotAnim = remember { Animatable(0f) }
+    var initialized by remember { mutableStateOf(false) }
+    LaunchedEffect(triggerKey) {
+        if (!initialized) {
+            initialized = true
+            return@LaunchedEffect
+        }
+        rotAnim.snapTo(kickDegrees)
+        rotAnim.animateTo(
+            targetValue = 0f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+        )
+    }
+    return rotAnim.value
 }
