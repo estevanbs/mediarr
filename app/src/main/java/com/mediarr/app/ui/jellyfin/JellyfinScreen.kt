@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.OfflinePin
@@ -997,42 +996,30 @@ private fun WatchHeroCard(
                 )
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            val resumeTicks = item.userData?.playbackPositionTicks ?: 0L
+            val ctaLabel = if (isResume && resumeTicks > 300_000_000L) {
+                stringResource(R.string.jellyfin_resume, formatTicksDuration(resumeTicks))
+            } else {
+                stringResource(R.string.jellyfin_play_now)
+            }
+            Button(
+                onClick = onPlay,
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryViolet,
+                    contentColor = Color.White,
+                ),
+                modifier = Modifier.height(40.dp),
             ) {
-                val resumeTicks = item.userData?.playbackPositionTicks ?: 0L
-                val ctaLabel = if (isResume && resumeTicks > 300_000_000L) {
-                    stringResource(R.string.jellyfin_resume, formatTicksDuration(resumeTicks))
-                } else {
-                    stringResource(R.string.jellyfin_play_now)
-                }
-                Button(
-                    onClick = onPlay,
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryViolet,
-                        contentColor = Color.White,
-                    ),
-                    modifier = Modifier.height(40.dp),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(19.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = ctaLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                GlassIconButton(
-                    icon = Icons.Rounded.Info,
-                    contentDescription = stringResource(R.string.jellyfin_details),
-                    onClick = onOpenDetails,
-                    containerColor = GlassDark,
-                    size = 40.dp,
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = ctaLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

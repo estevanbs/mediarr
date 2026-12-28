@@ -54,8 +54,8 @@ android {
         applicationId = "com.mediarr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 41
-        versionName = "1.8.16"
+        versionCode = 42
+        versionName = "1.8.17"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

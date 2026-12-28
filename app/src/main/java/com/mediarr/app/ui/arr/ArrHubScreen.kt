@@ -347,6 +347,7 @@ private fun SonarrPanel(
     var queue by remember { mutableStateOf(cache.sonarrQueue.orEmpty()) }
     var calendar by remember { mutableStateOf(cache.sonarrCalendar.orEmpty()) }
     var filterQuery by remember { mutableStateOf("") }
+    var sortOption by remember { mutableStateOf(ArrSortOption.TITLE_ASC) }
     var isLoading by remember { mutableStateOf(cache.sonarrSeries == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -458,16 +459,27 @@ private fun SonarrPanel(
 
         if (subTab == 0) {
             item {
-                CinematicSearchField(
-                    value = filterQuery,
-                    onValueChange = { filterQuery = it },
-                    placeholder = stringResource(R.string.arr_filter_shows, seriesList.size),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CinematicSearchField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        placeholder = stringResource(R.string.arr_filter_shows, seriesList.size),
+                    )
+                    ArrOrderByButton(
+                        selected = sortOption,
+                        options = SONARR_SORT_OPTIONS,
+                        onSelect = { sortOption = it },
+                        accentColor = SecondaryCyan,
+                    )
+                }
             }
             if (isLoading && seriesList.isEmpty()) {
                 item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             }
-            val filtered = seriesList.filter { filterQuery.isBlank() || it.title.contains(filterQuery, ignoreCase = true) }
+            val filtered = sortSonarrSeries(
+                items = seriesList.filter { filterQuery.isBlank() || it.title.contains(filterQuery, ignoreCase = true) },
+                sort = sortOption,
+            )
             items(filtered, key = { it.id }) { series ->
                 CinematicCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -834,6 +846,7 @@ private fun RadarrPanel(
     var isLoadingReleases by remember { mutableStateOf(false) }
     var deleteQueueTarget by remember { mutableStateOf<ArrQueueItem?>(null) }
     var inspectedQueueItem by remember { mutableStateOf<ArrQueueItem?>(null) }
+    var sortOption by remember { mutableStateOf(ArrSortOption.TITLE_ASC) }
 
     fun load() {
         val hasCached = if (subTab == 2) cache.radarrQueue != null else cache.radarrMovies != null
@@ -933,19 +946,30 @@ private fun RadarrPanel(
             }
         } else {
             item {
-                CinematicSearchField(
-                    value = filterQuery,
-                    onValueChange = { filterQuery = it },
-                    placeholder = stringResource(R.string.arr_filter_movies, movies.size),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CinematicSearchField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        placeholder = stringResource(R.string.arr_filter_movies, movies.size),
+                    )
+                    ArrOrderByButton(
+                        selected = sortOption,
+                        options = RADARR_SORT_OPTIONS,
+                        onSelect = { sortOption = it },
+                        accentColor = WarningAmber,
+                    )
+                }
             }
             if (isLoading && movies.isEmpty()) {
                 item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             }
-            val displayed = movies.filter { movie ->
-                (subTab == 0 || !movie.hasFile) &&
-                    (filterQuery.isBlank() || movie.title.contains(filterQuery, ignoreCase = true))
-            }
+            val displayed = sortRadarrMovies(
+                items = movies.filter { movie ->
+                    (subTab == 0 || !movie.hasFile) &&
+                        (filterQuery.isBlank() || movie.title.contains(filterQuery, ignoreCase = true))
+                },
+                sort = sortOption,
+            )
             items(displayed, key = { it.id }) { movie ->
                 CinematicCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -1216,6 +1240,7 @@ private fun BazarrPanel(
     var isLoading by remember { mutableStateOf(cache.bazarrWantedMovies == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var selectedProvider by remember { mutableStateOf<BazarrProviderUsage?>(null) }
+    var sortOption by remember { mutableStateOf(ArrSortOption.TITLE_ASC) }
 
     fun load() {
         val hasCached = when (subTab) {
@@ -1297,8 +1322,15 @@ private fun BazarrPanel(
                 if (subTab == 0 || subTab == 1) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        ArrOrderByButton(
+                            selected = sortOption,
+                            options = BAZARR_SORT_OPTIONS,
+                            onSelect = { sortOption = it },
+                            accentColor = PrimaryViolet,
+                        )
                         TonalFilterPill(
                             label = stringResource(R.string.arr_search_all),
                             selected = false,
@@ -1335,7 +1367,8 @@ private fun BazarrPanel(
                 if (!isLoading && wantedMovies.isEmpty()) {
                     item { Text(stringResource(R.string.arr_bazarr_no_missing_movies), color = SuccessGreen) }
                 }
-                items(wantedMovies, key = { it.radarrId }) { movie ->
+                val sortedWantedMovies = sortBazarrMovies(wantedMovies, sortOption)
+                items(sortedWantedMovies, key = { it.radarrId }) { movie ->
                     val firstLang = movie.missingSubtitles.firstOrNull()
                     CinematicCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -1398,7 +1431,8 @@ private fun BazarrPanel(
                 if (!isLoading && wantedEpisodes.isEmpty()) {
                     item { Text(stringResource(R.string.arr_bazarr_no_missing_episodes), color = SuccessGreen) }
                 }
-                items(wantedEpisodes, key = { it.sonarrEpisodeId }) { ep ->
+                val sortedWantedEpisodes = sortBazarrEpisodes(wantedEpisodes, sortOption)
+                items(sortedWantedEpisodes, key = { it.sonarrEpisodeId }) { ep ->
                     val firstLang = ep.missingSubtitles.firstOrNull()
                     CinematicCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -1675,6 +1709,8 @@ private fun ProwlarrPanel(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var selectedIndexer by remember { mutableStateOf<ProwlarrIndexer?>(null) }
     var selectedRelease by remember { mutableStateOf<ProwlarrSearchResult?>(null) }
+    var indexerSort by remember { mutableStateOf(ArrSortOption.PRIORITY) }
+    var searchSort by remember { mutableStateOf(ArrSortOption.SEEDERS) }
 
     fun loadIndexers() {
         if (cache.prowlarrIndexers == null) isLoading = true
@@ -1761,6 +1797,14 @@ private fun ProwlarrPanel(
         }
 
         if (subTab == 0) {
+            item {
+                ArrOrderByButton(
+                    selected = indexerSort,
+                    options = PROWLARR_INDEXER_SORT_OPTIONS,
+                    onSelect = { indexerSort = it },
+                    accentColor = WarningAmber,
+                )
+            }
             if (healthIssues.isNotEmpty()) {
                 items(healthIssues) { issue ->
                     Surface(
@@ -1778,7 +1822,8 @@ private fun ProwlarrPanel(
                     }
                 }
             }
-            items(indexers, key = { it.id }) { idx ->
+            val sortedIndexers = sortProwlarrIndexers(indexers, indexerSort)
+            items(sortedIndexers, key = { it.id }) { idx ->
                 CinematicCard(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 16.dp,
@@ -1837,7 +1882,18 @@ private fun ProwlarrPanel(
             if (isLoading) {
                 item { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = PrimaryViolet) } }
             }
-            itemsIndexed(searchResults, key = { idx, rel -> "${idx}_${rel.indexerId}_${rel.guid}" }) { _, rel ->
+            if (searchResults.isNotEmpty()) {
+                item {
+                    ArrOrderByButton(
+                        selected = searchSort,
+                        options = PROWLARR_SEARCH_SORT_OPTIONS,
+                        onSelect = { searchSort = it },
+                        accentColor = WarningAmber,
+                    )
+                }
+            }
+            val sortedResults = sortProwlarrResults(searchResults, searchSort)
+            itemsIndexed(sortedResults, key = { idx, rel -> "${idx}_${rel.indexerId}_${rel.guid}" }) { _, rel ->
                 CinematicCard(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 16.dp,

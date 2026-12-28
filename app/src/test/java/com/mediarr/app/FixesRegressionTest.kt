@@ -8,9 +8,13 @@ import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.JellyfinMediaSegment
 import com.mediarr.app.core.model.JellyseerrMediaInfo
 import com.mediarr.app.core.model.JellyseerrRequest
+import com.mediarr.app.core.model.LingarrMovie
+import com.mediarr.app.core.model.ProwlarrIndexer
+import com.mediarr.app.core.model.ProwlarrSearchResult
 import com.mediarr.app.core.model.RadarrMovie
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.SonarrSeries
+import com.mediarr.app.core.model.SonarrSeriesStatistics
 import com.mediarr.app.data.api.ApiJson
 import com.mediarr.app.data.offline.OfflineDownloadStatus
 import com.mediarr.app.data.offline.OfflineMediaEntry
@@ -19,6 +23,12 @@ import com.mediarr.app.ui.UiStateCache
 import com.mediarr.app.ui.adaptiveCardColumns
 import com.mediarr.app.ui.adaptivePosterColumns
 import com.mediarr.app.ui.adaptiveStackColumns
+import com.mediarr.app.ui.arr.ArrSortOption
+import com.mediarr.app.ui.arr.sortLingarrMovies
+import com.mediarr.app.ui.arr.sortProwlarrIndexers
+import com.mediarr.app.ui.arr.sortProwlarrResults
+import com.mediarr.app.ui.arr.sortRadarrMovies
+import com.mediarr.app.ui.arr.sortSonarrSeries
 import com.mediarr.app.ui.dashboard.shouldShowHomeOfflineShelf
 import com.mediarr.app.ui.jellyfin.PLAYER_BUTTON_FORWARD_MS
 import com.mediarr.app.ui.jellyfin.PLAYER_BUTTON_REWIND_MS
@@ -453,5 +463,48 @@ class FixesRegressionTest {
             0L,
             sanitizeInitialResumePositionMs(rawResumeMs = 6_650_000L, runtimeMs = twoHourMovieMs, isPlayed = true),
         )
+    }
+
+    @Test
+    fun arrOrderBySortsMoviesShowsIndexersAndSearchResultsCorrectly() {
+        val movies = listOf(
+            RadarrMovie(id = 1, title = "Dune", year = 2021, hasFile = true, sizeOnDisk = 10_000L),
+            RadarrMovie(id = 3, title = "Alien", year = 1979, hasFile = false, sizeOnDisk = 0L),
+            RadarrMovie(id = 2, title = "Matrix", year = 1999, hasFile = true, sizeOnDisk = 50_000L),
+        )
+        assertEquals(listOf("Alien", "Dune", "Matrix"), sortRadarrMovies(movies, ArrSortOption.TITLE_ASC).map { it.title })
+        assertEquals(listOf("Matrix", "Dune", "Alien"), sortRadarrMovies(movies, ArrSortOption.TITLE_DESC).map { it.title })
+        assertEquals(listOf("Dune", "Matrix", "Alien"), sortRadarrMovies(movies, ArrSortOption.YEAR_DESC).map { it.title })
+        assertEquals(listOf("Matrix", "Dune", "Alien"), sortRadarrMovies(movies, ArrSortOption.SIZE_DESC).map { it.title })
+        assertEquals("Alien", sortRadarrMovies(movies, ArrSortOption.MISSING_FIRST).first().title)
+        assertEquals(3, sortRadarrMovies(movies, ArrSortOption.RECENT_ADDED).first().id)
+
+        val shows = listOf(
+            SonarrSeries(id = 10, title = "Severance", year = 2022, statistics = SonarrSeriesStatistics(episodeFileCount = 10, episodeCount = 10, sizeOnDisk = 40_000L)),
+            SonarrSeries(id = 20, title = "Attack on Titan", year = 2013, statistics = SonarrSeriesStatistics(episodeFileCount = 2, episodeCount = 10, sizeOnDisk = 8_000L)),
+        )
+        assertEquals("Attack on Titan", sortSonarrSeries(shows, ArrSortOption.MISSING_FIRST).first().title)
+        assertEquals("Severance", sortSonarrSeries(shows, ArrSortOption.SIZE_DESC).first().title)
+
+        val indexers = listOf(
+            ProwlarrIndexer(id = 1, name = "Zebra", enable = true, priority = 25),
+            ProwlarrIndexer(id = 2, name = "Alpha", enable = true, priority = 10),
+            ProwlarrIndexer(id = 3, name = "Disabled", enable = false, priority = 1),
+        )
+        assertEquals(listOf("Alpha", "Zebra", "Disabled"), sortProwlarrIndexers(indexers, ArrSortOption.PRIORITY).map { it.name })
+
+        val results = listOf(
+            ProwlarrSearchResult(guid = "1", title = "A", size = 5_000L, seeders = 4),
+            ProwlarrSearchResult(guid = "2", title = "B", size = 2_000L, seeders = 42),
+        )
+        assertEquals("B", sortProwlarrResults(results, ArrSortOption.SEEDERS).first().title)
+        assertEquals("A", sortProwlarrResults(results, ArrSortOption.SIZE_DESC).first().title)
+
+        val lingarr = listOf(
+            LingarrMovie(id = 5, title = "Zeta"),
+            LingarrMovie(id = 9, title = "Beta"),
+        )
+        assertEquals(listOf("Beta", "Zeta"), sortLingarrMovies(lingarr, ArrSortOption.TITLE_ASC).map { it.title })
+        assertEquals(listOf("Beta", "Zeta"), sortLingarrMovies(lingarr, ArrSortOption.RECENT_ADDED).map { it.title })
     }
 }

@@ -114,6 +114,7 @@ internal fun LingarrPanel(
     var movies by remember { mutableStateOf(cache.lingarrMovies.orEmpty()) }
     var shows by remember { mutableStateOf(cache.lingarrShows.orEmpty()) }
     var searchQuery by remember { mutableStateOf("") }
+    var sortOption by remember { mutableStateOf(ArrSortOption.TITLE_ASC) }
     var targetLanguage by remember { mutableStateOf("pt-BR") }
     var isLoading by remember { mutableStateOf(cache.lingarrRequests == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -371,6 +372,12 @@ internal fun LingarrPanel(
                             )
                         }
                     }
+                    ArrOrderByButton(
+                        selected = sortOption,
+                        options = LINGARR_SORT_OPTIONS,
+                        onSelect = { sortOption = it },
+                        accentColor = SuccessGreen,
+                    )
                 }
             }
 
@@ -390,7 +397,8 @@ internal fun LingarrPanel(
                 if (!isLoading && movies.isEmpty() && errorMessage == null) {
                     item { Text(stringResource(R.string.lingarr_no_movies), color = TextSecondary) }
                 }
-                items(movies, key = { it.id }) { movie ->
+                val sortedMovies = sortLingarrMovies(movies, sortOption)
+                items(sortedMovies, key = { it.id }) { movie ->
                     LingarrMovieCard(
                         movie = movie,
                         targetLanguage = targetLanguage,
@@ -430,7 +438,8 @@ internal fun LingarrPanel(
                 if (!isLoading && shows.isEmpty() && errorMessage == null) {
                     item { Text(stringResource(R.string.lingarr_no_shows), color = TextSecondary) }
                 }
-                items(shows, key = { it.id }) { show ->
+                val sortedShows = sortLingarrShows(shows, sortOption)
+                items(sortedShows, key = { it.id }) { show ->
                     LingarrShowCard(
                         show = show,
                         targetLanguage = targetLanguage,

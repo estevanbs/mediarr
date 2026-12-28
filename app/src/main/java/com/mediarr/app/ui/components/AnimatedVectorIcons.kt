@@ -11,19 +11,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CheckCircleOutline
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,7 +39,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
@@ -95,8 +88,8 @@ private fun rememberOneShotProgress(
 }
 
 /**
- * Home (Dashboard) icon: the 4 small inner rounded boxes spin smoothly in a staggered wave
- * around their own centers without growing larger.
+ * Home (Dashboard) icon: the left column boxes roll smoothly from top to bottom, and halfway
+ * through their roll the right column boxes start rolling from top to bottom to land back cleanly.
  */
 @Composable
 fun AnimatedHomeIcon(
@@ -106,7 +99,7 @@ fun AnimatedHomeIcon(
     modifier: Modifier = Modifier,
     size: Dp = 21.dp,
 ) {
-    val progress = rememberOneShotProgress(trigger, durationMs = 560)
+    val progress = rememberOneShotProgress(trigger, durationMs = 680)
     Canvas(
         modifier = modifier
             .size(size)
@@ -114,23 +107,45 @@ fun AnimatedHomeIcon(
     ) {
         val u = this.size.minDimension / 24f
         val radius = CornerRadius(2.1f * u, 2.1f * u)
-        // 4 Dashboard tiles: (left, top, width, height, phaseStart)
-        val tiles = arrayOf(
-            floatArrayOf(3f, 3f, 8f, 10f, 0.00f),
-            floatArrayOf(13f, 3f, 8f, 6f, 0.10f),
-            floatArrayOf(13f, 11f, 8f, 10f, 0.20f),
-            floatArrayOf(3f, 15f, 8f, 6f, 0.30f),
-        )
-        for (tile in tiles) {
-            val localT = if (progress > 0f) ((progress - tile[4]) / 0.70f).coerceIn(0f, 1f) else 0f
-            val angle = FastOutSlowInEasing.transform(localT) * 180f
-            val cx = (tile[0] + tile[2] / 2f) * u
-            val cy = (tile[1] + tile[3] / 2f) * u
-            rotate(degrees = angle, pivot = Offset(cx, cy)) {
+        // Both columns share an exact 20u vertical period (10u + 2u gap + 6u + 2u gap)
+        val period = 20f * u
+
+        val leftT = if (progress > 0f) (progress / 0.66f).coerceIn(0f, 1f) else 0f
+        val rightT = if (progress > 0f) ((progress - 0.33f) / 0.67f).coerceIn(0f, 1f) else 0f
+        val leftDy = FastOutSlowInEasing.transform(leftT) * period
+        val rightDy = FastOutSlowInEasing.transform(rightT) * period
+
+        clipRect(left = 0f, top = 2.8f * u, right = this.size.width, bottom = 21.2f * u) {
+            // Left column: tall top box (3..13) + short bottom box (15..21)
+            for (copy in 0..1) {
+                val shift = leftDy - copy * period
                 drawRoundRect(
                     color = tint,
-                    topLeft = Offset(tile[0] * u, tile[1] * u),
-                    size = Size(tile[2] * u, tile[3] * u),
+                    topLeft = Offset(3f * u, 3f * u + shift),
+                    size = Size(8f * u, 10f * u),
+                    cornerRadius = radius,
+                )
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(3f * u, 15f * u + shift),
+                    size = Size(8f * u, 6f * u),
+                    cornerRadius = radius,
+                )
+            }
+
+            // Right column: short top box (3..9) + tall bottom box (11..21), starts halfway through left
+            for (copy in 0..1) {
+                val shift = rightDy - copy * period
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(13f * u, 3f * u + shift),
+                    size = Size(8f * u, 6f * u),
+                    cornerRadius = radius,
+                )
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(13f * u, 11f * u + shift),
+                    size = Size(8f * u, 10f * u),
                     cornerRadius = radius,
                 )
             }
@@ -397,144 +412,6 @@ fun AnimatedDownloadIcon(
 }
 
 /**
- * Remote control icon: minimalist remote body stays steady while two IR signal waves
- * ripple sequentially outward from the top.
- */
-@Composable
-fun AnimatedRemoteWavesIcon(
-    trigger: Int,
-    tint: Color,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-    size: Dp = 20.dp,
-) {
-    val progress = rememberOneShotProgress(trigger, durationMs = 600)
-    Canvas(
-        modifier = modifier
-            .size(size)
-            .semantics { if (contentDescription != null) this.contentDescription = contentDescription },
-    ) {
-        val u = this.size.minDimension / 24f
-        val waveStroke = Stroke(width = 1.65f * u, cap = StrokeCap.Round)
-
-        // Two IR signal waves at top
-        val innerT = if (progress > 0f) (progress / 0.65f).coerceIn(0f, 1f) else 0f
-        val outerT = if (progress > 0f) ((progress - 0.18f) / 0.72f).coerceIn(0f, 1f) else 0f
-        val innerLift = -1.6f * u * pulseBell(innerT)
-        val outerLift = -2.2f * u * pulseBell(outerT)
-        val innerAlpha = if (progress > 0f) 0.55f + 0.45f * pulseBell(innerT) else 0.85f
-        val outerAlpha = if (progress > 0f) 0.35f + 0.65f * pulseBell(outerT) else 0.55f
-
-        drawArc(
-            color = tint.copy(alpha = innerAlpha),
-            startAngle = -138f,
-            sweepAngle = 96f,
-            useCenter = false,
-            topLeft = Offset(8.2f * u, 5.2f * u + innerLift),
-            size = Size(7.6f * u, 6.2f * u),
-            style = waveStroke,
-        )
-        drawArc(
-            color = tint.copy(alpha = outerAlpha),
-            startAngle = -138f,
-            sweepAngle = 96f,
-            useCenter = false,
-            topLeft = Offset(5.8f * u, 2.5f * u + outerLift),
-            size = Size(12.4f * u, 8.8f * u),
-            style = waveStroke,
-        )
-
-        // Remote body
-        drawRoundRect(
-            color = tint,
-            topLeft = Offset(8.3f * u, 9.6f * u),
-            size = Size(7.4f * u, 11.6f * u),
-            cornerRadius = CornerRadius(2.2f * u, 2.2f * u),
-        )
-        // Power / D-pad cutouts
-        drawCircle(
-            color = Color.Black.copy(alpha = 0.55f),
-            radius = 1.25f * u,
-            center = Offset(12f * u, 13.4f * u),
-        )
-        drawCircle(
-            color = Color.Black.copy(alpha = 0.45f),
-            radius = 0.75f * u,
-            center = Offset(10.6f * u, 17.5f * u),
-        )
-        drawCircle(
-            color = Color.Black.copy(alpha = 0.45f),
-            radius = 0.75f * u,
-            center = Offset(13.4f * u, 17.5f * u),
-        )
-    }
-}
-
-/**
- * Globe / Web icon: latitude stays steady while meridian curves sweep across the sphere
- * like a spinning 3D globe.
- */
-@Composable
-fun AnimatedGlobeIcon(
-    trigger: Int,
-    tint: Color,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-    size: Dp = 20.dp,
-) {
-    val progress = rememberOneShotProgress(trigger, durationMs = 580)
-    Canvas(
-        modifier = modifier
-            .size(size)
-            .semantics { if (contentDescription != null) this.contentDescription = contentDescription },
-    ) {
-        val u = this.size.minDimension / 24f
-        val center = Offset(12f * u, 12f * u)
-        val r = 8.8f * u
-        val stroke = Stroke(width = 1.7f * u, cap = StrokeCap.Round)
-
-        drawCircle(color = tint, radius = r, center = center, style = stroke)
-
-        val clipCircle = Path().apply { addOval(Rect(center = center, radius = r)) }
-        clipPath(clipCircle) {
-            // Equator & latitude parallels
-            drawLine(tint, Offset(center.x - r, center.y), Offset(center.x + r, center.y), strokeWidth = 1.4f * u)
-            drawLine(
-                tint.copy(alpha = 0.7f),
-                Offset(center.x - r, center.y - 4.4f * u),
-                Offset(center.x + r, center.y - 4.4f * u),
-                strokeWidth = 1.25f * u,
-            )
-            drawLine(
-                tint.copy(alpha = 0.7f),
-                Offset(center.x - r, center.y + 4.4f * u),
-                Offset(center.x + r, center.y + 4.4f * u),
-                strokeWidth = 1.25f * u,
-            )
-
-            // Rotating longitude meridians
-            val phase = FastOutSlowInEasing.transform(progress) * PI.toFloat()
-            val rx1 = (cos(phase) * 4.4f * u).let { kotlin.math.abs(it).coerceAtLeast(0.6f * u) }
-            val rx2 = (sin(phase) * 7.2f * u).let { kotlin.math.abs(it).coerceAtLeast(0.6f * u) }
-            drawOval(
-                color = tint,
-                topLeft = Offset(center.x - rx1, center.y - r),
-                size = Size(rx1 * 2f, r * 2f),
-                style = Stroke(width = 1.45f * u),
-            )
-            if (progress > 0f) {
-                drawOval(
-                    color = tint.copy(alpha = 0.55f * pulseBell(progress)),
-                    topLeft = Offset(center.x - rx2, center.y - r),
-                    size = Size(rx2 * 2f, r * 2f),
-                    style = Stroke(width = 1.2f * u),
-                )
-            }
-        }
-    }
-}
-
-/**
  * Favorite Heart icon: beats with a double pulse and pops 6 radial sparkle dots outward when favorited.
  */
 @Composable
@@ -673,59 +550,6 @@ fun AnimatedCheckDrawIcon(
             color = tint,
             style = Stroke(width = 2.05f * u, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
-    }
-}
-
-/**
- * Trash / Delete icon: bin stays grounded while the lid swings open on its hinge and snaps shut.
- */
-@Composable
-fun AnimatedTrashLidIcon(
-    trigger: Int,
-    tint: Color,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-    size: Dp = 20.dp,
-) {
-    val progress = rememberOneShotProgress(trigger, durationMs = 460)
-    Canvas(
-        modifier = modifier
-            .size(size)
-            .semantics { if (contentDescription != null) this.contentDescription = contentDescription },
-    ) {
-        val u = this.size.minDimension / 24f
-        val stroke = Stroke(width = 1.75f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val lidAngle = 30f * pulseBell(progress)
-
-        // Hinged lid + handle pivoting around right edge
-        rotate(degrees = lidAngle, pivot = Offset(18.5f * u, 6.8f * u)) {
-            drawLine(
-                color = tint,
-                start = Offset(5.2f * u, 6.8f * u),
-                end = Offset(18.8f * u, 6.8f * u),
-                strokeWidth = 1.9f * u,
-                cap = StrokeCap.Round,
-            )
-            val handle = Path().apply {
-                moveTo(9.2f * u, 6.6f * u)
-                lineTo(9.8f * u, 4.4f * u)
-                lineTo(14.2f * u, 4.4f * u)
-                lineTo(14.8f * u, 6.6f * u)
-            }
-            drawPath(handle, color = tint, style = stroke)
-        }
-
-        // Bin body
-        val bin = Path().apply {
-            moveTo(6.8f * u, 9.0f * u)
-            lineTo(7.7f * u, 19.2f * u)
-            lineTo(16.3f * u, 19.2f * u)
-            lineTo(17.2f * u, 9.0f * u)
-            close()
-        }
-        drawPath(bin, color = tint, style = stroke)
-        drawLine(tint, Offset(10.4f * u, 11.4f * u), Offset(10.6f * u, 16.8f * u), strokeWidth = 1.5f * u, cap = StrokeCap.Round)
-        drawLine(tint, Offset(13.6f * u, 11.4f * u), Offset(13.4f * u, 16.8f * u), strokeWidth = 1.5f * u, cap = StrokeCap.Round)
     }
 }
 
@@ -922,9 +746,9 @@ fun AnimatedOrientationIcon(
 }
 
 /**
- * Dispatcher used by [GlassIconButton] to upgrade standard Material icons with creative
- * per-icon animations (spinning gear, radiating remote waves, spinning globe, heart burst,
- * self-drawing checkmark, hinged trash lid, padlock shackle, rotating phone, etc.).
+ * Dispatcher used by [GlassIconButton] to apply creative animations ONLY to icons that stay
+ * visible in-place after interaction (heart burst, self-drawing checkmark, padlock shackle,
+ * orientation-aware phone rotation). Navigation-away icons render cleanly without unseen motion.
  */
 @Composable
 fun CreativeClickableIcon(
@@ -935,22 +759,6 @@ fun CreativeClickableIcon(
     iconSize: Dp,
 ) {
     when (icon) {
-        Icons.Rounded.SettingsRemote -> {
-            AnimatedRemoteWavesIcon(
-                trigger = trigger,
-                tint = tint,
-                contentDescription = contentDescription,
-                size = iconSize,
-            )
-        }
-        Icons.Rounded.Language -> {
-            AnimatedGlobeIcon(
-                trigger = trigger,
-                tint = tint,
-                contentDescription = contentDescription,
-                size = iconSize,
-            )
-        }
         Icons.Rounded.Favorite, Icons.Rounded.FavoriteBorder -> {
             AnimatedHeartBurstIcon(
                 filled = icon == Icons.Rounded.Favorite,
@@ -968,14 +776,6 @@ fun CreativeClickableIcon(
                 size = iconSize,
             )
         }
-        Icons.Rounded.Delete -> {
-            AnimatedTrashLidIcon(
-                trigger = trigger,
-                tint = tint,
-                contentDescription = contentDescription,
-                size = iconSize,
-            )
-        }
         Icons.Rounded.Lock, Icons.Rounded.LockOpen -> {
             AnimatedLockShackleIcon(
                 unlocked = icon == Icons.Rounded.LockOpen,
@@ -985,32 +785,6 @@ fun CreativeClickableIcon(
                 size = iconSize,
             )
         }
-        Icons.Rounded.Settings -> {
-            val gearAngle = remember { Animatable(0f) }
-            var initialized by remember { mutableStateOf(false) }
-            LaunchedEffect(trigger) {
-                if (!initialized) {
-                    initialized = true
-                    return@LaunchedEffect
-                }
-                if (trigger <= 0) return@LaunchedEffect
-                gearAngle.animateTo(
-                    targetValue = gearAngle.value + 90f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                )
-            }
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier
-                    .size(iconSize)
-                    .graphicsLayer { rotationZ = gearAngle.value },
-            )
-        }
         Icons.Rounded.ScreenRotation -> {
             val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             AnimatedOrientationIcon(
@@ -1018,45 +792,6 @@ fun CreativeClickableIcon(
                 tint = tint,
                 contentDescription = contentDescription,
                 size = iconSize,
-            )
-        }
-        Icons.AutoMirrored.Rounded.ArrowBack -> {
-            val progress = rememberOneShotProgress(trigger, durationMs = 300)
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier
-                    .size(iconSize)
-                    .graphicsLayer {
-                        translationX = -4.dp.toPx() * pulseBell(progress)
-                    },
-            )
-        }
-        Icons.Rounded.Close -> {
-            val twist = remember { Animatable(0f) }
-            var initialized by remember { mutableStateOf(false) }
-            LaunchedEffect(trigger) {
-                if (!initialized) {
-                    initialized = true
-                    return@LaunchedEffect
-                }
-                if (trigger <= 0) return@LaunchedEffect
-                twist.animateTo(
-                    targetValue = twist.value + 90f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
-                )
-            }
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier
-                    .size(iconSize)
-                    .graphicsLayer { rotationZ = twist.value },
             )
         }
         else -> {

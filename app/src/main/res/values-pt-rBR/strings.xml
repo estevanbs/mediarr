@@ -478,5 +478,16 @@
     <string name="seerr_delete_request_title">Remover pedido?</string>
     <string name="seerr_delete_request_confirm">Excluir o pedido de \"%1$s\" do Jellyseerr?</string>
     <string name="arr_lookup_empty">Nenhum título encontrado.</string>
+    <string name="arr_order_by_value">Ordenar: %1$s</string>
+    <string name="arr_sort_title_asc">Título (A–Z)</string>
+    <string name="arr_sort_title_desc">Título (Z–A)</string>
+    <string name="arr_sort_year_desc">Mais recentes</string>
+    <string name="arr_sort_year_asc">Mais antigos</string>
+    <string name="arr_sort_size_desc">Maior tamanho</string>
+    <string name="arr_sort_size_asc">Menor tamanho</string>
+    <string name="arr_sort_missing_first">Faltando primeiro</string>
+    <string name="arr_sort_recent_added">Adicionados recentemente</string>
+    <string name="arr_sort_priority">Prioridade</string>
+    <string name="arr_sort_seeders">Mais seeders</string>
     <string name="tailscale_offline_videos_button">Vídeos Offline</string>
 </resources>
