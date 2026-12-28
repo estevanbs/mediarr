@@ -379,11 +379,12 @@ class FixesRegressionTest {
             active = listOf(ep10),
             fallbackTitle = "Mediarr",
             fallbackContent = "Download",
-            downloadingPctLabel = { "Downloading $it%…" },
         )
         assertEquals("Attack on Titan • S1E10", single.title)
         assertTrue(single.content.contains("Response: The Struggle for Trost (6)"))
-        assertTrue(single.content.contains("52%"))
+        assertTrue(single.content.contains("/"))
+        // Percentage must only appear once (in subText), never duplicated in content
+        assertFalse(single.content.contains("%"))
         assertEquals("52%", single.subText)
         assertFalse(single.indeterminate)
 
@@ -397,7 +398,6 @@ class FixesRegressionTest {
             active = listOf(ep10, ep11),
             fallbackTitle = "Mediarr",
             fallbackContent = "Download",
-            downloadingPctLabel = { "Downloading $it%…" },
         )
         assertEquals("Attack on Titan • S1E10 (+1)", batch.title)
         assertTrue(batch.expandedText?.contains("S1E11") == true)

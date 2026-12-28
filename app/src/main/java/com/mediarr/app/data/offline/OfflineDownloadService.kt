@@ -37,7 +37,6 @@ internal fun buildOfflineNotificationContent(
     active: List<OfflineMediaEntry>,
     fallbackTitle: String,
     fallbackContent: String,
-    downloadingPctLabel: (Int) -> String,
 ): OfflineNotificationContent {
     if (active.isEmpty()) {
         return OfflineNotificationContent(
@@ -52,7 +51,6 @@ internal fun buildOfflineNotificationContent(
 
     val primary = active.first()
     val avgProgress = (active.map { it.progress }.average() * 100.0).toInt().coerceIn(0, 100)
-    val primaryPct = (primary.progress * 100f).toInt().coerceIn(0, 100)
     val indeterminate = active.all { it.totalBytes <= 0L }
 
     val epCode = if (primary.seasonNumber != null && primary.episodeNumber != null) {
@@ -81,17 +79,14 @@ internal fun buildOfflineNotificationContent(
     val content = buildString {
         if (epName.isNotEmpty()) {
             append(epName)
-            append(" • ")
-            append("$primaryPct%")
             if (bytesPart != null) {
-                append(" ($bytesPart)")
+                append(" • ")
+                append(bytesPart)
             }
         } else if (bytesPart != null) {
-            append(downloadingPctLabel(avgProgress))
-            append(" • ")
             append(bytesPart)
         } else {
-            append(downloadingPctLabel(avgProgress))
+            append(fallbackContent)
         }
     }
 
@@ -162,7 +157,6 @@ class OfflineDownloadService : Service() {
             active = currentActive,
             fallbackTitle = getString(R.string.app_name),
             fallbackContent = getString(R.string.offline_download_button),
-            downloadingPctLabel = { pct -> getString(R.string.offline_downloading_pct, pct) },
         )
         val notification = buildNotification(initialContent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -195,7 +189,6 @@ class OfflineDownloadService : Service() {
                     active = active,
                     fallbackTitle = getString(R.string.app_name),
                     fallbackContent = getString(R.string.offline_download_button),
-                    downloadingPctLabel = { pct -> getString(R.string.offline_downloading_pct, pct) },
                 )
                 manager.notify(NOTIFICATION_ID, buildNotification(formatted))
             }
