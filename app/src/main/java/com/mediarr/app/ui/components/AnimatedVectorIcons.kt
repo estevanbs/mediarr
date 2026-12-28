@@ -1,5 +1,6 @@
 package com.mediarr.app.ui.components
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -93,7 +95,8 @@ private fun rememberOneShotProgress(
 }
 
 /**
- * Home (Dashboard) icon: 4 rounded tiles stagger-pop in a wave when triggered.
+ * Home (Dashboard) icon: the 4 small inner rounded boxes spin smoothly in a staggered wave
+ * around their own centers without growing larger.
  */
 @Composable
 fun AnimatedHomeIcon(
@@ -103,7 +106,7 @@ fun AnimatedHomeIcon(
     modifier: Modifier = Modifier,
     size: Dp = 21.dp,
 ) {
-    val progress = rememberOneShotProgress(trigger, durationMs = 540)
+    val progress = rememberOneShotProgress(trigger, durationMs = 560)
     Canvas(
         modifier = modifier
             .size(size)
@@ -114,21 +117,16 @@ fun AnimatedHomeIcon(
         // 4 Dashboard tiles: (left, top, width, height, phaseStart)
         val tiles = arrayOf(
             floatArrayOf(3f, 3f, 8f, 10f, 0.00f),
-            floatArrayOf(13f, 3f, 8f, 6f, 0.14f),
-            floatArrayOf(13f, 11f, 8f, 10f, 0.28f),
-            floatArrayOf(3f, 15f, 8f, 6f, 0.42f),
+            floatArrayOf(13f, 3f, 8f, 6f, 0.10f),
+            floatArrayOf(13f, 11f, 8f, 10f, 0.20f),
+            floatArrayOf(3f, 15f, 8f, 6f, 0.30f),
         )
         for (tile in tiles) {
-            val localT = if (progress > 0f) ((progress - tile[4]) / 0.56f).coerceIn(0f, 1f) else 0f
-            val wave = pulseBell(localT)
-            val s = 1f + 0.22f * wave
-            val lift = -1.2f * u * wave
+            val localT = if (progress > 0f) ((progress - tile[4]) / 0.70f).coerceIn(0f, 1f) else 0f
+            val angle = FastOutSlowInEasing.transform(localT) * 180f
             val cx = (tile[0] + tile[2] / 2f) * u
             val cy = (tile[1] + tile[3] / 2f) * u
-            withTransform({
-                translate(left = 0f, top = lift)
-                scale(scaleX = s, scaleY = s, pivot = Offset(cx, cy))
-            }) {
+            rotate(degrees = angle, pivot = Offset(cx, cy)) {
                 drawRoundRect(
                     color = tint,
                     topLeft = Offset(tile[0] * u, tile[1] * u),
@@ -844,6 +842,86 @@ fun AnimatedPlayPauseMorphIcon(
 }
 
 /**
+ * Screen orientation icon: draws a minimalist phone with curved rotate arrows that smoothly
+ * animates between vertical (0° = Portrait) and horizontal (90° = Landscape) to always match
+ * the actual live device orientation.
+ */
+@Composable
+fun AnimatedOrientationIcon(
+    isLandscape: Boolean,
+    tint: Color,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+) {
+    val phoneAngle by animateFloatAsState(
+        targetValue = if (isLandscape) 90f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "orientationPhoneAngle",
+    )
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .semantics { if (contentDescription != null) this.contentDescription = contentDescription },
+    ) {
+        val u = this.size.minDimension / 24f
+        val center = Offset(12f * u, 12f * u)
+        val stroke = Stroke(width = 1.75f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        // Subtle curved rotation arrows framing the phone
+        val arrowAlpha = 0.72f
+        val arrowColor = tint.copy(alpha = arrowAlpha)
+        val arcInset = 2.6f * u
+        val arcSize = Size(this.size.width - arcInset * 2f, this.size.height - arcInset * 2f)
+        val arcTopLeft = Offset(arcInset, arcInset)
+        // Top-right curved arrow
+        drawArc(
+            color = arrowColor,
+            startAngle = -68f,
+            sweepAngle = 52f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = Stroke(width = 1.45f * u, cap = StrokeCap.Round),
+        )
+        // Bottom-left curved arrow
+        drawArc(
+            color = arrowColor,
+            startAngle = 112f,
+            sweepAngle = 52f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = Stroke(width = 1.45f * u, cap = StrokeCap.Round),
+        )
+
+        // Phone body rotates smoothly between 0° (portrait) and 90° (landscape)
+        rotate(degrees = phoneAngle, pivot = center) {
+            val phoneW = 9.0f * u
+            val phoneH = 14.4f * u
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(center.x - phoneW / 2f, center.y - phoneH / 2f),
+                size = Size(phoneW, phoneH),
+                cornerRadius = CornerRadius(2.0f * u, 2.0f * u),
+                style = stroke,
+            )
+            // Subtle home bar at the bottom of the phone
+            drawLine(
+                color = tint.copy(alpha = 0.85f),
+                start = Offset(center.x - 1.8f * u, center.y + phoneH / 2f - 2.3f * u),
+                end = Offset(center.x + 1.8f * u, center.y + phoneH / 2f - 2.3f * u),
+                strokeWidth = 1.35f * u,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+/**
  * Dispatcher used by [GlassIconButton] to upgrade standard Material icons with creative
  * per-icon animations (spinning gear, radiating remote waves, spinning globe, heart burst,
  * self-drawing checkmark, hinged trash lid, padlock shackle, rotating phone, etc.).
@@ -934,29 +1012,12 @@ fun CreativeClickableIcon(
             )
         }
         Icons.Rounded.ScreenRotation -> {
-            val spinAngle = remember { Animatable(0f) }
-            var initialized by remember { mutableStateOf(false) }
-            LaunchedEffect(trigger) {
-                if (!initialized) {
-                    initialized = true
-                    return@LaunchedEffect
-                }
-                if (trigger <= 0) return@LaunchedEffect
-                spinAngle.animateTo(
-                    targetValue = spinAngle.value + 90f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                )
-            }
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
+            val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            AnimatedOrientationIcon(
+                isLandscape = isLandscape,
                 tint = tint,
-                modifier = Modifier
-                    .size(iconSize)
-                    .graphicsLayer { rotationZ = spinAngle.value },
+                contentDescription = contentDescription,
+                size = iconSize,
             )
         }
         Icons.AutoMirrored.Rounded.ArrowBack -> {

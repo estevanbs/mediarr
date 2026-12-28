@@ -25,7 +25,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -799,7 +798,7 @@ private fun CinematicNavigationRail(
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(
                             interactionSource = interactionSource,
-                            indication = LocalIndication.current,
+                            indication = null,
                             onClick = {
                                 if (selected) animTrigger++
                                 onSelectTab(tab)
@@ -934,7 +933,7 @@ private fun CinematicBottomNavBar(
                         .clip(RoundedCornerShape(14.dp))
                         .clickable(
                             interactionSource = interactionSource,
-                            indication = LocalIndication.current,
+                            indication = null,
                             onClick = {
                                 if (selected) animTrigger++
                                 onSelectTab(tab)
