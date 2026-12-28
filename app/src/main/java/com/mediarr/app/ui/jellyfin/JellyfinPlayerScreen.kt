@@ -20,6 +20,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -2236,7 +2237,8 @@ fun JellyfinPlayerScreen(
                 onClick = { isScreenLocked = false },
                 shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = GlassDark, contentColor = Color.White),
-                modifier = Modifier.border(1.dp, PrimaryViolet.copy(alpha = 0.55f), RoundedCornerShape(999.dp)),
+                border = BorderStroke(1.dp, PrimaryViolet.copy(alpha = 0.55f)),
+                modifier = Modifier.height(40.dp),
             ) {
                 Icon(Icons.Rounded.LockOpen, contentDescription = null, tint = PrimaryVioletSoft, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -2284,7 +2286,8 @@ fun JellyfinPlayerScreen(
                 },
                 shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = GlassDark, contentColor = Color.White),
-                modifier = Modifier.border(1.dp, PrimaryViolet.copy(alpha = 0.65f), RoundedCornerShape(999.dp)),
+                border = BorderStroke(1.dp, PrimaryViolet.copy(alpha = 0.65f)),
+                modifier = Modifier.height(40.dp),
             ) {
                 Icon(Icons.Rounded.FastForward, contentDescription = null, tint = PrimaryVioletSoft, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -2316,7 +2319,8 @@ fun JellyfinPlayerScreen(
                             containerColor = PrimaryViolet,
                             contentColor = Color.White,
                         ),
-                        modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(999.dp)),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                        modifier = Modifier.height(40.dp),
                     ) {
                         Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -2332,7 +2336,7 @@ fun JellyfinPlayerScreen(
                         icon = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.player_dismiss),
                         onClick = { dismissedNextPrompt = true },
-                        size = 38.dp,
+                        size = 40.dp,
                         iconSize = 18.dp,
                     )
                 }
@@ -2355,7 +2359,8 @@ fun JellyfinPlayerScreen(
                 },
                 shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = GlassDark, contentColor = Color.White),
-                modifier = Modifier.border(1.dp, PrimaryViolet.copy(alpha = 0.65f), RoundedCornerShape(999.dp)),
+                border = BorderStroke(1.dp, PrimaryViolet.copy(alpha = 0.65f)),
+                modifier = Modifier.height(40.dp),
             ) {
                 Icon(Icons.Rounded.FastForward, contentDescription = null, tint = PrimaryVioletSoft, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
