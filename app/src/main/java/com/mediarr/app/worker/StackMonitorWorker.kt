@@ -120,7 +120,8 @@ class StackMonitorWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notif = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_mediarr_logo)
+            .setSmallIcon(R.drawable.ic_notification_mediarr)
+            .setColor(NOTIFICATION_ACCENT_COLOR)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
@@ -148,6 +149,7 @@ class StackMonitorWorker(
         private const val WORK_NAME = "mediarr_stack_monitor"
         private const val CHANNEL_ID = "mediarr_stack_alerts"
         private const val PREFS_NAME = "mediarr_notif_state"
+        private const val NOTIFICATION_ACCENT_COLOR = 0xFF6C5CE7.toInt()
 
         fun syncSchedule(context: Context, enabled: Boolean) {
             val wm = WorkManager.getInstance(context.applicationContext)

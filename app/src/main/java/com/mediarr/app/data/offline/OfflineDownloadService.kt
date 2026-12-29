@@ -214,7 +214,8 @@ class OfflineDownloadService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_mediarr_logo)
+            .setSmallIcon(R.drawable.ic_notification_mediarr)
+            .setColor(NOTIFICATION_ACCENT_COLOR)
             .setContentTitle(data.title)
             .setContentText(data.content)
             .setOngoing(true)
@@ -300,6 +301,7 @@ class OfflineDownloadService : Service() {
         private const val WAKE_LOCK_TAG = "mediarr:offline_download"
         private const val WIFI_LOCK_TAG = "mediarr:offline_wifi"
         private const val MAX_WAKE_LOCK_MS = 4L * 60L * 60L * 1000L
+        private const val NOTIFICATION_ACCENT_COLOR = 0xFF6C5CE7.toInt()
 
         fun syncState(context: Context, activeCount: Int) {
             runCatching {
