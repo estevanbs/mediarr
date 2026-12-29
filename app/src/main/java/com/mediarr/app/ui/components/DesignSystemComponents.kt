@@ -607,6 +607,7 @@ fun heroObsidianScrim(): Brush = Brush.verticalGradient(
         0.0f to ObsidianBg.copy(alpha = 0.35f),
         0.38f to Color.Transparent,
         0.72f to ObsidianBg.copy(alpha = 0.72f),
+        0.94f to ObsidianBg,
         1.0f to ObsidianBg,
     ),
 )

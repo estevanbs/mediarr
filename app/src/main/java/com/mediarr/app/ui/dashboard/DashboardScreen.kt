@@ -268,89 +268,84 @@ fun DashboardScreen(
             val sonarrCfg = config.serviceConfig(ServiceType.SONARR)
 
             coroutineScope {
-                val healthDeferred = async { container.healthChecker.checkAll(config) }
-                val resumeDeferred = async {
-                    if (jfUrl != null && canLoadJellyfin) {
+                launch {
+                    val nextHealth = container.healthChecker.checkAll(config)
+                    healthMap = nextHealth
+                    cache.healthMap = nextHealth
+                }
+                launch {
+                    val nextResume = if (jfUrl != null && canLoadJellyfin) {
                         (container.jellyfinApi.getResumeItems(jfUrl, jfCfg, jfCfg.userId, limit = 10) as? ApiResult.Success)?.data
                     } else {
                         emptyList()
                     }
+                    if (nextResume != null) {
+                        val filteredResume = cache.filterDeletedJellyfinItems(nextResume)
+                        resumeItems = filteredResume
+                        cache.dashboardResumeItems = filteredResume
+                        cache.persistAsync()
+                    }
                 }
-                val nextUpDeferred = async {
-                    if (jfUrl != null && canLoadJellyfin) {
+                launch {
+                    val nextUp = if (jfUrl != null && canLoadJellyfin) {
                         (container.jellyfinApi.getNextUpItems(jfUrl, jfCfg, jfCfg.userId, limit = 10) as? ApiResult.Success)?.data
                     } else {
                         emptyList()
                     }
+                    if (nextUp != null) {
+                        val filteredNextUp = cache.filterDeletedJellyfinItems(nextUp)
+                        nextUpItems = filteredNextUp
+                        cache.dashboardNextUpItems = filteredNextUp
+                        cache.persistAsync()
+                    }
                 }
-                val latestDeferred = async {
-                    if (jfUrl != null && canLoadJellyfin) {
+                launch {
+                    val nextLatest = if (jfUrl != null && canLoadJellyfin) {
                         (container.jellyfinApi.getLatestItems(jfUrl, jfCfg, jfCfg.userId, limit = 16) as? ApiResult.Success)?.data
                     } else {
                         emptyList()
                     }
+                    if (nextLatest != null) {
+                        val filteredLatest = cache.filterDeletedJellyfinItems(nextLatest)
+                        latestItems = filteredLatest
+                        cache.jellyfinItemsByKey["latest|"] = filteredLatest
+                        cache.persistAsync()
+                    }
                 }
-                val calendarDeferred = async {
-                    if (sonarrUrl != null && sonarrCfg.enabled && sonarrCfg.apiKey.isNotBlank()) {
+                launch {
+                    val nextCalendar = if (sonarrUrl != null && sonarrCfg.enabled && sonarrCfg.apiKey.isNotBlank()) {
                         (container.sonarrApi.getCalendar(sonarrUrl, sonarrCfg, daysAhead = 7) as? ApiResult.Success)?.data
                     } else {
                         emptyList()
                     }
+                    if (nextCalendar != null) {
+                        val nextUpcoming = nextCalendar.take(10)
+                        upcomingEpisodes = nextUpcoming
+                        cache.dashboardUpcomingEpisodes = nextUpcoming
+                        cache.persistAsync()
+                    }
                 }
-                val transferDeferred = async {
-                    if (dlUrl != null && dlCfg.enabled) {
+                launch {
+                    val nextTransfer = if (dlUrl != null && dlCfg.enabled) {
                         (container.downloadApi.getSnapshot(dlUrl, dlCfg) as? ApiResult.Success)?.data?.summary
                     } else {
                         null
                     }
+                    transferSummary = nextTransfer
+                    cache.dashboardTransferSummary = nextTransfer
                 }
-                val updateDeferred = async {
-                    if (!cache.updateChecked) {
+                launch {
+                    val foundUpdate = if (!cache.updateChecked) {
                         cache.updateChecked = true
                         container.updateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
                     } else {
                         cache.availableUpdate
                     }
+                    availableUpdate = foundUpdate
+                    cache.availableUpdate = foundUpdate
                 }
-
-                val nextHealth = healthDeferred.await()
-                val nextResume = resumeDeferred.await()
-                val nextUp = nextUpDeferred.await()
-                val nextLatest = latestDeferred.await()
-                val nextCalendar = calendarDeferred.await()
-                val nextTransfer = transferDeferred.await()
-                val foundUpdate = updateDeferred.await()
-
-                healthMap = nextHealth
-                cache.healthMap = nextHealth
-                if (nextResume != null) {
-                    val filteredResume = cache.filterDeletedJellyfinItems(nextResume)
-                    resumeItems = filteredResume
-                    cache.dashboardResumeItems = filteredResume
-                }
-                if (nextUp != null) {
-                    val filteredNextUp = cache.filterDeletedJellyfinItems(nextUp)
-                    nextUpItems = filteredNextUp
-                    cache.dashboardNextUpItems = filteredNextUp
-                }
-                if (nextLatest != null) {
-                    val filteredLatest = cache.filterDeletedJellyfinItems(nextLatest)
-                    latestItems = filteredLatest
-                    cache.jellyfinItemsByKey["latest|"] = filteredLatest
-                }
-                if (nextResume != null || nextLatest != null) {
-                    cache.persistAsync()
-                }
-                if (nextCalendar != null) {
-                    upcomingEpisodes = nextCalendar.take(10)
-                    cache.dashboardUpcomingEpisodes = upcomingEpisodes
-                }
-                transferSummary = nextTransfer
-                cache.dashboardTransferSummary = nextTransfer
-                availableUpdate = foundUpdate
-                cache.availableUpdate = foundUpdate
                 if (canLoadJellyfin) {
-                    container.offlineDownloads.syncPendingProgress(config)
+                    launch { container.offlineDownloads.syncPendingProgress(config) }
                 }
             }
             isPullRefreshing = false

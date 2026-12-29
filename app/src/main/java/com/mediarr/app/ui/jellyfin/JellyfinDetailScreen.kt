@@ -377,13 +377,15 @@ fun JellyfinDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(if (isCompactHeight) 204.dp else 312.dp)
-                            .background(SurfaceElevated),
+                            .background(ObsidianBg),
                     ) {
                         MediarrAsyncImage(
                             model = heroBackdropModel,
                             contentDescription = media.name,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bottom = 2.dp),
                         )
                         Box(
                             modifier = Modifier

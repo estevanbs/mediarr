@@ -5,6 +5,7 @@ import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceEndpointConfig
 import com.mediarr.app.core.model.ServiceStatus
 import com.mediarr.app.core.model.ServiceType
+import com.mediarr.app.core.model.SonarrCalendarEpisode
 import com.mediarr.app.core.model.SonarrSeries
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.BazarrApiClient
@@ -240,12 +241,16 @@ class ServiceHealthCheckerAndNavigationTest {
             val cacheFile = File(dir, "cache.json")
             val cache1 = UiStateCache(cacheFile)
             cache1.dashboardResumeItems = listOf(JellyfinItem(id = "m1", name = "Tampopo", type = "Movie"))
+            cache1.dashboardNextUpItems = listOf(JellyfinItem(id = "e1", name = "Idol", seriesName = "AoT", type = "Episode"))
+            cache1.dashboardUpcomingEpisodes = listOf(SonarrCalendarEpisode(id = 9, title = "Finale", seasonNumber = 1, episodeNumber = 12))
             cache1.sonarrSeries = listOf(SonarrSeries(id = 1, title = "Dark"))
             cache1.jellyfinItemsByKey["latest|"] = listOf(JellyfinItem(id = "m2", name = "Dune", type = "Movie"))
             cache1.persistNow()
 
             val cache2 = UiStateCache(cacheFile)
             assertEquals("Tampopo", cache2.dashboardResumeItems.single().name)
+            assertEquals("Idol", cache2.dashboardNextUpItems.single().name)
+            assertEquals("Finale", cache2.dashboardUpcomingEpisodes.single().title)
             assertEquals("Dark", cache2.sonarrSeries?.single()?.title)
             assertEquals("Dune", cache2.jellyfinItemsByKey["latest|"]?.single()?.name)
 

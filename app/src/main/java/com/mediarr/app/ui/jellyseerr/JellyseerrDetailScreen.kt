@@ -298,13 +298,15 @@ fun JellyseerrDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(if (isCompactHeight) 204.dp else 312.dp)
-                            .background(SurfaceElevated),
+                            .background(ObsidianBg),
                     ) {
                         MediarrAsyncImage(
                             model = media.backdropUrl ?: media.posterUrl,
                             contentDescription = media.displayTitle,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bottom = 2.dp),
                         )
                         Box(
                             modifier = Modifier
@@ -1009,13 +1011,15 @@ private fun RelatedVideoCard(
     onClick: () -> Unit,
 ) {
     CinematicCard(
-        modifier = Modifier.width(210.dp),
+        modifier = Modifier
+            .width(210.dp)
+            .height(84.dp),
         cornerRadius = 16.dp,
         onClick = onClick,
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1034,16 +1038,17 @@ private fun RelatedVideoCard(
                     text = video.name?.ifBlank { video.type ?: "Video" } ?: (video.type ?: "Video"),
                     style = MaterialTheme.typography.labelLarge,
                     color = TextPrimary,
+                    minLines = 2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                video.type?.takeIf { it.isNotBlank() }?.let { type ->
-                    Text(
-                        text = type,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SecondaryCyan,
-                    )
-                }
+                Text(
+                    text = video.type?.takeIf { it.isNotBlank() }.orEmpty(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SecondaryCyan,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -1092,13 +1097,12 @@ private fun SimilarPosterCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        media.year?.let { yr ->
-            Text(
-                text = yr,
-                style = MaterialTheme.typography.labelSmall.tabularNums(),
-                color = TextSecondary,
-            )
-        }
+        Text(
+            text = media.year.orEmpty(),
+            style = MaterialTheme.typography.labelSmall.tabularNums(),
+            color = TextSecondary,
+            maxLines = 1,
+        )
     }
 }
 
@@ -1146,16 +1150,14 @@ private fun CastMemberCard(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
-        if (!member.character.isNullOrBlank()) {
-            Text(
-                text = member.character,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
-        }
+        Text(
+            text = member.character.orEmpty(),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

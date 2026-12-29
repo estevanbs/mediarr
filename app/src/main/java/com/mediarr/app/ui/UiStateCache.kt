@@ -36,6 +36,8 @@ import java.util.concurrent.ConcurrentHashMap
 @Serializable
 data class PersistedUiCacheSnapshot(
     val dashboardResumeItems: List<JellyfinItem> = emptyList(),
+    val dashboardNextUpItems: List<JellyfinItem> = emptyList(),
+    val dashboardUpcomingEpisodes: List<SonarrCalendarEpisode> = emptyList(),
     val jellyfinLibraries: List<JellyfinItem> = emptyList(),
     val jellyfinResumeItems: List<JellyfinItem> = emptyList(),
     val jellyfinItemsByKey: Map<String, List<JellyfinItem>> = emptyMap(),
@@ -126,8 +128,11 @@ class UiStateCache internal constructor(
             if (raw.isBlank()) return
             val snap = ApiJson.instance.decodeFromString<PersistedUiCacheSnapshot>(raw)
             dashboardResumeItems = snap.dashboardResumeItems
+            dashboardNextUpItems = snap.dashboardNextUpItems
+            dashboardUpcomingEpisodes = snap.dashboardUpcomingEpisodes
             jellyfinLibraries = snap.jellyfinLibraries
             jellyfinResumeItems = snap.jellyfinResumeItems
+            jellyfinNextUpItems = snap.dashboardNextUpItems
             jellyfinItemsByKey.putAll(snap.jellyfinItemsByKey)
             seerrResultsByKey.putAll(snap.seerrResultsByKey)
             seerrRequests = snap.seerrRequests
@@ -233,6 +238,8 @@ class UiStateCache internal constructor(
 
     private fun buildSnapshot(): PersistedUiCacheSnapshot = PersistedUiCacheSnapshot(
         dashboardResumeItems = dashboardResumeItems.take(20),
+        dashboardNextUpItems = dashboardNextUpItems.take(20),
+        dashboardUpcomingEpisodes = dashboardUpcomingEpisodes.take(15),
         jellyfinLibraries = jellyfinLibraries,
         jellyfinResumeItems = jellyfinResumeItems.take(20),
         jellyfinItemsByKey = jellyfinItemsByKey.entries.take(12).associate { (k, v) -> k to v.take(60) },
