@@ -317,6 +317,17 @@ fun ArrHubScreen(
 
 // ==================== SONARR ====================
 
+private suspend fun triggerJellyfinRefreshIfConfigured(
+    container: AppContainer,
+    config: ServerConfig,
+) {
+    if (!config.isServiceEnabled(ServiceType.JELLYFIN)) return
+    val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN) ?: return
+    val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
+    if (jfCfg.accessToken.isBlank() && jfCfg.apiKey.isBlank()) return
+    container.jellyfinApi.refreshLibrary(jfUrl, jfCfg)
+}
+
 @Composable
 private fun SonarrPanel(
     container: AppContainer,
@@ -798,6 +809,10 @@ private fun SonarrPanel(
                     if (r is ApiResult.Success) {
                         seriesList = seriesList.filterNot { it.id == target.id }
                         cache.sonarrSeries = seriesList
+                        if (deleteFiles) {
+                            cache.pruneJellyfinTitle(title = target.title)
+                            scope.launch { triggerJellyfinRefreshIfConfigured(container, config) }
+                        }
                         cache.persistAsync()
                         snackbarHostState.showSnackbar(deletedMsg)
                     } else {
@@ -1233,6 +1248,13 @@ private fun RadarrPanel(
                     if (r is ApiResult.Success) {
                         movies = movies.filterNot { it.id == target.id }
                         cache.radarrMovies = movies
+                        if (deleteFiles) {
+                            cache.pruneJellyfinTitle(
+                                title = target.title,
+                                year = target.year.takeIf { it > 0 },
+                            )
+                            scope.launch { triggerJellyfinRefreshIfConfigured(container, config) }
+                        }
                         cache.persistAsync()
                         snackbarHostState.showSnackbar(deletedMsg)
                     } else {

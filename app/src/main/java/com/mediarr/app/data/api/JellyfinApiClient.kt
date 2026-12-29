@@ -423,6 +423,18 @@ class JellyfinApiClient(
         return clientProvider().executeApiCall(request) { _, _ -> Unit }
     }
 
+    suspend fun refreshLibrary(
+        baseUrl: String,
+        config: ServiceEndpointConfig,
+    ): ApiResult<Unit> {
+        val request = Request.Builder()
+            .url("$baseUrl/Library/Refresh")
+            .withJellyfinAuth(config)
+            .post("".toRequestBody(null))
+            .build()
+        return clientProvider().executeApiCall(request) { _, _ -> Unit }
+    }
+
     suspend fun getMediaSegments(
         baseUrl: String,
         config: ServiceEndpointConfig,

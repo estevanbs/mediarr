@@ -250,8 +250,9 @@ fun JellyfinScreen(
                 )
                 when (listRes) {
                     is ApiResult.Success -> {
-                        cache.jellyfinItemsByKey[key] = listRes.data
-                        itemsByKey = itemsByKey + (key to listRes.data)
+                        val filtered = cache.filterDeletedJellyfinItems(listRes.data)
+                        cache.jellyfinItemsByKey[key] = filtered
+                        itemsByKey = itemsByKey + (key to filtered)
                         cache.persistAsync()
                     }
                     is ApiResult.Error -> errorMessage = listRes.message
@@ -259,19 +260,22 @@ fun JellyfinScreen(
             } else if (libraryId == null) {
                 val resumeRes = container.jellyfinApi.getResumeItems(url, svcConfig, svcConfig.userId)
                 if (resumeRes is ApiResult.Success) {
-                    resumeItems = resumeRes.data
-                    cache.jellyfinResumeItems = resumeRes.data
+                    val filtered = cache.filterDeletedJellyfinItems(resumeRes.data)
+                    resumeItems = filtered
+                    cache.jellyfinResumeItems = filtered
                 }
                 val nextUpRes = container.jellyfinApi.getNextUpItems(url, svcConfig, svcConfig.userId)
                 if (nextUpRes is ApiResult.Success) {
-                    nextUpItems = nextUpRes.data
-                    cache.jellyfinNextUpItems = nextUpRes.data
+                    val filtered = cache.filterDeletedJellyfinItems(nextUpRes.data)
+                    nextUpItems = filtered
+                    cache.jellyfinNextUpItems = filtered
                 }
                 val latestRes = container.jellyfinApi.getLatestItems(url, svcConfig, svcConfig.userId, limit = 30)
                 when (latestRes) {
                     is ApiResult.Success -> {
-                        cache.jellyfinItemsByKey[key] = latestRes.data
-                        itemsByKey = itemsByKey + (key to latestRes.data)
+                        val filtered = cache.filterDeletedJellyfinItems(latestRes.data)
+                        cache.jellyfinItemsByKey[key] = filtered
+                        itemsByKey = itemsByKey + (key to filtered)
                         cache.persistAsync()
                     }
                     is ApiResult.Error -> errorMessage = latestRes.message
@@ -280,16 +284,18 @@ fun JellyfinScreen(
             } else if (libraryId == FAVORITES_TAB_ID) {
                 when (val favRes = container.jellyfinApi.getFavoriteItems(url, svcConfig, svcConfig.userId)) {
                     is ApiResult.Success -> {
-                        cache.jellyfinItemsByKey[key] = favRes.data
-                        itemsByKey = itemsByKey + (key to favRes.data)
+                        val filtered = cache.filterDeletedJellyfinItems(favRes.data)
+                        cache.jellyfinItemsByKey[key] = filtered
+                        itemsByKey = itemsByKey + (key to filtered)
                     }
                     is ApiResult.Error -> errorMessage = favRes.message
                 }
             } else if (libraryId == COLLECTIONS_TAB_ID) {
                 when (val colRes = container.jellyfinApi.getCollections(url, svcConfig, svcConfig.userId)) {
                     is ApiResult.Success -> {
-                        cache.jellyfinItemsByKey[key] = colRes.data
-                        itemsByKey = itemsByKey + (key to colRes.data)
+                        val filtered = cache.filterDeletedJellyfinItems(colRes.data)
+                        cache.jellyfinItemsByKey[key] = filtered
+                        itemsByKey = itemsByKey + (key to filtered)
                     }
                     is ApiResult.Error -> errorMessage = colRes.message
                 }
@@ -304,8 +310,9 @@ fun JellyfinScreen(
                 )
                 when (listRes) {
                     is ApiResult.Success -> {
-                        cache.jellyfinItemsByKey[key] = listRes.data
-                        itemsByKey = itemsByKey + (key to listRes.data)
+                        val filtered = cache.filterDeletedJellyfinItems(listRes.data)
+                        cache.jellyfinItemsByKey[key] = filtered
+                        itemsByKey = itemsByKey + (key to filtered)
                         cache.persistAsync()
                     }
                     is ApiResult.Error -> errorMessage = listRes.message

@@ -143,6 +143,82 @@ class UiStateCache internal constructor(
         }
     }
 
+    private data class DeletedTitleTombstone(
+        val normalizedTitle: String,
+        val year: Int?,
+        val expiresAtMs: Long,
+    )
+
+    private val recentlyDeletedTitles = ConcurrentHashMap<String, DeletedTitleTombstone>()
+
+    private fun matchesDeletedTitle(
+        item: JellyfinItem,
+        normalizedTitle: String,
+        year: Int?,
+    ): Boolean {
+        val nameMatches = item.name.equals(normalizedTitle, ignoreCase = true) ||
+            item.seriesName.equals(normalizedTitle, ignoreCase = true)
+        if (!nameMatches) return false
+        if (year != null && item.productionYear != null && item.seriesName.isNullOrBlank()) {
+            return item.productionYear == year
+        }
+        return true
+    }
+
+    fun pruneJellyfinTitle(
+        title: String,
+        year: Int? = null,
+        nowMs: Long = System.currentTimeMillis(),
+        tombstoneTtlMs: Long = DEFAULT_DELETED_TOMBSTONE_TTL_MS,
+    ) {
+        val normalized = title.trim()
+        if (normalized.isEmpty()) return
+        val tombstoneKey = "${normalized.lowercase()}|${year ?: ""}"
+        recentlyDeletedTitles[tombstoneKey] = DeletedTitleTombstone(
+            normalizedTitle = normalized,
+            year = year,
+            expiresAtMs = nowMs + tombstoneTtlMs,
+        )
+        fun matches(item: JellyfinItem): Boolean = matchesDeletedTitle(item, normalized, year)
+        dashboardResumeItems = dashboardResumeItems.filterNot(::matches)
+        dashboardNextUpItems = dashboardNextUpItems.filterNot(::matches)
+        jellyfinResumeItems = jellyfinResumeItems.filterNot(::matches)
+        jellyfinNextUpItems = jellyfinNextUpItems.filterNot(::matches)
+        jellyfinItemsByKey.keys.toList().forEach { key ->
+            jellyfinItemsByKey[key]?.let { list ->
+                val filtered = list.filterNot(::matches)
+                if (filtered.size != list.size) {
+                    jellyfinItemsByKey[key] = filtered
+                }
+            }
+        }
+    }
+
+    fun filterDeletedJellyfinItems(
+        items: List<JellyfinItem>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<JellyfinItem> {
+        if (recentlyDeletedTitles.isEmpty() || items.isEmpty()) return items
+        val active = recentlyDeletedTitles.entries.mapNotNull { (key, entry) ->
+            if (entry.expiresAtMs <= nowMs) {
+                recentlyDeletedTitles.remove(key)
+                null
+            } else {
+                entry
+            }
+        }
+        if (active.isEmpty()) return items
+        return items.filterNot { item ->
+            active.any { tombstone ->
+                matchesDeletedTitle(item, tombstone.normalizedTitle, tombstone.year)
+            }
+        }
+    }
+
+    companion object {
+        internal const val DEFAULT_DELETED_TOMBSTONE_TTL_MS = 60_000L
+    }
+
     fun persistAsync() {
         if (cacheFile == null) return
         val snapshot = buildSnapshot()

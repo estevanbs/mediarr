@@ -2,9 +2,11 @@ package com.mediarr.app
 
 import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.ServerConfig
+import com.mediarr.app.core.model.ServiceEndpointConfig
 import com.mediarr.app.core.model.ServiceStatus
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.core.model.SonarrSeries
+import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.BazarrApiClient
 import com.mediarr.app.data.api.DownloadClientApi
 import com.mediarr.app.data.api.JellyfinApiClient
@@ -253,5 +255,61 @@ class ServiceHealthCheckerAndNavigationTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun jellyfinRefreshLibraryAndCachePruningWorkForDeletedMedia() = runTest {
+        var refreshMethod: String? = null
+        var refreshPath: String? = null
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.path == "/Library/Refresh") {
+                    refreshMethod = request.method
+                    refreshPath = request.path
+                    return MockResponse().setResponseCode(204)
+                }
+                return MockResponse().setResponseCode(404)
+            }
+        }
+        val jfApi = JellyfinApiClient({ okHttp })
+        val res = jfApi.refreshLibrary(
+            baseUrl = baseUrl,
+            config = ServiceEndpointConfig(port = 8096, accessToken = "tok", userId = "u1"),
+        )
+        assertTrue(res is ApiResult.Success)
+        assertEquals("POST", refreshMethod)
+        assertEquals("/Library/Refresh", refreshPath)
+
+        val cache = UiStateCache(cacheFile = null)
+        val dune84 = JellyfinItem(id = "m1", name = "Dune", type = "Movie", productionYear = 1984)
+        val dune21 = JellyfinItem(id = "m2", name = "Dune", type = "Movie", productionYear = 2021)
+        val darkSeries = JellyfinItem(id = "s1", name = "Dark", type = "Series", productionYear = 2017)
+        cache.dashboardResumeItems = listOf(dune84, dune21)
+        cache.dashboardNextUpItems = listOf(
+            JellyfinItem(id = "e1", name = "Pilot", seriesName = "Dark", type = "Episode"),
+        )
+        cache.jellyfinItemsByKey["latest|"] = listOf(dune84, dune21, darkSeries)
+
+        val t0 = 1_000_000L
+        cache.pruneJellyfinTitle("Dune", year = 1984, nowMs = t0)
+        assertEquals(listOf("m2"), cache.dashboardResumeItems.map { it.id })
+        assertEquals(listOf("m2", "s1"), cache.jellyfinItemsByKey["latest|"]?.map { it.id })
+        // Even if Jellyfin is still mid-scan 5s later, tombstone filters out Dune 1984 without hiding Dune 2021
+        assertEquals(
+            listOf("m2"),
+            cache.filterDeletedJellyfinItems(listOf(dune84, dune21), nowMs = t0 + 5_000L).map { it.id },
+        )
+        // After TTL expires, if re-added later it shows again
+        assertEquals(
+            listOf("m1", "m2"),
+            cache.filterDeletedJellyfinItems(
+                listOf(dune84, dune21),
+                nowMs = t0 + UiStateCache.DEFAULT_DELETED_TOMBSTONE_TTL_MS + 1L,
+            ).map { it.id },
+        )
+
+        cache.pruneJellyfinTitle("Dark", nowMs = t0)
+        assertTrue(cache.dashboardNextUpItems.isEmpty())
+        assertEquals(listOf("m2"), cache.jellyfinItemsByKey["latest|"]?.map { it.id })
     }
 }

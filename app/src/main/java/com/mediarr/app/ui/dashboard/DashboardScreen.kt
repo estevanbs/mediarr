@@ -324,16 +324,19 @@ fun DashboardScreen(
                 healthMap = nextHealth
                 cache.healthMap = nextHealth
                 if (nextResume != null) {
-                    resumeItems = nextResume
-                    cache.dashboardResumeItems = nextResume
+                    val filteredResume = cache.filterDeletedJellyfinItems(nextResume)
+                    resumeItems = filteredResume
+                    cache.dashboardResumeItems = filteredResume
                 }
                 if (nextUp != null) {
-                    nextUpItems = nextUp
-                    cache.dashboardNextUpItems = nextUp
+                    val filteredNextUp = cache.filterDeletedJellyfinItems(nextUp)
+                    nextUpItems = filteredNextUp
+                    cache.dashboardNextUpItems = filteredNextUp
                 }
                 if (nextLatest != null) {
-                    latestItems = nextLatest
-                    cache.jellyfinItemsByKey["latest|"] = nextLatest
+                    val filteredLatest = cache.filterDeletedJellyfinItems(nextLatest)
+                    latestItems = filteredLatest
+                    cache.jellyfinItemsByKey["latest|"] = filteredLatest
                 }
                 if (nextResume != null || nextLatest != null) {
                     cache.persistAsync()
