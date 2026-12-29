@@ -8,8 +8,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.mediarr.app.MainActivity
@@ -136,6 +138,8 @@ class OfflineDownloadService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var monitorJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -164,6 +168,7 @@ class OfflineDownloadService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        acquireTransferLocks()
         startMonitoring()
         return START_NOT_STICKY
     }
@@ -181,6 +186,7 @@ class OfflineDownloadService : Service() {
                     .filter { it.status == OfflineDownloadStatus.DOWNLOADING }
                     .sortedBy { it.downloadedAtMs }
                 if (active.isEmpty()) {
+                    releaseTransferLocks()
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@collectLatest
@@ -240,7 +246,46 @@ class OfflineDownloadService : Service() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun acquireTransferLocks() {
+        runCatching {
+            if (wakeLock?.isHeld != true) {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)?.apply {
+                    setReferenceCounted(false)
+                    acquire(MAX_WAKE_LOCK_MS)
+                }
+            }
+        }
+        runCatching {
+            if (wifiLock?.isHeld != true) {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                val lockMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm?.createWifiLock(lockMode, WIFI_LOCK_TAG)?.apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
+        }
+    }
+
+    private fun releaseTransferLocks() {
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        }
+        wakeLock = null
+        runCatching {
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+        }
+        wifiLock = null
+    }
+
     override fun onDestroy() {
+        releaseTransferLocks()
         monitorJob?.cancel()
         serviceScope.cancel()
         super.onDestroy()
@@ -252,6 +297,9 @@ class OfflineDownloadService : Service() {
         const val ACTION_OPEN_OFFLINE_DOWNLOADS = "com.mediarr.app.action.OPEN_OFFLINE_DOWNLOADS"
         const val EXTRA_NAV_DESTINATION = "mediarr_nav_destination"
         const val DEST_WATCH_OFFLINE = "watch_offline"
+        private const val WAKE_LOCK_TAG = "mediarr:offline_download"
+        private const val WIFI_LOCK_TAG = "mediarr:offline_wifi"
+        private const val MAX_WAKE_LOCK_MS = 4L * 60L * 60L * 1000L
 
         fun syncState(context: Context, activeCount: Int) {
             runCatching {

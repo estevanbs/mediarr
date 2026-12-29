@@ -37,6 +37,7 @@ data class ServerConfig(
     val maxStreamingBitrate: Int = 0,
     val wifiOnlyDownloads: Boolean = false,
     val autoDeleteWatchedOffline: Boolean = false,
+    val offlineDownloadQuality: String = OfflineDownloadQuality.ORIGINAL.key,
     val enableNotifications: Boolean = false,
     val requireAppLock: Boolean = false,
     val activeProfileName: String = "Default",

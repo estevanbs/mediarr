@@ -384,6 +384,13 @@
     <string name="offline_progress_synced">Synced offline watch progress to Jellyfin</string>
     <string name="settings_auto_delete_offline">Auto-delete watched offline copies</string>
     <string name="settings_auto_delete_offline_desc">Delete local video files automatically after syncing watched status</string>
+    <string name="settings_offline_quality_title">Offline download quality</string>
+    <string name="settings_offline_quality_original">Original</string>
+    <string name="settings_offline_quality_1080p">1080p</string>
+    <string name="settings_offline_quality_720p">720p</string>
+    <string name="settings_offline_quality_480p">480p</string>
+    <string name="settings_offline_quality_desc_original">Direct original file with 4-stream parallel download and resume (no server transcoding)</string>
+    <string name="settings_offline_quality_desc_transcode">Server transcodes to smaller H.264 MP4 (~%1$s) for faster transfers on slower links and less storage</string>
     <string name="settings_notifications">Background stack notifications</string>
     <string name="settings_notifications_desc">Periodically check for finished translations, pending requests, or throttled providers</string>
     <string name="settings_app_lock">App Lock (Biometric / PIN)</string>

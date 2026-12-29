@@ -1,8 +1,10 @@
 package com.mediarr.app.core.network
 
 import android.annotation.SuppressLint
+import okhttp3.ConnectionPool
 import okhttp3.Cookie
 import okhttp3.CookieJar
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import java.security.SecureRandom
@@ -52,10 +54,16 @@ object HttpClientFactory {
     private val sharedCookieJar = InMemoryCookieJar()
 
     fun create(trustSelfSignedCerts: Boolean = false): OkHttpClient {
+        val dispatcher = Dispatcher().apply {
+            maxRequests = 64
+            maxRequestsPerHost = 16
+        }
         val builder = OkHttpClient.Builder()
+            .dispatcher(dispatcher)
+            .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
             .cookieJar(sharedCookieJar)
             .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
 

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -78,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
 import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.OfflineDownloadQuality
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.data.api.ApiResult
@@ -740,6 +742,17 @@ fun JellyfinScreen(
                                         entry = entry,
                                         onOpenDetails = { onOpenItem(entry.itemId) },
                                         onPlay = { onPlayItem(entry.itemId, entry.title) },
+                                        onRetry = baseUrl?.let { url ->
+                                            {
+                                                container.offlineDownloads.retryDownload(
+                                                    baseUrl = url,
+                                                    svcConfig = svcConfig,
+                                                    itemId = entry.itemId,
+                                                    preferredSubLang = config.preferredSubtitleLanguage,
+                                                    downloadQuality = OfflineDownloadQuality.fromKey(config.offlineDownloadQuality),
+                                                )
+                                            }
+                                        },
                                         onDelete = {
                                             if (entry.status == OfflineDownloadStatus.COMPLETED) {
                                                 pendingDeleteOffline = entry
@@ -1102,6 +1115,7 @@ private fun OfflineMediaRowCard(
     entry: OfflineMediaEntry,
     onOpenDetails: () -> Unit,
     onPlay: () -> Unit,
+    onRetry: (() -> Unit)? = null,
     onDelete: () -> Unit,
 ) {
     val isReady = entry.status == OfflineDownloadStatus.COMPLETED
@@ -1221,6 +1235,15 @@ private fun OfflineMediaRowCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+            }
+            if (entry.status == OfflineDownloadStatus.FAILED && onRetry != null) {
+                IconButton(onClick = onRetry) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.action_retry),
+                        tint = PrimaryVioletSoft,
+                    )
                 }
             }
             IconButton(onClick = onDelete) {

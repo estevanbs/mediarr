@@ -97,6 +97,7 @@ import com.mediarr.app.R
 import com.mediarr.app.core.crash.CrashReport
 import com.mediarr.app.core.crash.CrashReporter
 import com.mediarr.app.core.model.DownloadClientType
+import com.mediarr.app.core.model.OfflineDownloadQuality
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceAuthKind
 import com.mediarr.app.core.model.ServiceEndpointConfig
@@ -352,6 +353,48 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val selectedQuality = OfflineDownloadQuality.fromKey(draftConfig.offlineDownloadQuality)
+                            Text(
+                                text = stringResource(R.string.settings_offline_quality_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary,
+                            )
+                            Text(
+                                text = when (selectedQuality) {
+                                    OfflineDownloadQuality.ORIGINAL ->
+                                        stringResource(R.string.settings_offline_quality_desc_original)
+                                    OfflineDownloadQuality.Q1080P ->
+                                        stringResource(R.string.settings_offline_quality_desc_transcode, "6 Mbps")
+                                    OfflineDownloadQuality.Q720P ->
+                                        stringResource(R.string.settings_offline_quality_desc_transcode, "3 Mbps")
+                                    OfflineDownloadQuality.Q480P ->
+                                        stringResource(R.string.settings_offline_quality_desc_transcode, "1.5 Mbps")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                val qualityOptions = listOf(
+                                    OfflineDownloadQuality.ORIGINAL to stringResource(R.string.settings_offline_quality_original),
+                                    OfflineDownloadQuality.Q1080P to stringResource(R.string.settings_offline_quality_1080p),
+                                    OfflineDownloadQuality.Q720P to stringResource(R.string.settings_offline_quality_720p),
+                                    OfflineDownloadQuality.Q480P to stringResource(R.string.settings_offline_quality_480p),
+                                )
+                                qualityOptions.forEach { (preset, label) ->
+                                    TonalFilterPill(
+                                        label = label,
+                                        selected = selectedQuality == preset,
+                                        onClick = {
+                                            draftConfig = draftConfig.copy(offlineDownloadQuality = preset.key)
+                                        },
+                                    )
+                                }
+                            }
+                        }
                         SettingsToggleRow(
                             title = stringResource(R.string.settings_wifi_only_downloads),
                             subtitle = stringResource(R.string.settings_wifi_only_downloads_desc),

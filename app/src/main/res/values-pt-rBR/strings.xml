@@ -384,6 +384,13 @@
     <string name="offline_progress_synced">Progresso offline sincronizado com o Jellyfin</string>
     <string name="settings_auto_delete_offline">Apagar offline após assistir</string>
     <string name="settings_auto_delete_offline_desc">Remove automaticamente o arquivo local após sincronizar como assistido</string>
+    <string name="settings_offline_quality_title">Qualidade do download offline</string>
+    <string name="settings_offline_quality_original">Original</string>
+    <string name="settings_offline_quality_1080p">1080p</string>
+    <string name="settings_offline_quality_720p">720p</string>
+    <string name="settings_offline_quality_480p">480p</string>
+    <string name="settings_offline_quality_desc_original">Arquivo original direto com download paralelo em 4 conexões e retomada (sem transcodificação)</string>
+    <string name="settings_offline_quality_desc_transcode">O servidor converte para MP4 H.264 menor (~%1$s), mais rápido em conexões lentas e ocupando menos espaço</string>
     <string name="settings_notifications">Notificações em segundo plano</string>
     <string name="settings_notifications_desc">Verifica periodicamente traduções concluídas, pedidos pendentes e provedores bloqueados</string>
     <string name="settings_app_lock">Bloqueio do app (Biometria / PIN)</string>

@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import com.mediarr.app.AppContainer
 import com.mediarr.app.R
 import com.mediarr.app.core.model.JellyfinItem
+import com.mediarr.app.core.model.OfflineDownloadQuality
 import com.mediarr.app.core.model.JellyfinPerson
 import com.mediarr.app.core.model.JellyfinSessionInfo
 import com.mediarr.app.core.model.JellyfinUserData
@@ -675,6 +676,7 @@ fun JellyfinDetailScreen(
                                                         svcConfig = svcConfig,
                                                         item = media,
                                                         preferredSubLang = config.preferredSubtitleLanguage,
+                                                        downloadQuality = OfflineDownloadQuality.fromKey(config.offlineDownloadQuality),
                                                     )
                                                     scope.launch { snackbarHostState.showSnackbar(startedMsg) }
                                                 }
@@ -883,6 +885,7 @@ fun JellyfinDetailScreen(
                                             svcConfig = svcConfig,
                                             items = prepared,
                                             preferredSubLang = config.preferredSubtitleLanguage,
+                                            downloadQuality = OfflineDownloadQuality.fromKey(config.offlineDownloadQuality),
                                         )
                                         if (started > 0) {
                                             scope.launch {
@@ -1033,6 +1036,7 @@ fun JellyfinDetailScreen(
                                                             svcConfig = svcConfig,
                                                             item = ep.copy(seriesName = ep.seriesName ?: media.name),
                                                             preferredSubLang = config.preferredSubtitleLanguage,
+                                                            downloadQuality = OfflineDownloadQuality.fromKey(config.offlineDownloadQuality),
                                                         )
                                                         scope.launch { snackbarHostState.showSnackbar(epStartedMsg) }
                                                     }

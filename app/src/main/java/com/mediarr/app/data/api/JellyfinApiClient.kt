@@ -11,6 +11,7 @@ import com.mediarr.app.core.model.JellyfinPlaybackInfoResponse
 import com.mediarr.app.core.model.JellyfinPublicInfo
 import com.mediarr.app.core.model.JellyfinSessionInfo
 import com.mediarr.app.core.model.JellyfinUser
+import com.mediarr.app.core.model.OfflineDownloadQuality
 import com.mediarr.app.core.model.ServiceEndpointConfig
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.buildJsonObject
@@ -488,6 +489,27 @@ class JellyfinApiClient(
     ): String {
         val encodedToken = urlEncode(token)
         return "$baseUrl/Videos/$itemId/stream?static=true&MediaSourceId=$mediaSourceId&api_key=$encodedToken"
+    }
+
+    fun buildOfflineTranscodeUrl(
+        baseUrl: String,
+        itemId: String,
+        mediaSourceId: String,
+        token: String,
+        quality: OfflineDownloadQuality,
+        audioStreamIndex: Int? = null,
+    ): String {
+        val bitrate = quality.maxBitrateBps
+        if (!quality.isTranscoded || bitrate == null) {
+            return buildDirectStreamUrl(baseUrl, itemId, mediaSourceId, token)
+        }
+        val encodedToken = urlEncode(token)
+        val widthParam = quality.maxWidth?.let { "&MaxWidth=$it" }.orEmpty()
+        val audioParam = audioStreamIndex?.let { "&AudioStreamIndex=$it" }.orEmpty()
+        return "$baseUrl/Videos/$itemId/stream.mp4" +
+            "?static=false&MediaSourceId=$mediaSourceId&DeviceId=$deviceId&api_key=$encodedToken" +
+            "&VideoCodec=h264&AudioCodec=aac&VideoBitRate=$bitrate$widthParam" +
+            "&AudioBitRate=192000&AudioChannels=2$audioParam"
     }
 
     fun buildHlsTranscodeUrl(

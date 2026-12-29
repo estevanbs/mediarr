@@ -8,6 +8,7 @@ import com.mediarr.app.core.model.JellyfinItem
 import com.mediarr.app.core.model.JellyfinMediaSource
 import com.mediarr.app.core.model.JellyfinMediaStream
 import com.mediarr.app.core.model.JellyfinUserData
+import com.mediarr.app.core.model.OfflineDownloadQuality
 import com.mediarr.app.core.model.ServerConfig
 import com.mediarr.app.core.model.ServiceEndpointConfig
 import com.mediarr.app.core.model.ServiceType
@@ -19,6 +20,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +29,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.Call
@@ -33,6 +38,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
 
 @Serializable
 enum class OfflineDownloadStatus {
@@ -73,6 +80,7 @@ data class OfflineMediaEntry(
     val localSubtitleLabel: String? = null,
     val localSubtitles: List<OfflineSubtitleFile> = emptyList(),
     val mediaSourceId: String? = null,
+    val downloadQuality: String = OfflineDownloadQuality.ORIGINAL.key,
     val lastPositionMs: Long = 0L,
     val pendingProgressSync: Boolean = false,
     val watchedOffline: Boolean = false,
@@ -176,11 +184,15 @@ fun isOnUnmeteredNetwork(context: Context): Boolean {
         caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
 }
 
+@Suppress("TooManyFunctions")
 class OfflineDownloadManager internal constructor(
     private val storageDir: File,
     private val clientProvider: () -> OkHttpClient,
     private val jellyfinApi: JellyfinApiClient,
     private val onActiveDownloadsChanged: ((activeCount: Int) -> Unit)? = null,
+    private val maxConcurrentDownloads: Int = DEFAULT_MAX_CONCURRENT_DOWNLOADS,
+    parallelChunkCount: Int = ChunkedMediaDownloader.DEFAULT_PARALLEL_CHUNKS,
+    parallelMinBytes: Long = ChunkedMediaDownloader.DEFAULT_PARALLEL_MIN_BYTES,
 ) {
     constructor(
         context: Context,
@@ -200,8 +212,14 @@ class OfflineDownloadManager internal constructor(
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val downloadSlots = Semaphore(permits = maxConcurrentDownloads.coerceAtLeast(1))
+    private val chunkedDownloader = ChunkedMediaDownloader(
+        clientProvider = clientProvider,
+        parallelChunkCount = parallelChunkCount,
+        parallelMinBytes = parallelMinBytes,
+    )
     private val activeJobs = ConcurrentHashMap<String, Job>()
-    private val activeCalls = ConcurrentHashMap<String, Call>()
+    private val activeCalls = ConcurrentHashMap<String, CopyOnWriteArrayList<Call>>()
     private val cancelledIds = ConcurrentHashMap.newKeySet<String>()
     private val indexLock = Any()
 
@@ -306,11 +324,31 @@ class OfflineDownloadManager internal constructor(
         targets.forEach { cancelOrDelete(it) }
     }
 
+    fun retryDownload(
+        baseUrl: String,
+        svcConfig: ServiceEndpointConfig,
+        itemId: String,
+        preferredSubLang: String = "",
+        downloadQuality: OfflineDownloadQuality? = null,
+    ) {
+        val existing = _downloads.value[itemId] ?: return
+        val resolvedQuality = downloadQuality ?: OfflineDownloadQuality.fromKey(existing.downloadQuality)
+        startDownload(
+            baseUrl = baseUrl,
+            svcConfig = svcConfig,
+            item = existing.toOfflineJellyfinItem(),
+            preferredSubLang = preferredSubLang,
+            downloadQuality = resolvedQuality,
+        )
+    }
+
+    @Suppress("LongMethod")
     fun startDownload(
         baseUrl: String,
         svcConfig: ServiceEndpointConfig,
         item: JellyfinItem,
         preferredSubLang: String = "",
+        downloadQuality: OfflineDownloadQuality = OfflineDownloadQuality.ORIGINAL,
     ) {
         if (activeJobs[item.id]?.isActive == true) return
         val token = svcConfig.accessToken.ifBlank { svcConfig.apiKey }.trim()
@@ -318,8 +356,10 @@ class OfflineDownloadManager internal constructor(
 
         cancelledIds.remove(item.id)
         val safeId = sanitizeItemId(item.id)
-        val videoFile = File(storageDir, "$safeId.mkv")
+        val videoFile = File(storageDir, "$safeId.${downloadQuality.fileExtension}")
         val posterFile = File(storageDir, "$safeId.jpg")
+        val tmpFile = File(storageDir, "$safeId.part")
+        val chunksFile = File(storageDir, "$safeId.chunks")
 
         val subtitleText = if (item.seriesName != null) {
             "S${item.parentIndexNumber ?: 0}E${item.indexNumber ?: 0} • ${item.name}"
@@ -333,6 +373,10 @@ class OfflineDownloadManager internal constructor(
             .filter { it.type.equals("Audio", ignoreCase = true) }
             .mapNotNull { it.language?.trim()?.takeIf { l -> l.isNotEmpty() && !l.equals("und", ignoreCase = true) } }
             .distinct()
+
+        val previous = _downloads.value[item.id]?.takeIf {
+            it.status == OfflineDownloadStatus.FAILED && it.downloadQuality == downloadQuality.key
+        }
 
         val initial = OfflineMediaEntry(
             itemId = item.id,
@@ -348,133 +392,161 @@ class OfflineDownloadManager internal constructor(
             overview = item.overview,
             communityRating = item.communityRating,
             genres = item.genres,
-            container = item.mediaSources.firstOrNull()?.container,
-            videoCodec = itemVideo?.codec,
-            videoHeight = itemVideo?.height,
+            container = if (downloadQuality.isTranscoded) "mp4" else item.mediaSources.firstOrNull()?.container,
+            videoCodec = if (downloadQuality.isTranscoded) "h264" else itemVideo?.codec,
+            videoHeight = downloadQuality.maxWidth?.let { targetHeightForWidth(it) } ?: itemVideo?.height,
             audioLanguages = itemAudioLangs,
             localVideoPath = videoFile.absolutePath,
-            totalBytes = item.primaryFileSizeBytes ?: 0L,
+            localPosterPath = previous?.localPosterPath,
+            localSubtitlePath = previous?.localSubtitlePath,
+            localSubtitleLabel = previous?.localSubtitleLabel,
+            localSubtitles = previous?.localSubtitles.orEmpty(),
+            mediaSourceId = previous?.mediaSourceId,
+            downloadQuality = downloadQuality.key,
+            totalBytes = previous?.totalBytes?.takeIf { it > 0L } ?: item.primaryFileSizeBytes ?: 0L,
+            downloadedBytes = previous?.downloadedBytes ?: 0L,
             status = OfflineDownloadStatus.DOWNLOADING,
             downloadedAtMs = System.currentTimeMillis(),
         )
         upsertEntry(initial)
 
+        val lastDownloadedBytes = AtomicLong(initial.downloadedBytes)
+        val lastTotalBytes = AtomicLong(initial.totalBytes)
+
         val job = scope.launch {
+            var enrichedEntry = initial
             try {
-                val pbRes = jellyfinApi.getPlaybackInfo(baseUrl, svcConfig, svcConfig.userId, item.id)
-                val source = (pbRes as? ApiResult.Success)?.data?.mediaSources?.firstOrNull()
-                    ?: error((pbRes as? ApiResult.Error)?.message ?: "No playable source found")
-
-                val authHeader = jellyfinApi.buildAuthHeader(token)
-
-                // Best-effort poster download for offline browsing
-                val savedPoster = downloadOptionalFile(
-                    url = jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, maxWidth = 480),
-                    authHeader = authHeader,
-                    target = posterFile,
-                )
-
-                val expectedSize = source.size?.takeIf { it > 0L } ?: item.primaryFileSizeBytes ?: 0L
-                val srcVideo = source.mediaStreams.firstOrNull { it.type.equals("Video", ignoreCase = true) }
-                val srcAudioLangs = source.mediaStreams
-                    .filter { it.type.equals("Audio", ignoreCase = true) }
-                    .mapNotNull { it.language?.trim()?.takeIf { l -> l.isNotEmpty() && !l.equals("und", ignoreCase = true) } }
-                    .distinct()
-                val enrichedInitial = initial.copy(
-                    container = source.container ?: initial.container,
-                    videoCodec = srcVideo?.codec ?: initial.videoCodec,
-                    videoHeight = srcVideo?.height ?: initial.videoHeight,
-                    audioLanguages = srcAudioLangs.ifEmpty { initial.audioLanguages },
-                )
-
-                // Best-effort multi-subtitle download (up to 3 text tracks, preferring external over embedded)
-                val subCandidates = selectSubtitleStreamsForOffline(
-                    streams = source.mediaStreams,
-                    preferredSubLang = preferredSubLang,
-                    maxTracks = 3,
-                )
-                val savedSubs = subCandidates.mapIndexedNotNull { idx, stream ->
-                    val target = File(storageDir, "${safeId}_sub_$idx.vtt")
-                    val path = downloadOptionalFile(
-                        url = jellyfinApi.buildSubtitleVttUrl(baseUrl, item.id, source.id, stream.index, token),
-                        authHeader = authHeader,
-                        target = target,
-                    )
-                    if (path != null) {
-                        OfflineSubtitleFile(
-                            path = path,
-                            label = stream.displayTitle ?: stream.title ?: stream.language ?: "Subtitle ${idx + 1}",
-                            language = stream.language.orEmpty(),
-                        )
-                    } else {
-                        null
-                    }
-                }
-                val primarySub = savedSubs.firstOrNull()
-
-                // Stream the actual media file to local app storage
-                val streamUrl = jellyfinApi.buildDirectStreamUrl(baseUrl, item.id, source.id, token)
-                val req = Request.Builder()
-                    .url(streamUrl)
-                    .header("Authorization", authHeader)
-                    .get()
-                    .build()
-
-                val tmpFile = File(storageDir, "$safeId.part")
                 ensureActive()
                 checkNotCancelled(item.id)
 
-                val call = clientProvider().newCall(req)
-                activeCalls[item.id] = call
-                call.execute().use { resp ->
-                    if (!resp.isSuccessful) {
-                        error("HTTP ${resp.code} while downloading media")
-                    }
-                    val body = resp.body ?: error("Empty response body")
-                    val contentLength = body.contentLength().takeIf { it > 0L } ?: expectedSize
-                    var copied = 0L
-                    var lastEmit = 0L
+                downloadSlots.withPermit {
+                    ensureActive()
+                    checkNotCancelled(item.id)
 
-                    body.byteStream().use { input ->
-                        tmpFile.outputStream().buffered(64 * 1024).use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            while (true) {
-                                ensureActive()
-                                checkNotCancelled(item.id)
-                                val read = input.read(buffer)
-                                if (read == -1) break
-                                output.write(buffer, 0, read)
-                                copied += read
-                                val now = System.currentTimeMillis()
-                                if (now - lastEmit >= 350L) {
-                                    lastEmit = now
-                                    upsertEntry(
-                                        enrichedInitial.copy(
-                                            localPosterPath = savedPoster,
-                                            localSubtitlePath = primarySub?.path,
-                                            localSubtitleLabel = primarySub?.label,
-                                            localSubtitles = savedSubs,
-                                            mediaSourceId = source.id,
-                                            totalBytes = contentLength,
-                                            downloadedBytes = copied,
-                                            status = OfflineDownloadStatus.DOWNLOADING,
-                                        ),
-                                        persist = false,
-                                    )
-                                }
-                            }
+                    val pbRes = jellyfinApi.getPlaybackInfo(baseUrl, svcConfig, svcConfig.userId, item.id)
+                    val source = (pbRes as? ApiResult.Success)?.data?.mediaSources?.firstOrNull()
+                        ?: error((pbRes as? ApiResult.Error)?.message ?: "No playable source found")
+
+                    val authHeader = jellyfinApi.buildAuthHeader(token)
+                    val expectedSize = if (downloadQuality.isTranscoded) {
+                        0L
+                    } else {
+                        source.size?.takeIf { it > 0L } ?: item.primaryFileSizeBytes ?: 0L
+                    }
+                    val srcVideo = source.mediaStreams.firstOrNull { it.type.equals("Video", ignoreCase = true) }
+                    val srcAudioLangs = source.mediaStreams
+                        .filter { it.type.equals("Audio", ignoreCase = true) }
+                        .mapNotNull { it.language?.trim()?.takeIf { l -> l.isNotEmpty() && !l.equals("und", ignoreCase = true) } }
+                        .distinct()
+
+                    enrichedEntry = initial.copy(
+                        container = if (downloadQuality.isTranscoded) "mp4" else (source.container ?: initial.container),
+                        videoCodec = if (downloadQuality.isTranscoded) "h264" else (srcVideo?.codec ?: initial.videoCodec),
+                        videoHeight = downloadQuality.maxWidth?.let { targetHeightForWidth(it) }
+                            ?: srcVideo?.height ?: initial.videoHeight,
+                        audioLanguages = srcAudioLangs.ifEmpty { initial.audioLanguages },
+                        mediaSourceId = source.id,
+                        totalBytes = expectedSize.takeIf { it > 0L } ?: initial.totalBytes,
+                    )
+
+                    // Download poster and up to 3 subtitles concurrently with the video stream
+                    val posterDeferred = async(Dispatchers.IO) {
+                        if (posterFile.exists() && posterFile.length() > 0L) {
+                            posterFile.absolutePath
+                        } else {
+                            downloadOptionalFile(
+                                url = jellyfinApi.buildPrimaryImageUrl(baseUrl, item.id, maxWidth = 480),
+                                authHeader = authHeader,
+                                target = posterFile,
+                            )
                         }
                     }
+
+                    val subCandidates = selectSubtitleStreamsForOffline(
+                        streams = source.mediaStreams,
+                        preferredSubLang = preferredSubLang,
+                        maxTracks = 3,
+                    )
+                    val subsDeferred = async(Dispatchers.IO) {
+                        subCandidates.mapIndexed { idx, stream ->
+                            async(Dispatchers.IO) {
+                                val target = File(storageDir, "${safeId}_sub_$idx.vtt")
+                                val path = downloadOptionalFile(
+                                    url = jellyfinApi.buildSubtitleVttUrl(baseUrl, item.id, source.id, stream.index, token),
+                                    authHeader = authHeader,
+                                    target = target,
+                                )
+                                if (path != null) {
+                                    OfflineSubtitleFile(
+                                        path = path,
+                                        label = stream.displayTitle ?: stream.title ?: stream.language ?: "Subtitle ${idx + 1}",
+                                        language = stream.language.orEmpty(),
+                                    )
+                                } else {
+                                    null
+                                }
+                            }
+                        }.awaitAll().filterNotNull()
+                    }
+
+                    val streamUrl = if (downloadQuality.isTranscoded) {
+                        jellyfinApi.buildOfflineTranscodeUrl(
+                            baseUrl = baseUrl,
+                            itemId = item.id,
+                            mediaSourceId = source.id,
+                            token = token,
+                            quality = downloadQuality,
+                        )
+                    } else {
+                        jellyfinApi.buildDirectStreamUrl(baseUrl, item.id, source.id, token)
+                    }
+
+                    // If previous partial download used a different quality, wipe stale temp files first
+                    if (previous == null && chunksFile.exists()) {
+                        chunksFile.delete()
+                        tmpFile.delete()
+                    }
+
+                    chunkedDownloader.download(
+                        streamUrl = streamUrl,
+                        authHeader = authHeader,
+                        tmpFile = tmpFile,
+                        chunksFile = chunksFile,
+                        mediaSourceId = source.id,
+                        qualityKey = downloadQuality.key,
+                        expectedSize = expectedSize,
+                        allowRangeAndParallel = !downloadQuality.isTranscoded,
+                        registerCall = { call -> registerCall(item.id, call) },
+                        unregisterCall = { call -> unregisterCall(item.id, call) },
+                        checkCancelled = { checkNotCancelled(item.id) },
+                        onProgress = { copied, total ->
+                            lastDownloadedBytes.set(copied)
+                            if (total > 0L) lastTotalBytes.set(total)
+                            upsertEntry(
+                                enrichedEntry.copy(
+                                    totalBytes = total.takeIf { it > 0L } ?: enrichedEntry.totalBytes,
+                                    downloadedBytes = copied,
+                                    status = OfflineDownloadStatus.DOWNLOADING,
+                                ),
+                                persist = false,
+                            )
+                        },
+                    )
 
                     ensureActive()
                     checkNotCancelled(item.id)
 
+                    val savedPoster = posterDeferred.await()
+                    val savedSubs = subsDeferred.await()
+                    val primarySub = savedSubs.firstOrNull()
+
                     if (videoFile.exists()) videoFile.delete()
                     check(tmpFile.renameTo(videoFile)) { "Failed to finalize offline video file" }
+                    chunksFile.delete()
 
                     val finalSize = videoFile.length()
                     upsertEntry(
-                        enrichedInitial.copy(
+                        enrichedEntry.copy(
                             localPosterPath = savedPoster,
                             localSubtitlePath = primarySub?.path,
                             localSubtitleLabel = primarySub?.label,
@@ -483,6 +555,7 @@ class OfflineDownloadManager internal constructor(
                             totalBytes = finalSize,
                             downloadedBytes = finalSize,
                             status = OfflineDownloadStatus.COMPLETED,
+                            errorMessage = null,
                             downloadedAtMs = System.currentTimeMillis(),
                         ),
                         persist = true,
@@ -496,9 +569,13 @@ class OfflineDownloadManager internal constructor(
                     cleanupFiles(safeId)
                     removeEntry(item.id)
                 } else {
-                    File(storageDir, "$safeId.part").delete()
+                    // Preserve .part and .chunks so retrying resumes instead of restarting from 0%
+                    val failedDownloaded = lastDownloadedBytes.get()
+                    val failedTotal = lastTotalBytes.get().takeIf { it > 0L } ?: enrichedEntry.totalBytes
                     upsertEntry(
-                        initial.copy(
+                        enrichedEntry.copy(
+                            totalBytes = failedTotal,
+                            downloadedBytes = failedDownloaded,
                             status = OfflineDownloadStatus.FAILED,
                             errorMessage = e.message ?: "Download failed",
                         ),
@@ -520,6 +597,7 @@ class OfflineDownloadManager internal constructor(
         svcConfig: ServiceEndpointConfig,
         items: List<JellyfinItem>,
         preferredSubLang: String = "",
+        downloadQuality: OfflineDownloadQuality = OfflineDownloadQuality.ORIGINAL,
     ): Int {
         var started = 0
         items.forEach { item ->
@@ -529,7 +607,7 @@ class OfflineDownloadManager internal constructor(
             val alreadyRunning = current?.status == OfflineDownloadStatus.DOWNLOADING ||
                 activeJobs[item.id]?.isActive == true
             if (!alreadyDone && !alreadyRunning) {
-                startDownload(baseUrl, svcConfig, item, preferredSubLang)
+                startDownload(baseUrl, svcConfig, item, preferredSubLang, downloadQuality)
                 started++
             }
         }
@@ -538,7 +616,7 @@ class OfflineDownloadManager internal constructor(
 
     fun cancelOrDelete(itemId: String) {
         cancelledIds.add(itemId)
-        activeCalls.remove(itemId)?.cancel()
+        activeCalls.remove(itemId)?.forEach { runCatching { it.cancel() } }
         activeJobs.remove(itemId)?.cancel()
         val existing = _downloads.value[itemId]
         if (existing != null) {
@@ -550,6 +628,18 @@ class OfflineDownloadManager internal constructor(
         cleanupFiles(sanitizeItemId(itemId))
         removeEntry(itemId)
         notifyActiveDownloads()
+    }
+
+    private fun registerCall(itemId: String, call: Call) {
+        if (itemId in cancelledIds) {
+            runCatching { call.cancel() }
+            throw CancellationException("Download cancelled")
+        }
+        activeCalls.computeIfAbsent(itemId) { CopyOnWriteArrayList() }.add(call)
+    }
+
+    private fun unregisterCall(itemId: String, call: Call) {
+        activeCalls[itemId]?.remove(call)
     }
 
     private fun notifyActiveDownloads() {
@@ -566,7 +656,10 @@ class OfflineDownloadManager internal constructor(
 
     private fun cleanupFiles(safeId: String) {
         runCatching { File(storageDir, "$safeId.part").delete() }
+        runCatching { File(storageDir, "$safeId.chunks").delete() }
+        runCatching { File(storageDir, "$safeId.chunks.tmp").delete() }
         runCatching { File(storageDir, "$safeId.mkv").delete() }
+        runCatching { File(storageDir, "$safeId.mp4").delete() }
         runCatching { File(storageDir, "$safeId.jpg").delete() }
         runCatching { File(storageDir, "$safeId.vtt").delete() }
         runCatching {
@@ -666,5 +759,15 @@ class OfflineDownloadManager internal constructor(
                 }
             }
         }
+    }
+
+    private fun targetHeightForWidth(width: Int): Int = when {
+        width >= 1920 -> 1080
+        width >= 1280 -> 720
+        else -> 480
+    }
+
+    companion object {
+        const val DEFAULT_MAX_CONCURRENT_DOWNLOADS = 2
     }
 }
