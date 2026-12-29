@@ -22,9 +22,9 @@
 ## Screenshots
 
 <p align="center">
-  <img src="assets/screenshots/home.png" width="18%" alt="Mediarr Home Dashboard" />
-  <img src="assets/screenshots/watch.png" width="18%" alt="Jellyfin Watch Library" />
+  <img src="assets/screenshots/home.png" width="18%" alt="Mediarr Unified Home Hub" />
   <img src="assets/screenshots/player.png" width="18%" alt="Built-in Media3 ExoPlayer" />
+  <img src="assets/screenshots/remote.png" width="18%" alt="Jellyfin Remote Controller" />
   <img src="assets/screenshots/arr_bazarr.png" width="18%" alt="Bazarr Providers & *arr Hub" />
   <img src="assets/screenshots/downloads.png" width="18%" alt="qBittorrent Downloads" />
 </p>

@@ -81,6 +81,8 @@
     <string name="settings_sign_in_jellyfin">Entrar no Jellyfin</string>
     <string name="settings_signed_in">Conectado</string>
     <string name="settings_or_api_key">Ou Chave API (opcional)</string>
+    <string name="settings_api_key_general">Chave API do %1$s (Configurações → Geral)</string>
+    <string name="settings_sabnzbd_api_key">Chave API do SABnzbd</string>
     <string name="settings_test_connection">Testar conexão</string>
     <string name="settings_language_title">Idioma do app</string>
     <string name="settings_language_desc">Escolha o idioma da interface do Mediarr.</string>

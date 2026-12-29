@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -159,7 +158,6 @@ fun JellyfinScreen(
     onConsumeOpenOffline: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenWebUi: () -> Unit,
-    onOpenRemote: () -> Unit,
     onOpenItem: (itemId: String) -> Unit,
     onPlayItem: (itemId: String, title: String) -> Unit,
     embedded: Boolean = false,
@@ -424,14 +422,6 @@ fun JellyfinScreen(
                         )
                     }
                     if (baseUrl != null) {
-                        if (hasAuth) {
-                            GlassIconButton(
-                                icon = Icons.Rounded.SettingsRemote,
-                                contentDescription = "Remote control devices",
-                                onClick = onOpenRemote,
-                                size = if (isCompactHeight) 36.dp else 40.dp,
-                            )
-                        }
                         GlassIconButton(
                             icon = Icons.Rounded.Language,
                             contentDescription = "Open Jellyfin Web UI",

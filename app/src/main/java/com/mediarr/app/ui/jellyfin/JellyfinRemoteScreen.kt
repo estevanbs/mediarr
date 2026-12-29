@@ -59,6 +59,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -444,7 +445,7 @@ fun JellyfinRemoteScreen(
                                     if (totalTicks > 0L) {
                                         val displayTicks = (seekSliderValue * totalTicks).toLong()
                                         Column {
-                                            Slider(
+                                            CinematicThinSlider(
                                                 value = seekSliderValue,
                                                 onValueChange = {
                                                     isSeeking = true
@@ -455,10 +456,8 @@ fun JellyfinRemoteScreen(
                                                     isSeeking = false
                                                     sendPlaystate("Seek", seekTicks = targetTicks)
                                                 },
-                                                colors = SliderDefaults.colors(
-                                                    thumbColor = Color.White,
-                                                    activeTrackColor = PrimaryViolet,
-                                                ),
+                                                startColor = PrimaryViolet,
+                                                endColor = SecondaryCyan,
                                             )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -600,7 +599,7 @@ fun JellyfinRemoteScreen(
 
                                 Box(
                                     modifier = Modifier
-                                        .size(214.dp)
+                                        .size(188.dp)
                                         .clip(CircleShape)
                                         .background(
                                             Brush.radialGradient(
@@ -662,7 +661,7 @@ fun JellyfinRemoteScreen(
                                         shape = CircleShape,
                                         color = PrimaryViolet,
                                         modifier = Modifier
-                                            .size(76.dp)
+                                            .size(68.dp)
                                             .border(2.dp, PrimaryVioletSoft.copy(alpha = 0.65f), CircleShape),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -749,22 +748,19 @@ fun JellyfinRemoteScreen(
                                         contentPadding = PaddingValues(horizontal = 8.dp),
                                         modifier = Modifier.size(40.dp),
                                     ) { Text("−", color = TextPrimary) }
-                                    Slider(
-                                        value = volumeSliderValue,
-                                        onValueChange = {
+                                    CinematicThinSlider(
+                                        value = (volumeSliderValue / 100f).coerceIn(0f, 1f),
+                                        onValueChange = { frac ->
                                             isAdjustingVolume = true
-                                            volumeSliderValue = it
+                                            volumeSliderValue = (frac * 100f).coerceIn(0f, 100f)
                                         },
                                         onValueChangeFinished = {
                                             isAdjustingVolume = false
                                             sendGeneral("SetVolume", mapOf("Volume" to volumeSliderValue.toInt().toString()))
                                         },
-                                        valueRange = 0f..100f,
+                                        startColor = SecondaryCyan,
+                                        endColor = SecondaryCyan,
                                         modifier = Modifier.weight(1f),
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = Color.White,
-                                            activeTrackColor = SecondaryCyan,
-                                        ),
                                     )
                                     TextButton(
                                         onClick = { sendGeneral("VolumeUp") },
@@ -878,6 +874,69 @@ fun JellyfinRemoteScreen(
             },
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CinematicThinSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    startColor: Color,
+    endColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val clamped = value.coerceIn(0f, 1f)
+    val sliderState = remember { SliderState(value = clamped) }
+    LaunchedEffect(clamped) {
+        if (kotlin.math.abs(sliderState.value - clamped) > 0.001f) {
+            sliderState.value = clamped
+        }
+    }
+    Slider(
+        state = sliderState,
+        onValueChange = { frac ->
+            sliderState.value = frac
+            onValueChange(frac)
+        },
+        onValueChangeFinished = onValueChangeFinished,
+        modifier = modifier,
+        thumb = {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .border(2.dp, startColor, CircleShape),
+            )
+        },
+        track = { state ->
+            val fraction = state.value.coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.14f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(startColor, endColor),
+                            ),
+                        ),
+                )
+            }
+        },
+        colors = SliderDefaults.colors(
+            thumbColor = Color.White,
+            activeTrackColor = startColor,
+        ),
+    )
 }
 
 private fun formatTicksClock(ticks: Long): String {

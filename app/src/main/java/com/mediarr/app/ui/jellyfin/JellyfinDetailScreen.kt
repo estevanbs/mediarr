@@ -46,7 +46,6 @@ import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Translate
@@ -1299,12 +1298,6 @@ fun JellyfinDetailScreen(
                         tint = if (isWatched) SuccessGreen else Color.White,
                         containerColor = GlassDark,
                     )
-                    GlassIconButton(
-                        icon = Icons.Rounded.SettingsRemote,
-                        contentDescription = "Remote Control",
-                        onClick = { onOpenRemote(null) },
-                        containerColor = GlassDark,
-                    )
                 }
             }
         }
@@ -1588,7 +1581,6 @@ private fun JellyfinCastCard(
     Column(
         modifier = Modifier
             .width(78.dp)
-            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1625,16 +1617,14 @@ private fun JellyfinCastCard(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
-        if (!person.role.isNullOrBlank()) {
-            Text(
-                text = person.role,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
-        }
+        Text(
+            text = person.role.orEmpty(),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

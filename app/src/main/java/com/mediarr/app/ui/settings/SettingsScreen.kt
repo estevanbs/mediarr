@@ -1231,7 +1231,7 @@ private fun ServiceConfigAccordionCard(
                             OutlinedTextField(
                                 value = svcConfig.apiKey,
                                 onValueChange = { onUpdate(svcConfig.copy(apiKey = it)) },
-                                label = { Text("API Key (Jellyseerr Settings → General)") },
+                                label = { Text(stringResource(R.string.settings_api_key_general, service.displayName)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -1276,7 +1276,7 @@ private fun ServiceConfigAccordionCard(
                             OutlinedTextField(
                                 value = svcConfig.apiKey,
                                 onValueChange = { onUpdate(svcConfig.copy(apiKey = it)) },
-                                label = { Text("${service.displayName} API Key (Settings → General)") },
+                                label = { Text(stringResource(R.string.settings_api_key_general, service.displayName)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -1287,7 +1287,7 @@ private fun ServiceConfigAccordionCard(
                                 OutlinedTextField(
                                     value = svcConfig.apiKey,
                                     onValueChange = { onUpdate(svcConfig.copy(apiKey = it)) },
-                                    label = { Text("SABnzbd API Key") },
+                                    label = { Text(stringResource(R.string.settings_sabnzbd_api_key)) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )

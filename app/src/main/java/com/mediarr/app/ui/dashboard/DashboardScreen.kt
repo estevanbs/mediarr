@@ -451,7 +451,7 @@ fun DashboardScreen(
                             status = tailscaleStatus,
                             tailscaleHost = config.tailscaleHost,
                             onOpenTailscale = openTailscaleApp,
-                            onOpenOfflineDownloads = if (config.isServiceEnabled(ServiceType.JELLYFIN) || downloadedOfflineEntries.isNotEmpty()) {
+                            onOpenOfflineDownloads = if (downloadedOfflineEntries.isNotEmpty()) {
                                 onOpenOfflineDownloads
                             } else {
                                 null

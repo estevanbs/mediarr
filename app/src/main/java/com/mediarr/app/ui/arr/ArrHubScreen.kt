@@ -722,7 +722,7 @@ private fun SonarrPanel(
                                         }
                                     }
                                 }
-                            }) { Text("Add") }
+                            }) { Text(stringResource(R.string.action_add)) }
                         }
                     }
                 }
@@ -1165,7 +1165,7 @@ private fun RadarrPanel(
                                         }
                                     }
                                 }
-                            }) { Text("Add") }
+                            }) { Text(stringResource(R.string.action_add)) }
                         }
                     }
                 }

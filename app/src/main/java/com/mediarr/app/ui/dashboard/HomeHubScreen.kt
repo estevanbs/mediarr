@@ -444,7 +444,6 @@ fun HomeHubScreen(
                         config = config,
                         onOpenSettings = onOpenSettings,
                         onOpenWebUi = { onOpenWebUi(ServiceType.JELLYFIN) },
-                        onOpenRemote = onOpenRemote,
                         onOpenItem = onOpenJellyfinDetail,
                         onPlayItem = onPlayJellyfinItem,
                         embedded = true,

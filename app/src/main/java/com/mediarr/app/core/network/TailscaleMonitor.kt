@@ -52,25 +52,50 @@ class TailscaleMonitor(private val context: Context) {
      * (100.64.0.0 - 100.127.255.255).
      */
     private fun findTailscaleIpv4(): String? {
+        findTailscaleIpv4ViaConnectivityManager()?.let { return it }
         return try {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
             for (iface in interfaces.toList()) {
                 if (!iface.isUp || iface.isLoopback) continue
                 for (addr in iface.inetAddresses.toList()) {
-                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
-                        val bytes = addr.address
-                        val first = bytes[0].toInt() and 0xFF
-                        val second = bytes[1].toInt() and 0xFF
-                        if (first == 100 && second in 64..127) {
-                            return addr.hostAddress
-                        }
-                    }
+                    val ip = extractTailscaleIpv4(addr)
+                    if (ip != null) return ip
                 }
             }
             null
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun findTailscaleIpv4ViaConnectivityManager(): String? {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return null
+            @Suppress("DEPRECATION")
+            val networks = buildList {
+                cm.activeNetwork?.let(::add)
+                addAll(cm.allNetworks)
+            }.distinct()
+            for (network in networks) {
+                val lp = cm.getLinkProperties(network) ?: continue
+                for (linkAddr in lp.linkAddresses) {
+                    val ip = extractTailscaleIpv4(linkAddr.address)
+                    if (ip != null) return ip
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun extractTailscaleIpv4(addr: java.net.InetAddress?): String? {
+        if (addr !is Inet4Address || addr.isLoopbackAddress) return null
+        val bytes = addr.address
+        val first = bytes[0].toInt() and 0xFF
+        val second = bytes[1].toInt() and 0xFF
+        return if (first == 100 && second in 64..127) addr.hostAddress else null
     }
 
     private fun isTailscaleInstalled(): Boolean {
