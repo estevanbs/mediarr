@@ -735,6 +735,7 @@ fun SettingsScreen(
                         }
                         OutlinedButton(
                             onClick = {
+                                container.starPromptTracker.markDismissedOrStarred()
                                 runCatching {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_REPO_URL)))
                                 }

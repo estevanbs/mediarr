@@ -19,6 +19,10 @@ import com.mediarr.app.data.api.ApiJson
 import com.mediarr.app.data.offline.OfflineDownloadStatus
 import com.mediarr.app.data.offline.OfflineMediaEntry
 import com.mediarr.app.data.offline.buildOfflineNotificationContent
+import com.mediarr.app.data.preferences.GitHubStarPromptState
+import com.mediarr.app.data.preferences.STAR_PROMPT_MIN_DAYS_MS
+import com.mediarr.app.data.preferences.STAR_PROMPT_MIN_LAUNCHES
+import com.mediarr.app.data.preferences.shouldShowGitHubStarPrompt
 import com.mediarr.app.ui.UiStateCache
 import com.mediarr.app.ui.adaptiveCardColumns
 import com.mediarr.app.ui.adaptivePosterColumns
@@ -202,6 +206,70 @@ class FixesRegressionTest {
         )
         assertTrue(shouldResetOrientationOnPlayerDispose(isTransitioningToNextEpisode = false))
         assertFalse(shouldResetOrientationOnPlayerDispose(isTransitioningToNextEpisode = true))
+    }
+
+    @Test
+    fun gitHubStarPromptRequiresLaunchesDaysServiceAndCoreActionAndHidesForeverOnceDismissed() {
+        val firstSeen = 1_000_000_000L
+        val after3Days = firstSeen + STAR_PROMPT_MIN_DAYS_MS
+        val eligible = GitHubStarPromptState(
+            launchCount = STAR_PROMPT_MIN_LAUNCHES,
+            firstSeenAtMs = firstSeen,
+            completedCoreAction = true,
+            dismissedOrStarred = false,
+        )
+        assertTrue(
+            shouldShowGitHubStarPrompt(
+                state = eligible,
+                nowMs = after3Days,
+                hasConfiguredService = true,
+            ),
+        )
+        assertTrue(
+            shouldShowGitHubStarPrompt(
+                state = eligible.copy(completedCoreAction = false),
+                nowMs = after3Days,
+                hasConfiguredService = true,
+                hasOfflineDownload = true,
+            ),
+        )
+        assertFalse(
+            shouldShowGitHubStarPrompt(
+                state = eligible.copy(launchCount = STAR_PROMPT_MIN_LAUNCHES - 1),
+                nowMs = after3Days,
+                hasConfiguredService = true,
+            ),
+        )
+        assertFalse(
+            shouldShowGitHubStarPrompt(
+                state = eligible,
+                nowMs = after3Days - 1L,
+                hasConfiguredService = true,
+            ),
+        )
+        assertFalse(
+            shouldShowGitHubStarPrompt(
+                state = eligible,
+                nowMs = after3Days,
+                hasConfiguredService = false,
+            ),
+        )
+        assertFalse(
+            shouldShowGitHubStarPrompt(
+                state = eligible.copy(completedCoreAction = false),
+                nowMs = after3Days,
+                hasConfiguredService = true,
+                hasOfflineDownload = false,
+            ),
+        )
+        assertFalse(
+            shouldShowGitHubStarPrompt(
+                state = eligible.copy(dismissedOrStarred = true),
+                nowMs = after3Days + STAR_PROMPT_MIN_DAYS_MS,
+                hasConfiguredService = true,
+                hasOfflineDownload = true,
+            ),
+        )
     }
 
     @Test

@@ -93,6 +93,8 @@ import com.mediarr.app.data.api.formatBytes
 import com.mediarr.app.data.api.formatSpeed
 import com.mediarr.app.data.offline.OfflineDownloadStatus
 import com.mediarr.app.data.offline.OfflineMediaEntry
+import com.mediarr.app.data.preferences.MEDIARR_GITHUB_URL
+import com.mediarr.app.data.preferences.shouldShowGitHubStarPrompt
 import com.mediarr.app.ui.adaptiveStackColumns
 import com.mediarr.app.ui.components.CinematicCard
 import com.mediarr.app.ui.components.CinematicProgressBar
@@ -149,6 +151,7 @@ fun DashboardScreen(
     val scope = rememberCoroutineScope()
 
     val cache = container.uiCache
+    val starPromptState by container.starPromptTracker.state.collectAsState()
     val offlineMap by container.offlineDownloads.downloads.collectAsState()
     val downloadedOfflineEntries = remember(offlineMap) {
         offlineMap.values
@@ -758,6 +761,31 @@ fun DashboardScreen(
                     }
                 }
 
+                val hasConfiguredService = config.enabledServices().any { config.isConfigured(it) }
+                val showStarPrompt = shouldShowGitHubStarPrompt(
+                    state = starPromptState,
+                    nowMs = System.currentTimeMillis(),
+                    hasConfiguredService = hasConfiguredService,
+                    hasOfflineDownload = downloadedOfflineEntries.isNotEmpty(),
+                )
+                if (showStarPrompt) {
+                    item(key = "github_star_prompt") {
+                        GitHubStarPromptCard(
+                            onStar = {
+                                container.starPromptTracker.markDismissedOrStarred()
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(MEDIARR_GITHUB_URL)),
+                                    )
+                                }.getOrNull()
+                            },
+                            onDismiss = {
+                                container.starPromptTracker.markDismissedOrStarred()
+                            },
+                        )
+                    }
+                }
+
                 item {
                     SectionHeader(
                         title = stringResource(R.string.dashboard_server_stack),
@@ -1319,6 +1347,94 @@ private fun DashboardLatestPosterCard(
                 maxLines = 1,
                 softWrap = false,
             )
+        }
+    }
+}
+
+@Composable
+private fun GitHubStarPromptCard(
+    onStar: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    CinematicCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        accentGlow = WarningAmber,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(WarningAmber.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = WarningAmber,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.star_prompt_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        text = stringResource(R.string.star_prompt_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = onStar,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = WarningAmber,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.settings_star_github))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.star_prompt_dismiss),
+                        color = TextSecondary,
+                    )
+                }
+            }
         }
     }
 }

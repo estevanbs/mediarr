@@ -846,6 +846,7 @@ fun JellyseerrDetailScreen(
                     )
                     when (res) {
                         is ApiResult.Success -> {
+                            container.starPromptTracker.markCoreActionCompleted()
                             snackbarHostState.showSnackbar(
                                 resources.getString(R.string.msg_seerr_requested, media.displayTitle),
                             )

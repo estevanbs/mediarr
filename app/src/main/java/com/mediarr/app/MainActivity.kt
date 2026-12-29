@@ -27,6 +27,9 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         val container = (application as MediarrApplication).container
+        if (savedInstanceState == null) {
+            container.starPromptTracker.recordAppLaunch()
+        }
         setContent {
             MediarrTheme {
                 MediarrApp(

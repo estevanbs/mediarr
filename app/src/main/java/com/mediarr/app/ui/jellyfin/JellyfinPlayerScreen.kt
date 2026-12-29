@@ -403,6 +403,9 @@ fun JellyfinPlayerScreen(
     // Auto-hide custom Cinema HUD after 4 seconds while playing
     LaunchedEffect(controlsVisible, controlsInteractionNonce, isPlayingUi, isScrubbing, anyOverlaySheetOpen, isScreenLocked) {
         val canAutoHide = controlsVisible && !isScreenLocked && isPlayingUi
+        if (isPlayingUi) {
+            container.starPromptTracker.markCoreActionCompleted()
+        }
         if (canAutoHide && !isScrubbing && !anyOverlaySheetOpen) {
             delay(4_000L)
             controlsVisible = false
