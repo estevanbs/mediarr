@@ -36,10 +36,12 @@ import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -58,12 +60,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -76,6 +80,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -116,6 +121,7 @@ import com.mediarr.app.ui.theme.PrimaryViolet
 import com.mediarr.app.ui.theme.PrimaryVioletSoft
 import com.mediarr.app.ui.theme.SecondaryCyan
 import com.mediarr.app.ui.theme.SuccessGreen
+import com.mediarr.app.ui.theme.SurfaceDark
 import com.mediarr.app.ui.theme.SurfaceElevated
 import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
@@ -159,6 +165,7 @@ fun JellyfinDetailScreen(
     var togglingPlayed by remember(itemId) { mutableStateOf(false) }
     var togglingFavorite by remember(itemId) { mutableStateOf(false) }
     var subActionBusy by remember(itemId) { mutableStateOf(false) }
+    var showSubtitlesSheet by remember(itemId) { mutableStateOf(false) }
     var showManualSubDialog by remember(itemId) { mutableStateOf(false) }
     var confirmDeleteOffline by remember(itemId) { mutableStateOf(false) }
     var overviewExpanded by remember(itemId) { mutableStateOf(false) }
@@ -701,7 +708,13 @@ fun JellyfinDetailScreen(
                     }
                 }
 
-                if (badges.isNotEmpty()) {
+                val bazarrReady = config.isConfigured(ServiceType.BAZARR)
+                val lingarrReady = config.isConfigured(ServiceType.LINGARR)
+                val canManageSubtitles = !isOfflineFallback && (bazarrReady || lingarrReady)
+                val nonCcBadges = badges.filterNot { it.startsWith("CC:") }
+                val ccBadge = badges.firstOrNull { it.startsWith("CC:") }
+
+                if (nonCcBadges.isNotEmpty() || ccBadge != null || canManageSubtitles) {
                     item {
                         FlowRow(
                             modifier = Modifier
@@ -710,120 +723,58 @@ fun JellyfinDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            badges.forEach { badge ->
+                            nonCcBadges.forEach { badge ->
                                 GlassMetaChip(
                                     text = badge,
                                     tint = TextSecondary,
                                     containerColor = SurfaceElevated,
                                 )
                             }
-                        }
-                    }
-                }
-
-                val bazarrReady = config.isConfigured(ServiceType.BAZARR)
-                val lingarrReady = config.isConfigured(ServiceType.LINGARR)
-                if (!isOfflineFallback && (bazarrReady || lingarrReady)) {
-                    item {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (bazarrReady) {
-                                item {
-                                    TonalFilterPill(
-                                        label = stringResource(R.string.sub_action_bazarr),
-                                        selected = false,
-                                        leadingIcon = Icons.Rounded.Search,
-                                        accentColor = PrimaryViolet,
-                                        onClick = {
-                                            if (!subActionBusy) {
-                                                subActionBusy = true
-                                                scope.launch {
-                                                    val msg = triggerBazarrSubtitleSearch(
-                                                        context = context,
-                                                        container = container,
-                                                        config = config,
-                                                        title = media.name,
-                                                        isSeriesOrEpisode = media.isSeries || media.type.equals("Episode", ignoreCase = true),
-                                                        seriesName = media.seriesName,
-                                                        preferredLanguage = config.preferredSubtitleLanguage,
-                                                    )
-                                                    subActionBusy = false
-                                                    snackbarHostState.showSnackbar(msg)
-                                                }
-                                            }
-                                        },
+                            if (canManageSubtitles) {
+                                val chipLabel = ccBadge ?: stringResource(R.string.sub_manage_chip)
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(PrimaryViolet.copy(alpha = 0.20f))
+                                        .border(1.dp, PrimaryViolet.copy(alpha = 0.52f), RoundedCornerShape(999.dp))
+                                        .clickable(enabled = !subActionBusy) { showSubtitlesSheet = true }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    if (subActionBusy) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(12.dp),
+                                            strokeWidth = 1.6.dp,
+                                            color = PrimaryVioletSoft,
+                                        )
+                                    } else if (ccBadge == null) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ClosedCaption,
+                                            contentDescription = null,
+                                            tint = PrimaryVioletSoft,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = chipLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = stringResource(R.string.sub_sheet_title),
+                                        tint = PrimaryVioletSoft,
+                                        modifier = Modifier.size(15.dp),
                                     )
                                 }
-                                item {
-                                    TonalFilterPill(
-                                        label = stringResource(R.string.sub_action_sync_bazarr),
-                                        selected = false,
-                                        leadingIcon = Icons.Rounded.Sync,
-                                        accentColor = SecondaryCyan,
-                                        onClick = {
-                                            if (!subActionBusy) {
-                                                subActionBusy = true
-                                                scope.launch {
-                                                    val msg = triggerBazarrSubtitleSync(
-                                                        context = context,
-                                                        container = container,
-                                                        config = config,
-                                                        title = media.name,
-                                                        isSeriesOrEpisode = media.isSeries || media.type.equals("Episode", ignoreCase = true),
-                                                        seriesName = media.seriesName,
-                                                        seasonNumber = media.parentIndexNumber,
-                                                        episodeNumber = media.indexNumber,
-                                                        preferredLanguage = config.preferredSubtitleLanguage,
-                                                    )
-                                                    subActionBusy = false
-                                                    snackbarHostState.showSnackbar(msg)
-                                                }
-                                            }
-                                        },
-                                    )
-                                }
-                                item {
-                                    TonalFilterPill(
-                                        label = stringResource(R.string.sub_action_pick_bazarr),
-                                        selected = false,
-                                        leadingIcon = Icons.AutoMirrored.Rounded.List,
-                                        accentColor = WarningAmber,
-                                        onClick = { if (!subActionBusy) showManualSubDialog = true },
-                                    )
-                                }
-                            }
-                            if (lingarrReady) {
-                                item {
-                                    TonalFilterPill(
-                                        label = stringResource(R.string.sub_action_lingarr),
-                                        selected = false,
-                                        leadingIcon = Icons.Rounded.Translate,
-                                        accentColor = SuccessGreen,
-                                        onClick = {
-                                            if (!subActionBusy) {
-                                                subActionBusy = true
-                                                scope.launch {
-                                                    val target = config.preferredSubtitleLanguage
-                                                        .takeIf { it.isNotBlank() && !it.equals(SUBTITLE_PREF_OFF, ignoreCase = true) }
-                                                        ?: Locale.getDefault().language
-                                                    val msg = triggerLingarrTranslation(
-                                                        context = context,
-                                                        container = container,
-                                                        config = config,
-                                                        title = media.name,
-                                                        isSeriesOrEpisode = media.isSeries || media.type.equals("Episode", ignoreCase = true),
-                                                        seriesName = media.seriesName,
-                                                        targetLanguage = target,
-                                                    )
-                                                    subActionBusy = false
-                                                    snackbarHostState.showSnackbar(msg)
-                                                }
-                                            }
-                                        },
-                                    )
-                                }
+                            } else if (ccBadge != null) {
+                                GlassMetaChip(
+                                    text = ccBadge,
+                                    tint = TextSecondary,
+                                    containerColor = SurfaceElevated,
+                                )
                             }
                         }
                     }
@@ -1456,6 +1407,92 @@ fun JellyfinDetailScreen(
         )
     }
 
+    if (showSubtitlesSheet && currentMedia != null) {
+        val bazarrReady = config.isConfigured(ServiceType.BAZARR)
+        val lingarrReady = config.isConfigured(ServiceType.LINGARR)
+        val installedTracks = remember(currentMedia) {
+            currentMedia.mediaSources.firstOrNull()?.mediaStreams.orEmpty()
+                .filter { it.type.equals("Subtitle", ignoreCase = true) }
+                .mapNotNull { stream ->
+                    stream.displayTitle?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: stream.language?.trim()?.takeIf { it.isNotEmpty() && !it.equals("und", ignoreCase = true) }?.uppercase()
+                }
+                .distinct()
+        }
+        SubtitlesManagementSheet(
+            installedTracks = installedTracks,
+            bazarrReady = bazarrReady,
+            lingarrReady = lingarrReady,
+            onDismiss = { showSubtitlesSheet = false },
+            onAutoSearch = {
+                showSubtitlesSheet = false
+                if (!subActionBusy) {
+                    subActionBusy = true
+                    scope.launch {
+                        val msg = triggerBazarrSubtitleSearch(
+                            context = context,
+                            container = container,
+                            config = config,
+                            title = currentMedia.name,
+                            isSeriesOrEpisode = currentMedia.isSeries || currentMedia.type.equals("Episode", ignoreCase = true),
+                            seriesName = currentMedia.seriesName,
+                            preferredLanguage = config.preferredSubtitleLanguage,
+                        )
+                        subActionBusy = false
+                        snackbarHostState.showSnackbar(msg)
+                    }
+                }
+            },
+            onPickManually = {
+                showSubtitlesSheet = false
+                if (!subActionBusy) showManualSubDialog = true
+            },
+            onAutoSync = {
+                showSubtitlesSheet = false
+                if (!subActionBusy) {
+                    subActionBusy = true
+                    scope.launch {
+                        val msg = triggerBazarrSubtitleSync(
+                            context = context,
+                            container = container,
+                            config = config,
+                            title = currentMedia.name,
+                            isSeriesOrEpisode = currentMedia.isSeries || currentMedia.type.equals("Episode", ignoreCase = true),
+                            seriesName = currentMedia.seriesName,
+                            seasonNumber = currentMedia.parentIndexNumber,
+                            episodeNumber = currentMedia.indexNumber,
+                            preferredLanguage = config.preferredSubtitleLanguage,
+                        )
+                        subActionBusy = false
+                        snackbarHostState.showSnackbar(msg)
+                    }
+                }
+            },
+            onTranslate = {
+                showSubtitlesSheet = false
+                if (!subActionBusy) {
+                    subActionBusy = true
+                    scope.launch {
+                        val target = config.preferredSubtitleLanguage
+                            .takeIf { it.isNotBlank() && !it.equals(SUBTITLE_PREF_OFF, ignoreCase = true) }
+                            ?: Locale.getDefault().language
+                        val msg = triggerLingarrTranslation(
+                            context = context,
+                            container = container,
+                            config = config,
+                            title = currentMedia.name,
+                            isSeriesOrEpisode = currentMedia.isSeries || currentMedia.type.equals("Episode", ignoreCase = true),
+                            seriesName = currentMedia.seriesName,
+                            targetLanguage = target,
+                        )
+                        subActionBusy = false
+                        snackbarHostState.showSnackbar(msg)
+                    }
+                }
+            },
+        )
+    }
+
     if (showManualSubDialog && currentMedia != null) {
         BazarrManualSubtitleDialog(
             container = container,
@@ -1597,6 +1634,162 @@ private fun JellyfinCastCard(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun SubtitlesManagementSheet(
+    installedTracks: List<String>,
+    bazarrReady: Boolean,
+    lingarrReady: Boolean,
+    onDismiss: () -> Unit,
+    onAutoSearch: () -> Unit,
+    onPickManually: () -> Unit,
+    onAutoSync: () -> Unit,
+    onTranslate: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = SurfaceDark,
+        contentColor = TextPrimary,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.sub_sheet_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = TextPrimary,
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.sub_sheet_installed_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary,
+                )
+                if (installedTracks.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.sub_sheet_none_installed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        installedTracks.forEach { track ->
+                            GlassMetaChip(
+                                text = track,
+                                tint = SuccessGreen,
+                                containerColor = SuccessGreen.copy(alpha = 0.14f),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            if (bazarrReady) {
+                SubtitleSheetActionRow(
+                    icon = Icons.Rounded.Search,
+                    accent = PrimaryViolet,
+                    title = stringResource(R.string.sub_sheet_auto_search_title),
+                    description = stringResource(R.string.sub_sheet_auto_search_desc),
+                    onClick = onAutoSearch,
+                )
+                SubtitleSheetActionRow(
+                    icon = Icons.AutoMirrored.Rounded.List,
+                    accent = SecondaryCyan,
+                    title = stringResource(R.string.sub_sheet_pick_title),
+                    description = stringResource(R.string.sub_sheet_pick_desc),
+                    onClick = onPickManually,
+                )
+                SubtitleSheetActionRow(
+                    icon = Icons.Rounded.Sync,
+                    accent = WarningAmber,
+                    title = stringResource(R.string.sub_sheet_sync_title),
+                    description = stringResource(R.string.sub_sheet_sync_desc),
+                    onClick = onAutoSync,
+                )
+            }
+            if (lingarrReady) {
+                SubtitleSheetActionRow(
+                    icon = Icons.Rounded.Translate,
+                    accent = SuccessGreen,
+                    title = stringResource(R.string.sub_sheet_translate_title),
+                    description = stringResource(R.string.sub_sheet_translate_desc),
+                    onClick = onTranslate,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubtitleSheetActionRow(
+    icon: ImageVector,
+    accent: Color,
+    title: String,
+    description: String,
+    onClick: () -> Unit,
+) {
+    CinematicCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
