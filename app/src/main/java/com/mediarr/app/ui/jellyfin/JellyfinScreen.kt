@@ -164,6 +164,7 @@ fun JellyfinScreen(
     onPlayItem: (itemId: String, title: String) -> Unit,
     embedded: Boolean = false,
     externalLibraryId: String? = null,
+    onLibrariesUpdated: (List<JellyfinItem>) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
@@ -212,6 +213,10 @@ fun JellyfinScreen(
         query: String = activeQuery,
         userPull: Boolean = false,
     ) {
+        if (libraryId == OFFLINE_TAB_ID) {
+            isPullRefreshing = false
+            return
+        }
         val url = baseUrl
         if (url == null || !hasAuth) {
             isPullRefreshing = false
@@ -222,10 +227,13 @@ fun JellyfinScreen(
             if (userPull) isPullRefreshing = true
             errorMessage = null
 
-            val viewsRes = container.jellyfinApi.getLibraries(url, svcConfig, svcConfig.userId)
-            if (viewsRes is ApiResult.Success) {
-                libraries = viewsRes.data
-                cache.jellyfinLibraries = viewsRes.data
+            if (!embedded || libraries.isEmpty() || userPull) {
+                val viewsRes = container.jellyfinApi.getLibraries(url, svcConfig, svcConfig.userId)
+                if (viewsRes is ApiResult.Success) {
+                    libraries = viewsRes.data
+                    cache.jellyfinLibraries = viewsRes.data
+                    onLibrariesUpdated(viewsRes.data)
+                }
             }
 
             if (query.isNotBlank()) {
@@ -328,7 +336,7 @@ fun JellyfinScreen(
     }
 
     LaunchedEffect(baseUrl, svcConfig.userId, svcConfig.accessToken, svcConfig.apiKey) {
-        if (baseUrl == null) return@LaunchedEffect
+        if (baseUrl == null || selectedLibraryId == OFFLINE_TAB_ID) return@LaunchedEffect
         if (hasAuth) {
             loadContent()
         } else if (svcConfig.userId.isBlank() && (svcConfig.apiKey.isNotBlank() || svcConfig.accessToken.isNotBlank())) {
@@ -355,7 +363,7 @@ fun JellyfinScreen(
         val isVirtualTab = selectedLibraryId == OFFLINE_TAB_ID ||
             selectedLibraryId == FAVORITES_TAB_ID ||
             selectedLibraryId == COLLECTIONS_TAB_ID
-        val targetLib = if (trimmed.isNotBlank() && isVirtualTab) null else selectedLibraryId
+        val targetLib = if (!embedded && trimmed.isNotBlank() && isVirtualTab) null else selectedLibraryId
         if (targetLib != selectedLibraryId) {
             selectedLibraryId = targetLib
         }

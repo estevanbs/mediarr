@@ -385,6 +385,7 @@ private fun MediarrAppContent(
         mutableStateOf(enabledArrServices.firstOrNull() ?: ServiceType.SONARR)
     }
     var openWatchOfflineNonce by remember { mutableIntStateOf(0) }
+    var resetHomeToForYouNonce by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(config.trustSelfSignedCerts) {
         container.updateTlsPolicy(config.trustSelfSignedCerts)
@@ -475,6 +476,14 @@ private fun MediarrAppContent(
         navController.navigate(route)
     }
 
+    fun selectTopLevelTab(tab: TopLevelTab) {
+        if (tab == TopLevelTab.HOME && currentRoute == TopLevelTab.HOME.route) {
+            resetHomeToForYouNonce++
+        } else {
+            navigateTopLevel(tab.route)
+        }
+    }
+
     Scaffold(
         containerColor = ObsidianBg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -483,7 +492,7 @@ private fun MediarrAppContent(
                 CinematicBottomNavBar(
                     tabs = visibleTabs,
                     currentRoute = currentRoute,
-                    onSelectTab = { navigateTopLevel(it.route) },
+                    onSelectTab = ::selectTopLevelTab,
                 )
             }
         },
@@ -498,7 +507,7 @@ private fun MediarrAppContent(
                 CinematicNavigationRail(
                     tabs = visibleTabs,
                     currentRoute = currentRoute,
-                    onSelectTab = { navigateTopLevel(it.route) },
+                    onSelectTab = ::selectTopLevelTab,
                 )
             }
             val contentInsetModifier = when {
@@ -539,6 +548,8 @@ private fun MediarrAppContent(
                         config = config,
                         openOfflineNonce = openWatchOfflineNonce,
                         onConsumeOpenOffline = { openWatchOfflineNonce = 0 },
+                        resetToForYouNonce = resetHomeToForYouNonce,
+                        onConsumeResetToForYou = { resetHomeToForYouNonce = 0 },
                         onOpenSettings = { navController.navigate("settings") },
                         onNavigateToService = ::navigateToService,
                         onOpenWebUi = ::openWebUi,

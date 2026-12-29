@@ -44,6 +44,7 @@ import com.mediarr.app.ui.jellyfin.shouldShowEndingNextEpisodePrompt
 import com.mediarr.app.ui.jellyfin.computePlayerBarFraction
 import com.mediarr.app.ui.jellyfin.localizedLibraryLabelRes
 import com.mediarr.app.ui.jellyfin.nextPlayerOrientation
+import com.mediarr.app.ui.jellyfin.shouldResetOrientationOnPlayerDispose
 import com.mediarr.app.ui.jellyfin.sanitizeInitialResumePositionMs
 import com.mediarr.app.ui.jellyfin.shouldShowPlayerStatusBar
 import com.mediarr.app.ui.shouldUseNavigationRail
@@ -199,6 +200,8 @@ class FixesRegressionTest {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
             nextPlayerOrientation(isCurrentlyLandscape = true),
         )
+        assertTrue(shouldResetOrientationOnPlayerDispose(isTransitioningToNextEpisode = false))
+        assertFalse(shouldResetOrientationOnPlayerDispose(isTransitioningToNextEpisode = true))
     }
 
     @Test

@@ -339,6 +339,13 @@ fun JellyfinPlayerScreen(
     }
     var nextEpisode by remember(itemId) { mutableStateOf<JellyfinItem?>(null) }
     var isEnded by remember(itemId) { mutableStateOf(false) }
+    var isTransitioningToNextEpisode by remember(itemId) { mutableStateOf(false) }
+    val triggerNextEpisode: (String, String) -> Unit = { nextId, nextTitle ->
+        onOpenNextEpisode?.let { openNext ->
+            isTransitioningToNextEpisode = true
+            openNext(nextId, nextTitle)
+        }
+    }
     var isLoading by remember(itemId) { mutableStateOf(true) }
     var errorMessage by remember(itemId) { mutableStateOf<String?>(null) }
 
@@ -468,13 +475,15 @@ fun JellyfinPlayerScreen(
         controller?.isAppearanceLightNavigationBars = false
 
         onDispose {
-            controller?.show(WindowInsetsCompat.Type.systemBars())
-            if (window != null) {
-                val lp = window.attributes
-                lp.screenBrightness = initialScreenBrightness
-                window.attributes = lp
+            if (shouldResetOrientationOnPlayerDispose(isTransitioningToNextEpisode)) {
+                controller?.show(WindowInsetsCompat.Type.systemBars())
+                if (window != null) {
+                    val lp = window.attributes
+                    lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    window.attributes = lp
+                }
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
@@ -1030,14 +1039,14 @@ fun JellyfinPlayerScreen(
     // Auto-play next episode countdown when playback ends
     LaunchedEffect(isEnded, nextEpisode, autoPlayCancelled) {
         val up = nextEpisode ?: return@LaunchedEffect
-        val openNext = onOpenNextEpisode ?: return@LaunchedEffect
+        if (onOpenNextEpisode == null) return@LaunchedEffect
         if (isEnded && !autoPlayCancelled) {
             for (sec in 5 downTo 1) {
                 nextCountdownSec = sec
                 delay(1000L)
             }
             val nextTitle = "${up.seriesName ?: ""} • S${up.parentIndexNumber ?: 0}E${up.indexNumber ?: 0} ${up.name}"
-            openNext(up.id, nextTitle)
+            triggerNextEpisode(up.id, nextTitle)
         }
     }
 
@@ -1691,7 +1700,7 @@ fun JellyfinPlayerScreen(
                             contentDescription = stringResource(R.string.player_next_episode),
                             onClick = {
                                 val nextTitle = "${upNext.seriesName ?: ""} • S${upNext.parentIndexNumber ?: 0}E${upNext.indexNumber ?: 0} ${upNext.name}"
-                                onOpenNextEpisode(upNext.id, nextTitle)
+                                triggerNextEpisode(upNext.id, nextTitle)
                             },
                             containerColor = GlassDark,
                         )
@@ -2416,7 +2425,7 @@ fun JellyfinPlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Button(
-                        onClick = { onOpenNextEpisode(upNext.id, nextTitle) },
+                        onClick = { triggerNextEpisode(upNext.id, nextTitle) },
                         shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = PrimaryViolet,
@@ -2505,7 +2514,7 @@ fun JellyfinPlayerScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { onOpenNextEpisode(upNext.id, nextTitle) },
+                            onClick = { triggerNextEpisode(upNext.id, nextTitle) },
                             shape = RoundedCornerShape(12.dp),
                         ) {
                             Icon(Icons.Rounded.SkipNext, contentDescription = null)

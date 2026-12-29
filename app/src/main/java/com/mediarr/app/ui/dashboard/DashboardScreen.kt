@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
@@ -85,6 +86,7 @@ import com.mediarr.app.core.model.ServiceHealth
 import com.mediarr.app.core.model.ServiceStatus
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.core.model.SonarrCalendarEpisode
+import com.mediarr.app.core.model.TailscaleStatus
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.AppUpdateInfo
 import com.mediarr.app.data.api.formatBytes
@@ -137,6 +139,7 @@ fun DashboardScreen(
     onOpenRemote: () -> Unit,
     onOpenOfflineDownloads: () -> Unit = {},
     embedded: Boolean = false,
+    onTailscaleStatusRefreshed: (TailscaleStatus) -> Unit = {},
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -245,6 +248,7 @@ fun DashboardScreen(
             val tsStatus = container.tailscaleMonitor.checkStatus()
             tailscaleStatus = tsStatus
             cache.tailscaleStatus = tsStatus
+            onTailscaleStatusRefreshed(tsStatus)
 
             if (showCheckingBadges || healthMap.isEmpty()) {
                 healthMap = config.enabledServices()
@@ -319,7 +323,6 @@ fun DashboardScreen(
                 if (nextResume != null) {
                     resumeItems = nextResume
                     cache.dashboardResumeItems = nextResume
-                    cache.persistAsync()
                 }
                 if (nextUp != null) {
                     nextUpItems = nextUp
@@ -328,6 +331,9 @@ fun DashboardScreen(
                 if (nextLatest != null) {
                     latestItems = nextLatest
                     cache.jellyfinItemsByKey["latest|"] = nextLatest
+                }
+                if (nextResume != null || nextLatest != null) {
+                    cache.persistAsync()
                 }
                 if (nextCalendar != null) {
                     upcomingEpisodes = nextCalendar.take(10)
@@ -1234,7 +1240,6 @@ private fun DashboardLatestPosterCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(14.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -1256,6 +1261,24 @@ private fun DashboardLatestPosterCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (item.userData?.played == true) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(GlassDark),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = SuccessGreen,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
             item.communityRating?.let { rating ->
                 Row(
                     modifier = Modifier

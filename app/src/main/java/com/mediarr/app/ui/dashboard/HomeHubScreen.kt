@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CollectionsBookmark
@@ -30,11 +31,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +51,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mediarr.app.AppContainer
 import com.mediarr.app.R
 import com.mediarr.app.core.model.ServerConfig
@@ -70,15 +77,7 @@ import com.mediarr.app.ui.theme.SecondaryCyan
 import com.mediarr.app.ui.theme.SuccessGreen
 import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
-
-private sealed interface HomeHubSection {
-    data object ForYou : HomeHubSection
-    data object Offline : HomeHubSection
-    data class Library(val libraryId: String) : HomeHubSection
-    data object Favorites : HomeHubSection
-    data object Collections : HomeHubSection
-    data object JellyfinSignIn : HomeHubSection
-}
+import kotlinx.coroutines.launch
 
 private data class HomeHubPill(
     val section: HomeHubSection,
@@ -93,6 +92,8 @@ fun HomeHubScreen(
     config: ServerConfig,
     openOfflineNonce: Int = 0,
     onConsumeOpenOffline: () -> Unit = {},
+    resetToForYouNonce: Int = 0,
+    onConsumeResetToForYou: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onNavigateToService: (ServiceType) -> Unit,
     onOpenWebUi: (ServiceType) -> Unit,
@@ -103,11 +104,18 @@ fun HomeHubScreen(
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val isCompactHeight = isLandscape || configuration.screenHeightDp < 500
     val cache = container.uiCache
 
-    var selectedSection by remember { mutableStateOf<HomeHubSection>(HomeHubSection.ForYou) }
+    var selectedSectionKey by rememberSaveable { mutableStateOf(HomeHubSection.ForYou.toStateKey()) }
+    val selectedSection = remember(selectedSectionKey) { HomeHubSection.fromStateKey(selectedSectionKey) }
+    fun selectSection(section: HomeHubSection) {
+        selectedSectionKey = section.toStateKey()
+    }
+
     var libraries by remember { mutableStateOf(cache.jellyfinLibraries) }
     var tailscaleStatus by remember {
         mutableStateOf(cache.tailscaleStatus ?: container.tailscaleMonitor.checkStatus())
@@ -124,14 +132,8 @@ fun HomeHubScreen(
     val hasJfAuth = jfEnabled && jfUrl != null && jfCfg.userId.isNotBlank() &&
         (jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank())
 
-    LaunchedEffect(config.tailscaleHost, config.useHttps, config.services) {
-        val tsStatus = container.tailscaleMonitor.checkStatus()
-        tailscaleStatus = tsStatus
-        cache.tailscaleStatus = tsStatus
-    }
-
-    LaunchedEffect(jfUrl, jfCfg.userId, jfCfg.accessToken, jfCfg.apiKey, jfEnabled) {
-        if (!jfEnabled || jfUrl == null) return@LaunchedEffect
+    suspend fun refreshJellyfinLibraries() {
+        if (!jfEnabled || jfUrl == null) return
         if (hasJfAuth) {
             val viewsRes = container.jellyfinApi.getLibraries(jfUrl, jfCfg, jfCfg.userId)
             if (viewsRes is ApiResult.Success) {
@@ -153,17 +155,50 @@ fun HomeHubScreen(
         }
     }
 
+    LaunchedEffect(config.tailscaleHost, config.useHttps, config.services) {
+        val tsStatus = container.tailscaleMonitor.checkStatus()
+        tailscaleStatus = tsStatus
+        cache.tailscaleStatus = tsStatus
+    }
+
+    LaunchedEffect(jfUrl, jfCfg.userId, jfCfg.accessToken, jfCfg.apiKey, jfEnabled) {
+        refreshJellyfinLibraries()
+    }
+
+    DisposableEffect(lifecycleOwner, config, hasJfAuth) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val prevActive = tailscaleStatus.isVpnActive
+                val updated = container.tailscaleMonitor.checkStatus()
+                tailscaleStatus = updated
+                cache.tailscaleStatus = updated
+                val vpnJustConnected = !prevActive && updated.isVpnActive
+                if (hasJfAuth && (libraries.isEmpty() || vpnJustConnected)) {
+                    scope.launch { refreshJellyfinLibraries() }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(openOfflineNonce) {
         if (openOfflineNonce > 0) {
-            selectedSection = HomeHubSection.Offline
+            selectSection(HomeHubSection.Offline)
             onConsumeOpenOffline()
         }
     }
 
-    LaunchedEffect(hasJfAuth, libraries) {
+    LaunchedEffect(resetToForYouNonce) {
+        if (resetToForYouNonce > 0) {
+            selectSection(HomeHubSection.ForYou)
+            onConsumeResetToForYou()
+        }
+    }
+
+    LaunchedEffect(hasJfAuth) {
         if (selectedSection == HomeHubSection.JellyfinSignIn && hasJfAuth) {
-            selectedSection = libraries.firstOrNull()?.let { HomeHubSection.Library(it.id) }
-                ?: HomeHubSection.ForYou
+            selectSection(HomeHubSection.ForYou)
         }
     }
 
@@ -226,17 +261,26 @@ fun HomeHubScreen(
     }
 
     val validSections = remember(pills) { pills.map { it.section } }
-    val activeSection = if (selectedSection in validSections) selectedSection else HomeHubSection.ForYou
+    val activeSection = resolveHomeHubActiveSection(selectedSection, validSections)
+    val pillRowState = rememberLazyListState()
 
-    val openTailscaleApp: () -> Unit = {
-        container.tailscaleMonitor.buildOpenTailscaleIntent()?.let { intent ->
-            runCatching { context.startActivity(intent) }
+    LaunchedEffect(activeSection, validSections.size) {
+        val idx = validSections.indexOf(activeSection)
+        if (idx >= 0) {
+            pillRowState.animateScrollToItem(idx)
         }
     }
 
-    val showContextualJellyfinWebUi = jfUrl != null &&
-        activeSection != HomeHubSection.ForYou &&
-        activeSection != HomeHubSection.Offline
+    val openTailscaleApp: () -> Unit = {
+        container.tailscaleMonitor.buildOpenTailscaleIntent()?.let { intent ->
+            runCatching { context.startActivity(intent) }.getOrNull()
+        }
+    }
+
+    val showContextualJellyfinWebUi = shouldShowContextualJellyfinWebUi(
+        hasBaseUrl = jfUrl != null,
+        activeSection = activeSection,
+    )
 
     Scaffold(
         containerColor = ObsidianBg,
@@ -316,19 +360,20 @@ fun HomeHubScreen(
 
                 if (pills.size > 1) {
                     LazyRow(
+                        state = pillRowState,
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = if (isCompactHeight) 6.dp else 8.dp),
                     ) {
-                        items(pills, key = { it.section.toString() }) { pill ->
+                        items(pills, key = { it.section.toStateKey() }) { pill ->
                             TonalFilterPill(
                                 label = pill.label,
                                 selected = activeSection == pill.section,
                                 leadingIcon = pill.leadingIcon,
                                 accentColor = pill.accentColor,
-                                onClick = { selectedSection = pill.section },
+                                onClick = { selectSection(pill.section) },
                             )
                         }
                     }
@@ -356,11 +401,12 @@ fun HomeHubScreen(
                         onOpenSettings = onOpenSettings,
                         onNavigateToService = { service ->
                             if (service == ServiceType.JELLYFIN) {
-                                selectedSection = when {
-                                    hasJfAuth && libraries.isNotEmpty() -> HomeHubSection.Library(libraries.first().id)
-                                    hasJfAuth -> HomeHubSection.Favorites
-                                    else -> HomeHubSection.JellyfinSignIn
-                                }
+                                selectSection(
+                                    resolveJellyfinCardTargetSection(
+                                        hasAuth = hasJfAuth,
+                                        firstLibraryId = libraries.firstOrNull()?.id,
+                                    ),
+                                )
                             } else {
                                 onNavigateToService(service)
                             }
@@ -370,8 +416,14 @@ fun HomeHubScreen(
                         onOpenJellyfinDetail = onOpenJellyfinDetail,
                         onOpenJellyseerrDetail = onOpenJellyseerrDetail,
                         onOpenRemote = onOpenRemote,
-                        onOpenOfflineDownloads = { selectedSection = HomeHubSection.Offline },
+                        onOpenOfflineDownloads = { selectSection(HomeHubSection.Offline) },
                         embedded = true,
+                        onTailscaleStatusRefreshed = { refreshed ->
+                            tailscaleStatus = refreshed
+                            if (hasJfAuth && libraries.isEmpty()) {
+                                scope.launch { refreshJellyfinLibraries() }
+                            }
+                        },
                     )
                 }
                 HomeHubSection.Offline,
@@ -397,6 +449,11 @@ fun HomeHubScreen(
                         onPlayItem = onPlayJellyfinItem,
                         embedded = true,
                         externalLibraryId = libraryId,
+                        onLibrariesUpdated = { updated ->
+                            if (updated.isNotEmpty()) {
+                                libraries = updated
+                            }
+                        },
                     )
                 }
             }
