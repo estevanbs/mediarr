@@ -53,6 +53,7 @@
     <string name="dashboard_client_activity">%1$s Activity</string>
     <string name="dashboard_active_total">%1$d active • %2$d total</string>
     <string name="dashboard_continue_watching">Continue Watching</string>
+    <string name="home_pill_for_you">For You</string>
     <string name="dashboard_open_jellyfin">Open Jellyfin</string>
     <string name="dashboard_server_stack">Server Stack</string>
     <string name="dashboard_not_configured">Not configured</string>
@@ -398,6 +399,9 @@
     <string name="settings_about_title">Mediarr v%1$s</string>
     <string name="settings_about_desc">Open-source unified Android client for your self-hosted media &amp; *arr stack.</string>
     <string name="settings_star_github">Star on GitHub</string>
+    <string name="star_prompt_title">Enjoying Mediarr?</string>
+    <string name="star_prompt_desc">Mediarr is free and open-source. Leaving a star on GitHub helps others discover the project.</string>
+    <string name="star_prompt_dismiss">No thanks</string>
 
     <!-- Player Resilience -->
     <string name="player_reconnecting">Reconnecting (%1$d/%2$d)…</string>

@@ -442,6 +442,14 @@ fun nextPlayerOrientation(isCurrentlyLandscape: Boolean): Int =
     }
 
 /**
+ * Only reset Activity orientation / system chrome when truly leaving the player,
+ * NOT when replacing the current player route with the next episode (which would
+ * snap a landscape playback session back to portrait).
+ */
+fun shouldResetOrientationOnPlayerDispose(isTransitioningToNextEpisode: Boolean): Boolean =
+    !isTransitioningToNextEpisode
+
+/**
  * Computes a safe relative seek target, clamping to [0, durationMs] when duration is known,
  * or >= 0 when duration has not yet been reported.
  */

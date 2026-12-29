@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
@@ -36,6 +39,7 @@ import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsRemote
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Button
@@ -82,12 +86,15 @@ import com.mediarr.app.core.model.ServiceHealth
 import com.mediarr.app.core.model.ServiceStatus
 import com.mediarr.app.core.model.ServiceType
 import com.mediarr.app.core.model.SonarrCalendarEpisode
+import com.mediarr.app.core.model.TailscaleStatus
 import com.mediarr.app.data.api.ApiResult
 import com.mediarr.app.data.api.AppUpdateInfo
 import com.mediarr.app.data.api.formatBytes
 import com.mediarr.app.data.api.formatSpeed
 import com.mediarr.app.data.offline.OfflineDownloadStatus
 import com.mediarr.app.data.offline.OfflineMediaEntry
+import com.mediarr.app.data.preferences.MEDIARR_GITHUB_URL
+import com.mediarr.app.data.preferences.shouldShowGitHubStarPrompt
 import com.mediarr.app.ui.adaptiveStackColumns
 import com.mediarr.app.ui.components.CinematicCard
 import com.mediarr.app.ui.components.CinematicProgressBar
@@ -112,6 +119,7 @@ import com.mediarr.app.ui.theme.SuccessGreen
 import com.mediarr.app.ui.theme.SurfaceElevated
 import com.mediarr.app.ui.theme.TextPrimary
 import com.mediarr.app.ui.theme.TextSecondary
+import com.mediarr.app.ui.theme.WarningAmber
 import com.mediarr.app.ui.theme.tabularNums
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -132,6 +140,8 @@ fun DashboardScreen(
     onOpenJellyseerrDetail: (mediaType: String, mediaId: Int) -> Unit,
     onOpenRemote: () -> Unit,
     onOpenOfflineDownloads: () -> Unit = {},
+    embedded: Boolean = false,
+    onTailscaleStatusRefreshed: (TailscaleStatus) -> Unit = {},
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -141,6 +151,7 @@ fun DashboardScreen(
     val scope = rememberCoroutineScope()
 
     val cache = container.uiCache
+    val starPromptState by container.starPromptTracker.state.collectAsState()
     val offlineMap by container.offlineDownloads.downloads.collectAsState()
     val downloadedOfflineEntries = remember(offlineMap) {
         offlineMap.values
@@ -153,6 +164,7 @@ fun DashboardScreen(
     var healthMap by remember { mutableStateOf(cache.healthMap) }
     var resumeItems by remember { mutableStateOf(cache.dashboardResumeItems) }
     var nextUpItems by remember { mutableStateOf(cache.dashboardNextUpItems) }
+    var latestItems by remember { mutableStateOf(cache.jellyfinItemsByKey["latest|"].orEmpty()) }
     var upcomingEpisodes by remember { mutableStateOf(cache.dashboardUpcomingEpisodes) }
     var transferSummary by remember { mutableStateOf(cache.dashboardTransferSummary) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(cache.availableUpdate) }
@@ -239,6 +251,7 @@ fun DashboardScreen(
             val tsStatus = container.tailscaleMonitor.checkStatus()
             tailscaleStatus = tsStatus
             cache.tailscaleStatus = tsStatus
+            onTailscaleStatusRefreshed(tsStatus)
 
             if (showCheckingBadges || healthMap.isEmpty()) {
                 healthMap = config.enabledServices()
@@ -270,6 +283,13 @@ fun DashboardScreen(
                         emptyList()
                     }
                 }
+                val latestDeferred = async {
+                    if (jfUrl != null && canLoadJellyfin) {
+                        (container.jellyfinApi.getLatestItems(jfUrl, jfCfg, jfCfg.userId, limit = 16) as? ApiResult.Success)?.data
+                    } else {
+                        emptyList()
+                    }
+                }
                 val calendarDeferred = async {
                     if (sonarrUrl != null && sonarrCfg.enabled && sonarrCfg.apiKey.isNotBlank()) {
                         (container.sonarrApi.getCalendar(sonarrUrl, sonarrCfg, daysAhead = 7) as? ApiResult.Success)?.data
@@ -296,6 +316,7 @@ fun DashboardScreen(
                 val nextHealth = healthDeferred.await()
                 val nextResume = resumeDeferred.await()
                 val nextUp = nextUpDeferred.await()
+                val nextLatest = latestDeferred.await()
                 val nextCalendar = calendarDeferred.await()
                 val nextTransfer = transferDeferred.await()
                 val foundUpdate = updateDeferred.await()
@@ -305,11 +326,17 @@ fun DashboardScreen(
                 if (nextResume != null) {
                     resumeItems = nextResume
                     cache.dashboardResumeItems = nextResume
-                    cache.persistAsync()
                 }
                 if (nextUp != null) {
                     nextUpItems = nextUp
                     cache.dashboardNextUpItems = nextUp
+                }
+                if (nextLatest != null) {
+                    latestItems = nextLatest
+                    cache.jellyfinItemsByKey["latest|"] = nextLatest
+                }
+                if (nextResume != null || nextLatest != null) {
+                    cache.persistAsync()
                 }
                 if (nextCalendar != null) {
                     upcomingEpisodes = nextCalendar.take(10)
@@ -339,63 +366,66 @@ fun DashboardScreen(
 
     Scaffold(
         containerColor = ObsidianBg,
+        contentWindowInsets = if (embedded) WindowInsets(0, 0, 0, 0) else WindowInsets(0, 0, 0, 0),
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ObsidianBg)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_mediarr_logo),
-                    contentDescription = null,
+            if (!embedded) {
+                Row(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, HairlineLight, RoundedCornerShape(10.dp)),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = TextPrimary,
-                        maxLines = 1,
+                        .fillMaxWidth()
+                        .background(ObsidianBg)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_mediarr_logo),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, HairlineLight, RoundedCornerShape(10.dp)),
                     )
-                    if (tailscaleStatus.isVpnActive) {
-                        CompactTailscaleChip(
-                            status = tailscaleStatus,
-                            tailscaleHost = config.tailscaleHost,
-                            onClick = openTailscaleApp,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    } else {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.app_tagline),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = TextPrimary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (tailscaleStatus.isVpnActive) {
+                            CompactTailscaleChip(
+                                status = tailscaleStatus,
+                                tailscaleHost = config.tailscaleHost,
+                                onClick = openTailscaleApp,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.app_tagline),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
+                    if (config.isConfigured(ServiceType.JELLYFIN) &&
+                        (jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank())
+                    ) {
+                        GlassIconButton(
+                            icon = Icons.Rounded.SettingsRemote,
+                            contentDescription = "Jellyfin Remote Control",
+                            onClick = onOpenRemote,
                         )
                     }
-                }
-                val jfCfg = config.serviceConfig(ServiceType.JELLYFIN)
-                if (config.isConfigured(ServiceType.JELLYFIN) &&
-                    (jfCfg.accessToken.isNotBlank() || jfCfg.apiKey.isNotBlank())
-                ) {
                     GlassIconButton(
-                        icon = Icons.Rounded.SettingsRemote,
-                        contentDescription = "Jellyfin Remote Control",
-                        onClick = onOpenRemote,
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = "Server Settings",
+                        onClick = onOpenSettings,
                     )
                 }
-                GlassIconButton(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = "Server Settings",
-                    onClick = onOpenSettings,
-                )
             }
         },
     ) { padding ->
@@ -423,7 +453,7 @@ fun DashboardScreen(
                             status = tailscaleStatus,
                             tailscaleHost = config.tailscaleHost,
                             onOpenTailscale = openTailscaleApp,
-                            onOpenOfflineDownloads = if (config.isServiceEnabled(ServiceType.JELLYFIN)) {
+                            onOpenOfflineDownloads = if (config.isServiceEnabled(ServiceType.JELLYFIN) || downloadedOfflineEntries.isNotEmpty()) {
                                 onOpenOfflineDownloads
                             } else {
                                 null
@@ -636,6 +666,26 @@ fun DashboardScreen(
                     }
                 }
 
+                if (config.isServiceEnabled(ServiceType.JELLYFIN) && latestItems.isNotEmpty()) {
+                    item {
+                        val jfUrl = config.resolveBaseUrl(ServiceType.JELLYFIN).orEmpty()
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionHeader(
+                                title = stringResource(R.string.jellyfin_recently_added),
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(latestItems.take(16), key = { "dash_latest_${it.id}" }) { item ->
+                                    DashboardLatestPosterCard(
+                                        item = item,
+                                        posterUrl = container.jellyfinApi.buildPrimaryImageUrl(jfUrl, item.id, maxWidth = 340),
+                                        onClick = { onOpenJellyfinDetail(item.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (config.isServiceEnabled(ServiceType.DOWNLOADER) && transferSummary != null) {
                     item {
                         val summary = transferSummary!!
@@ -708,6 +758,31 @@ fun DashboardScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                val hasConfiguredService = config.enabledServices().any { config.isConfigured(it) }
+                val showStarPrompt = shouldShowGitHubStarPrompt(
+                    state = starPromptState,
+                    nowMs = System.currentTimeMillis(),
+                    hasConfiguredService = hasConfiguredService,
+                    hasOfflineDownload = downloadedOfflineEntries.isNotEmpty(),
+                )
+                if (showStarPrompt) {
+                    item(key = "github_star_prompt") {
+                        GitHubStarPromptCard(
+                            onStar = {
+                                container.starPromptTracker.markDismissedOrStarred()
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(MEDIARR_GITHUB_URL)),
+                                    )
+                                }.getOrNull()
+                            },
+                            onDismiss = {
+                                container.starPromptTracker.markDismissedOrStarred()
+                            },
+                        )
                     }
                 }
 
@@ -1173,6 +1248,192 @@ private fun CinematicContinueCard(
                     trackColor = Color.White.copy(alpha = 0.22f),
                     height = 3.5.dp,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardLatestPosterCard(
+    item: JellyfinItem,
+    posterUrl: String,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val scale = rememberPressScale(interactionSource, pressedScale = 0.96f)
+    Column(
+        modifier = Modifier
+            .width(114.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(SurfaceElevated)
+                .border(1.dp, HairlineLight, RoundedCornerShape(14.dp)),
+        ) {
+            MediarrAsyncImage(
+                model = posterUrl,
+                contentDescription = item.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (item.userData?.played == true) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(GlassDark),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = SuccessGreen,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            item.communityRating?.let { rating ->
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(GlassDark)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = WarningAmber,
+                        modifier = Modifier.size(10.dp),
+                    )
+                    Text(
+                        text = "%.1f".format(rating),
+                        style = MaterialTheme.typography.labelSmall.tabularNums(),
+                        color = Color.White,
+                    )
+                }
+            }
+        }
+        Text(
+            text = item.name,
+            style = MaterialTheme.typography.labelMedium,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        item.productionYear?.let { year ->
+            Text(
+                text = year.toString(),
+                style = MaterialTheme.typography.labelSmall.tabularNums(),
+                color = TextSecondary,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GitHubStarPromptCard(
+    onStar: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    CinematicCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        accentGlow = WarningAmber,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(WarningAmber.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = WarningAmber,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.star_prompt_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        text = stringResource(R.string.star_prompt_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = onStar,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = WarningAmber,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.settings_star_github))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.star_prompt_dismiss),
+                        color = TextSecondary,
+                    )
+                }
             }
         }
     }

@@ -65,7 +65,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -112,14 +111,12 @@ import com.mediarr.app.ui.components.AnimatedCompassIcon
 import com.mediarr.app.ui.components.AnimatedDownloadIcon
 import com.mediarr.app.ui.components.AnimatedHomeIcon
 import com.mediarr.app.ui.components.AnimatedLayersIcon
-import com.mediarr.app.ui.components.AnimatedWatchIcon
 import com.mediarr.app.ui.components.rememberPressScale
-import com.mediarr.app.ui.dashboard.DashboardScreen
+import com.mediarr.app.ui.dashboard.HomeHubScreen
 import com.mediarr.app.ui.downloads.DownloadsScreen
 import com.mediarr.app.ui.jellyfin.JellyfinDetailScreen
 import com.mediarr.app.ui.jellyfin.JellyfinPlayerScreen
 import com.mediarr.app.ui.jellyfin.JellyfinRemoteScreen
-import com.mediarr.app.ui.jellyfin.JellyfinScreen
 import com.mediarr.app.ui.jellyseerr.JellyseerrDetailScreen
 import com.mediarr.app.ui.jellyseerr.JellyseerrScreen
 import com.mediarr.app.ui.settings.SettingsScreen
@@ -139,7 +136,6 @@ private enum class TopLevelTab(
     val icon: ImageVector,
 ) {
     HOME("home", R.string.nav_home, Icons.Rounded.Dashboard),
-    WATCH("watch", R.string.nav_watch, Icons.Rounded.PlayCircle),
     DISCOVER("discover", R.string.nav_discover, Icons.Rounded.Explore),
     ARR("arr", R.string.nav_arr, Icons.Rounded.Layers),
     DOWNLOADS("downloads", R.string.nav_downloads, Icons.Rounded.Download),
@@ -389,6 +385,7 @@ private fun MediarrAppContent(
         mutableStateOf(enabledArrServices.firstOrNull() ?: ServiceType.SONARR)
     }
     var openWatchOfflineNonce by remember { mutableIntStateOf(0) }
+    var resetHomeToForYouNonce by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(config.trustSelfSignedCerts) {
         container.updateTlsPolicy(config.trustSelfSignedCerts)
@@ -439,7 +436,7 @@ private fun MediarrAppContent(
 
     fun openWatchOffline() {
         openWatchOfflineNonce++
-        navigateTopLevel(TopLevelTab.WATCH.route)
+        navigateTopLevel(TopLevelTab.HOME.route)
     }
 
     LaunchedEffect(pendingDestination, pendingDestinationNonce) {
@@ -451,7 +448,7 @@ private fun MediarrAppContent(
 
     fun navigateToService(service: ServiceType) {
         when (service) {
-            ServiceType.JELLYFIN -> navigateTopLevel(TopLevelTab.WATCH.route)
+            ServiceType.JELLYFIN -> navigateTopLevel(TopLevelTab.HOME.route)
             ServiceType.JELLYSEERR -> navigateTopLevel(TopLevelTab.DISCOVER.route)
             ServiceType.SONARR, ServiceType.RADARR, ServiceType.BAZARR, ServiceType.PROWLARR, ServiceType.LINGARR -> {
                 selectedArrService = service
@@ -479,6 +476,14 @@ private fun MediarrAppContent(
         navController.navigate(route)
     }
 
+    fun selectTopLevelTab(tab: TopLevelTab) {
+        if (tab == TopLevelTab.HOME && currentRoute == TopLevelTab.HOME.route) {
+            resetHomeToForYouNonce++
+        } else {
+            navigateTopLevel(tab.route)
+        }
+    }
+
     Scaffold(
         containerColor = ObsidianBg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -487,7 +492,7 @@ private fun MediarrAppContent(
                 CinematicBottomNavBar(
                     tabs = visibleTabs,
                     currentRoute = currentRoute,
-                    onSelectTab = { navigateTopLevel(it.route) },
+                    onSelectTab = ::selectTopLevelTab,
                 )
             }
         },
@@ -502,7 +507,7 @@ private fun MediarrAppContent(
                 CinematicNavigationRail(
                     tabs = visibleTabs,
                     currentRoute = currentRoute,
-                    onSelectTab = { navigateTopLevel(it.route) },
+                    onSelectTab = ::selectTopLevelTab,
                 )
             }
             val contentInsetModifier = when {
@@ -538,9 +543,13 @@ private fun MediarrAppContent(
                 },
             ) {
                 composable(TopLevelTab.HOME.route) {
-                    DashboardScreen(
+                    HomeHubScreen(
                         container = container,
                         config = config,
+                        openOfflineNonce = openWatchOfflineNonce,
+                        onConsumeOpenOffline = { openWatchOfflineNonce = 0 },
+                        resetToForYouNonce = resetHomeToForYouNonce,
+                        onConsumeResetToForYou = { resetHomeToForYouNonce = 0 },
                         onOpenSettings = { navController.navigate("settings") },
                         onNavigateToService = ::navigateToService,
                         onOpenWebUi = ::openWebUi,
@@ -550,21 +559,6 @@ private fun MediarrAppContent(
                             navController.navigate("jellyseerr_detail/$mediaType/$mediaId")
                         },
                         onOpenRemote = { openRemote() },
-                        onOpenOfflineDownloads = ::openWatchOffline,
-                    )
-                }
-
-                composable(TopLevelTab.WATCH.route) {
-                    JellyfinScreen(
-                        container = container,
-                        config = config,
-                        openOfflineNonce = openWatchOfflineNonce,
-                        onConsumeOpenOffline = { openWatchOfflineNonce = 0 },
-                        onOpenSettings = { navController.navigate("settings") },
-                        onOpenWebUi = { openWebUi(ServiceType.JELLYFIN) },
-                        onOpenRemote = { openRemote() },
-                        onOpenItem = { itemId -> navController.navigate("jellyfin_detail/$itemId") },
-                        onPlayItem = ::openPlayer,
                     )
                 }
 
@@ -724,7 +718,6 @@ private fun TopLevelTabIcon(
 ) {
     when (tab) {
         TopLevelTab.HOME -> AnimatedHomeIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
-        TopLevelTab.WATCH -> AnimatedWatchIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
         TopLevelTab.DISCOVER -> AnimatedCompassIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
         TopLevelTab.ARR -> AnimatedLayersIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)
         TopLevelTab.DOWNLOADS -> AnimatedDownloadIcon(trigger = trigger, tint = tint, contentDescription = contentDescription, size = size)

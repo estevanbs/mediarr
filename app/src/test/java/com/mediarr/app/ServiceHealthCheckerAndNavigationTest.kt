@@ -15,6 +15,10 @@ import com.mediarr.app.data.api.RadarrApiClient
 import com.mediarr.app.data.api.ServiceHealthChecker
 import com.mediarr.app.data.api.SonarrApiClient
 import com.mediarr.app.ui.UiStateCache
+import com.mediarr.app.ui.dashboard.HomeHubSection
+import com.mediarr.app.ui.dashboard.resolveHomeHubActiveSection
+import com.mediarr.app.ui.dashboard.resolveJellyfinCardTargetSection
+import com.mediarr.app.ui.dashboard.shouldShowContextualJellyfinWebUi
 import com.mediarr.app.ui.shouldRedirectDisabledTopLevel
 import com.mediarr.app.ui.shouldShowBottomNav
 import com.mediarr.app.ui.visibleTopLevelRoutes
@@ -144,14 +148,14 @@ class ServiceHealthCheckerAndNavigationTest {
 
     @Test
     fun topLevelNavigationHidesDisabledTabsAndRedirectsSafely() {
-        val allTop = setOf("home", "watch", "discover", "arr", "downloads")
+        val allTop = setOf("home", "discover", "arr", "downloads")
 
         val defaults = ServerConfig()
         val defaultRoutes = visibleTopLevelRoutes(defaults)
-        assertEquals(listOf("home", "watch", "discover", "arr", "downloads"), defaultRoutes)
+        assertEquals(listOf("home", "discover", "arr", "downloads"), defaultRoutes)
         assertTrue(shouldShowBottomNav("home", allTop, defaultRoutes))
         assertFalse(shouldShowBottomNav("settings", allTop, defaultRoutes))
-        assertFalse(shouldRedirectDisabledTopLevel("watch", allTop, defaultRoutes))
+        assertFalse(shouldRedirectDisabledTopLevel("discover", allTop, defaultRoutes))
 
         val onlyLingarr = ServiceType.entries.fold(defaults) { acc, svc ->
             acc.withServiceUpdate(svc) { it.copy(enabled = svc == ServiceType.LINGARR) }
@@ -159,7 +163,6 @@ class ServiceHealthCheckerAndNavigationTest {
         val lingarrRoutes = visibleTopLevelRoutes(onlyLingarr)
         assertEquals(listOf("home", "arr"), lingarrRoutes)
         assertTrue(shouldShowBottomNav("arr", allTop, lingarrRoutes))
-        assertTrue(shouldRedirectDisabledTopLevel("watch", allTop, lingarrRoutes))
         assertTrue(shouldRedirectDisabledTopLevel("discover", allTop, lingarrRoutes))
         assertTrue(shouldRedirectDisabledTopLevel("downloads", allTop, lingarrRoutes))
         assertFalse(shouldRedirectDisabledTopLevel("settings", allTop, lingarrRoutes))
@@ -171,6 +174,61 @@ class ServiceHealthCheckerAndNavigationTest {
         assertEquals(listOf("home"), noneRoutes)
         assertFalse(shouldShowBottomNav("home", allTop, noneRoutes))
         assertTrue(shouldRedirectDisabledTopLevel("arr", allTop, noneRoutes))
+    }
+
+    @Test
+    fun homeHubSectionStateKeyRoundTripAndRoutingHelpers() {
+        val sections = listOf(
+            HomeHubSection.ForYou,
+            HomeHubSection.Offline,
+            HomeHubSection.Favorites,
+            HomeHubSection.Collections,
+            HomeHubSection.JellyfinSignIn,
+            HomeHubSection.Library("lib-movies-42"),
+        )
+        sections.forEach { section ->
+            assertEquals(section, HomeHubSection.fromStateKey(section.toStateKey()))
+        }
+        assertEquals(HomeHubSection.ForYou, HomeHubSection.fromStateKey(null))
+        assertEquals(HomeHubSection.ForYou, HomeHubSection.fromStateKey(""))
+        assertEquals(HomeHubSection.ForYou, HomeHubSection.fromStateKey("lib:"))
+        assertEquals(HomeHubSection.ForYou, HomeHubSection.fromStateKey("unknown"))
+
+        val available = listOf(
+            HomeHubSection.ForYou,
+            HomeHubSection.Offline,
+            HomeHubSection.Library("movies"),
+            HomeHubSection.Favorites,
+        )
+        assertEquals(
+            HomeHubSection.Library("movies"),
+            resolveHomeHubActiveSection(HomeHubSection.Library("movies"), available),
+        )
+        assertEquals(
+            HomeHubSection.ForYou,
+            resolveHomeHubActiveSection(HomeHubSection.Library("deleted"), available),
+        )
+
+        assertEquals(
+            HomeHubSection.Library("movies"),
+            resolveJellyfinCardTargetSection(hasAuth = true, firstLibraryId = "movies"),
+        )
+        assertEquals(
+            HomeHubSection.Favorites,
+            resolveJellyfinCardTargetSection(hasAuth = true, firstLibraryId = null),
+        )
+        assertEquals(
+            HomeHubSection.JellyfinSignIn,
+            resolveJellyfinCardTargetSection(hasAuth = false, firstLibraryId = "movies"),
+        )
+
+        assertFalse(shouldShowContextualJellyfinWebUi(hasBaseUrl = true, activeSection = HomeHubSection.ForYou))
+        assertFalse(shouldShowContextualJellyfinWebUi(hasBaseUrl = true, activeSection = HomeHubSection.Offline))
+        assertFalse(shouldShowContextualJellyfinWebUi(hasBaseUrl = false, activeSection = HomeHubSection.Favorites))
+        assertTrue(shouldShowContextualJellyfinWebUi(hasBaseUrl = true, activeSection = HomeHubSection.Favorites))
+        assertTrue(shouldShowContextualJellyfinWebUi(hasBaseUrl = true, activeSection = HomeHubSection.Collections))
+        assertTrue(shouldShowContextualJellyfinWebUi(hasBaseUrl = true, activeSection = HomeHubSection.Library("movies")))
+        assertTrue(shouldShowContextualJellyfinWebUi(hasBaseUrl = true, activeSection = HomeHubSection.JellyfinSignIn))
     }
 
     @Test
